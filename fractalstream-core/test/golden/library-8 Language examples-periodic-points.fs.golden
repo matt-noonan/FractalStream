@@ -30,101 +30,89 @@ let `[internal] vanishing radius` = vanishing_radius in:
           let `z` = ([internal] x:C + (0.0 :+ 1.0 * [internal] y:C)) in:
             let `pixel_size` = [internal] dx in:
               block:
-                let `[internal] [std] full_newton_root.iterations #1` = [hoisted] [internal] [std] full_newton_root.iterations #1 in:
+                let `[internal] [std] full_newton_root.N #1` = [hoisted] [internal] [std] full_newton_root.N #1 in:
                   block:
-                    let `[internal] [std] full_newton_root.stuck #1` = [hoisted] [internal] [std] full_newton_root.stuck #1 in:
+                    let `[internal] [std] newton_root #0` = (False, 0.0 :+ 0.0) in:
                       block:
-                        let `[internal] [std] full_newton_root.N #1` = [hoisted] [internal] [std] full_newton_root.N #1 in:
+                        let `[internal] [std] newton_root.x #0` = z in:
                           block:
-                            let `[internal] [std] newton_root #0` = (False, 0.0 :+ 0.0) in:
+                            let `[internal] [std] full_newton_root #1` = (False, 0.0 :+ 0.0) in:
                               block:
-                                let `[internal] [std] newton_root.x #0` = z in:
+                                let `[internal] [std] full_newton_root.x0 #1` = [internal] [std] newton_root.x #0 in:
                                   block:
-                                    let `[internal] [std] full_newton_root #1` = (False, 0.0 :+ 0.0) in:
+                                    let `[internal] [std] full_newton_root.x #1` = ([internal] [std] full_newton_root.x0 #1 + 0.0:C) in:
                                       block:
-                                        let `[internal] [std] full_newton_root.x0 #1` = [internal] [std] newton_root.x #0 in:
+                                        let `[internal] [std] full_newton_root.[internal] previous.x #0 #1` = [internal] [std] full_newton_root.x #1 in:
                                           block:
-                                            let `[internal] [std] full_newton_root.x #1` = ([internal] [std] full_newton_root.x0 #1 + 0.0:C) in:
-                                              block:
-                                                let `[internal] [std] full_newton_root.[internal] previous.x #0 #1` = [internal] [std] full_newton_root.x #1 in:
-                                                  block:
-                                                    let `[internal] fresh #32` = 0 in:
-                                                      let `[internal] fresh #33` = [internal] [std] full_newton_root.N #1 in:
-                                                        block:
-                                                          do-while (!let [internal] [std] full_newton_root #1.x @28:17 = [internal] [std] full_newton_root.x #1 in let [internal] [std] full_newton_root #1.y @28:17 = [internal] [std] full_newton_root.[internal] previous.x #0 #1 in (|([internal] [std] full_newton_root #1.x @28:17 - [internal] [std] full_newton_root #1.y @28:17)| < [internal] vanishing radius) and ([internal] fresh #32 < [internal] fresh #33)):
-                                                            block:
-                                                              block:
-                                                                set `[internal] [std] full_newton_root.[internal] previous.x #0 #1` := [internal] [std] full_newton_root.x #1
-                                                                block:
-                                                                  let `d [internal] lifted #2/d [internal] [std] full_newton_root.x #1` = 1:R:C in:
-                                                                    block:
-                                                                      let `[internal] lifted #2` = [internal] [std] full_newton_root.x #1 in:
-                                                                        block:
-                                                                          let `d [internal] fn #3/d [internal] [std] full_newton_root.x #1` = 0:R:C in:
-                                                                            block:
-                                                                              let `[internal] fn #3` = 0.0 :+ 0.0 in:
-                                                                                block:
-                                                                                  block:
-                                                                                    let `d [internal] fn.w #3/d [internal] [std] full_newton_root.x #1` = d [internal] lifted #2/d [internal] [std] full_newton_root.x #1 in:
-                                                                                      block:
-                                                                                        let `[internal] fn.w #3` = [internal] lifted #2 in:
-                                                                                          block:
-                                                                                            block:
-                                                                                              let `d [internal] [std] compose #4/d [internal] [std] full_newton_root.x #1` = 0:R:C in:
-                                                                                                block:
-                                                                                                  let `[internal] [std] compose #4` = 0.0 :+ 0.0 in:
-                                                                                                    block:
-                                                                                                      let `[internal] [std] compose.iterations #4` = [internal] iteration count in:
-                                                                                                        block:
-                                                                                                          let `[internal] [std] compose.stuck #4` = [internal] stuck in:
-                                                                                                            block:
-                                                                                                              block:
-                                                                                                                let `[internal] [std] compose.N #4` = n in:
-                                                                                                                  block:
-                                                                                                                    let `d [internal] [std] compose.x #4/d [internal] [std] full_newton_root.x #1` = d [internal] fn.w #3/d [internal] [std] full_newton_root.x #1 in:
-                                                                                                                      block:
-                                                                                                                        let `[internal] [std] compose.x #4` = [internal] fn.w #3 in:
-                                                                                                                          block:
-                                                                                                                            block:
-                                                                                                                              let `[internal] fresh #47` = 0 in:
-                                                                                                                                let `[internal] fresh #48` = [internal] [std] compose.N #4 in:
-                                                                                                                                  block:
-                                                                                                                                    if (True and ([internal] fresh #47 < [internal] fresh #48)) then:
-                                                                                                                                      do-while (True and ([internal] fresh #47 < [internal] fresh #48)):
-                                                                                                                                        block:
-                                                                                                                                          block:
-                                                                                                                                            set `d [internal] [std] compose.x #4/d [internal] [std] full_newton_root.x #1` := let [internal] f.z #0 = [internal] [std] compose.x #4 in ((2:R:C * [internal] f.z #0) * d [internal] [std] compose.x #4/d [internal] [std] full_newton_root.x #1)
-                                                                                                                                            set `[internal] [std] compose.x #4` := let [internal] f.z #0 = [internal] [std] compose.x #4 in (([internal] f.z #0 ^ 2:R:C) + C)
-                                                                                                                                          set `[internal] fresh #47` := ([internal] fresh #47 + 1)
-                                                                                                                                    else:
-                                                                                                                                      no-op
-                                                                                                                                    set `[internal] iteration count` := [internal] fresh #47
-                                                                                                                                    set `[internal] stuck` := ([internal] fresh #47 = [internal] fresh #48)
-                                                                                                                              set `d [internal] [std] compose #4/d [internal] [std] full_newton_root.x #1` := d [internal] [std] compose.x #4/d [internal] [std] full_newton_root.x #1
-                                                                                                                              set `[internal] [std] compose #4` := [internal] [std] compose.x #4
-                                                                                                              set `[internal] iteration count` := [internal] [std] compose.iterations #4
-                                                                                                              set `[internal] stuck` := [internal] [std] compose.stuck #4
-                                                                                                              set `d [internal] fn #3/d [internal] [std] full_newton_root.x #1` := d [internal] [std] compose #4/d [internal] [std] full_newton_root.x #1
-                                                                                                              set `[internal] fn #3` := [internal] [std] compose #4
-                                                                                  let `d [internal] [std] full_newton_root.y #1/d [internal] [std] full_newton_root.x #1` = (d [internal] fn #3/d [internal] [std] full_newton_root.x #1 - d [internal] lifted #2/d [internal] [std] full_newton_root.x #1) in:
-                                                                                    block:
-                                                                                      let `[internal] [std] full_newton_root.y #1` = ([internal] fn #3 - [internal] lifted #2) in:
-                                                                                        block:
-                                                                                          set `[internal] [std] full_newton_root.x #1` := ([internal] [std] full_newton_root.x #1 - ([internal] [std] full_newton_root.y #1 / d [internal] [std] full_newton_root.y #1/d [internal] [std] full_newton_root.x #1))
-                                                              set `[internal] fresh #32` := ([internal] fresh #32 + 1)
-                                                          set `[internal] iteration count` := [internal] fresh #32
-                                                          set `[internal] stuck` := ([internal] fresh #32 = [internal] fresh #33)
-                                                    set `[internal] [std] full_newton_root #1` := (![internal] stuck, [internal] [std] full_newton_root.x #1)
-                                                    set `[internal] iteration count` := [internal] [std] full_newton_root.iterations #1
-                                                    set `[internal] stuck` := [internal] [std] full_newton_root.stuck #1
-                                                    set `[internal] [std] newton_root #0` := [internal] [std] full_newton_root #1
-                                                    let `[internal] tuple #0` = [internal] [std] newton_root #0 in:
+                                            let `[internal] fresh #30` = 0 in:
+                                              let `[internal] fresh #31` = [internal] [std] full_newton_root.N #1 in:
+                                                block:
+                                                  do-while (!let [internal] [std] full_newton_root #1.x @28:17 = [internal] [std] full_newton_root.x #1 in let [internal] [std] full_newton_root #1.y @28:17 = [internal] [std] full_newton_root.[internal] previous.x #0 #1 in (|([internal] [std] full_newton_root #1.x @28:17 - [internal] [std] full_newton_root #1.y @28:17)| < [internal] vanishing radius) and ([internal] fresh #30 < [internal] fresh #31)):
+                                                    block:
                                                       block:
-                                                        let `found` = (1st [internal] tuple #0) in:
-                                                          block:
-                                                            let `root` = (2nd [internal] tuple #0) in:
-                                                              block:
-                                                                set `color` := if found then autocolor(0, root) else Color 0 0 0
+                                                        set `[internal] [std] full_newton_root.[internal] previous.x #0 #1` := [internal] [std] full_newton_root.x #1
+                                                        block:
+                                                          let `d [internal] lifted #2/d [internal] [std] full_newton_root.x #1` = 1:R:C in:
+                                                            block:
+                                                              let `[internal] lifted #2` = [internal] [std] full_newton_root.x #1 in:
+                                                                block:
+                                                                  let `d [internal] fn #3/d [internal] [std] full_newton_root.x #1` = 0.0 :+ 0.0 in:
+                                                                    block:
+                                                                      let `[internal] fn #3` = 0.0 :+ 0.0 in:
+                                                                        block:
+                                                                          block:
+                                                                            let `d [internal] fn.w #3/d [internal] [std] full_newton_root.x #1` = d [internal] lifted #2/d [internal] [std] full_newton_root.x #1 in:
+                                                                              block:
+                                                                                let `[internal] fn.w #3` = [internal] lifted #2 in:
+                                                                                  block:
+                                                                                    block:
+                                                                                      let `d [internal] [std] compose #4/d [internal] [std] full_newton_root.x #1` = 0.0 :+ 0.0 in:
+                                                                                        block:
+                                                                                          let `[internal] [std] compose #4` = 0.0 :+ 0.0 in:
+                                                                                            block:
+                                                                                              block:
+                                                                                                let `[internal] [std] compose.N #4` = n in:
+                                                                                                  block:
+                                                                                                    let `d [internal] [std] compose.x #4/d [internal] [std] full_newton_root.x #1` = d [internal] fn.w #3/d [internal] [std] full_newton_root.x #1 in:
+                                                                                                      block:
+                                                                                                        let `[internal] [std] compose.x #4` = [internal] fn.w #3 in:
+                                                                                                          block:
+                                                                                                            block:
+                                                                                                              let `[internal] fresh #43` = 0 in:
+                                                                                                                let `[internal] fresh #44` = [internal] [std] compose.N #4 in:
+                                                                                                                  block:
+                                                                                                                    if (True and ([internal] fresh #43 < [internal] fresh #44)) then:
+                                                                                                                      do-while (True and ([internal] fresh #43 < [internal] fresh #44)):
+                                                                                                                        block:
+                                                                                                                          block:
+                                                                                                                            set `d [internal] [std] compose.x #4/d [internal] [std] full_newton_root.x #1` := let [internal] f.z #0 = [internal] [std] compose.x #4 in ((2:R:C * [internal] f.z #0) * d [internal] [std] compose.x #4/d [internal] [std] full_newton_root.x #1)
+                                                                                                                            set `[internal] [std] compose.x #4` := let [internal] f.z #0 = [internal] [std] compose.x #4 in (([internal] f.z #0 ^ 2:R:C) + C)
+                                                                                                                          set `[internal] fresh #43` := ([internal] fresh #43 + 1)
+                                                                                                                    else:
+                                                                                                                      no-op
+                                                                                                                    set `[internal] iteration count` := [internal] fresh #43
+                                                                                                                    set `[internal] stuck` := ([internal] fresh #43 = [internal] fresh #44)
+                                                                                                              set `d [internal] [std] compose #4/d [internal] [std] full_newton_root.x #1` := d [internal] [std] compose.x #4/d [internal] [std] full_newton_root.x #1
+                                                                                                              set `[internal] [std] compose #4` := [internal] [std] compose.x #4
+                                                                                              set `d [internal] fn #3/d [internal] [std] full_newton_root.x #1` := d [internal] [std] compose #4/d [internal] [std] full_newton_root.x #1
+                                                                                              set `[internal] fn #3` := [internal] [std] compose #4
+                                                                          let `d [internal] [std] full_newton_root.y #1/d [internal] [std] full_newton_root.x #1` = (d [internal] fn #3/d [internal] [std] full_newton_root.x #1 - d [internal] lifted #2/d [internal] [std] full_newton_root.x #1) in:
+                                                                            block:
+                                                                              let `[internal] [std] full_newton_root.y #1` = ([internal] fn #3 - [internal] lifted #2) in:
+                                                                                block:
+                                                                                  set `[internal] [std] full_newton_root.x #1` := ([internal] [std] full_newton_root.x #1 - ([internal] [std] full_newton_root.y #1 / d [internal] [std] full_newton_root.y #1/d [internal] [std] full_newton_root.x #1))
+                                                      set `[internal] fresh #30` := ([internal] fresh #30 + 1)
+                                                  set `[internal] iteration count` := [internal] fresh #30
+                                                  set `[internal] stuck` := ([internal] fresh #30 = [internal] fresh #31)
+                                            set `[internal] [std] full_newton_root #1` := (![internal] stuck, [internal] [std] full_newton_root.x #1)
+                                            set `[internal] [std] newton_root #0` := [internal] [std] full_newton_root #1
+                                            let `[internal] tuple #0` = [internal] [std] newton_root #0 in:
+                                              block:
+                                                let `found` = (1st [internal] tuple #0) in:
+                                                  block:
+                                                    let `root` = (2nd [internal] tuple #0) in:
+                                                      block:
+                                                        set `color` := if found then autocolor(0, root) else Color 0 0 0
 
 
 --- tool Cycle
