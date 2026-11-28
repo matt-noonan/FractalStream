@@ -1,0 +1,116 @@
+=== viewer 0: Real quadratic dynamics
+--- body
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `x` = [internal] x in:
+            let `y` = [internal] y in:
+              let `pixel_size` = [internal] dx in:
+                let `pixel_width` = [internal] dx in:
+                  let `pixel_height` = [internal] dy in:
+                    block:
+                      if ((|(y - let [internal] f.x #0 = x in (([internal] f.x #0 ^ 2:R) + b))| < pixel_size) or (|(y - x)| < pixel_size)) then:
+                        block:
+                          set `color` := Color 0 0 255
+                      else:
+                        if ((|x| < pixel_size) or (|y| < pixel_size)) then:
+                          block:
+                            set `color` := Color 0 0 0
+                        else:
+                          block:
+                            set `color` := Color 255 255 255
+
+
+--- tool Cobweb
+  -- on click
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `[internal] click` = (re([internal] point a), im([internal] point a)) in:
+            let `pixel_size` = [internal] px in:
+              let `pixel_width` = [internal] px in:
+                let `pixel_height` = [internal] py in:
+                  block:
+                    let `[internal] tuple #0` = [internal] click in:
+                      block:
+                        let `x` = (1st [internal] tuple #0) in:
+                          block:
+                            let `y` = (2nd [internal] tuple #0) in:
+                              block:
+                                erase
+                                use Color 255 0 0 for line
+                                set `y` := let [internal] f.x #0 = x in (([internal] f.x #0 ^ 2:R) + b)
+                                draw line from (((1st (x, 0:R)):C + (0.0 :+ 1.0 * (2nd (x, 0:R)):C)), 1.0 :+ 0.0) to (((1st (x, y)):C + (0.0 :+ 1.0 * (2nd (x, y)):C)), 1.0 :+ 0.0)
+                                let `[internal] fresh #21` = 0 in:
+                                  let `[internal] fresh #22` = cobweb_steps in:
+                                    block:
+                                      if (True and ([internal] fresh #21 < [internal] fresh #22)) then:
+                                        do-while (True and ([internal] fresh #21 < [internal] fresh #22)):
+                                          block:
+                                            block:
+                                              draw line from (((1st (x, y)):C + (0.0 :+ 1.0 * (2nd (x, y)):C)), 1.0 :+ 0.0) to (((1st (y, y)):C + (0.0 :+ 1.0 * (2nd (y, y)):C)), 1.0 :+ 0.0)
+                                              set `x` := y
+                                              set `y` := let [internal] f.x #0 = x in (([internal] f.x #0 ^ 2:R) + b)
+                                              draw line from (((1st (x, x)):C + (0.0 :+ 1.0 * (2nd (x, x)):C)), 1.0 :+ 0.0) to (((1st (x, y)):C + (0.0 :+ 1.0 * (2nd (x, y)):C)), 1.0 :+ 0.0)
+                                            set `[internal] fresh #21` := ([internal] fresh #21 + 1)
+                                      else:
+                                        no-op
+                                      set `[internal] iteration count` := [internal] fresh #21
+                                      set `[internal] stuck` := ([internal] fresh #21 = [internal] fresh #22)
+
+  -- on drag
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `[internal] click` = (re([internal] point a), im([internal] point a)) in:
+            let `[unused] drag start` = (re([internal] old point a), im([internal] old point a)) in:
+              let `pixel_size` = [internal] px in:
+                let `pixel_width` = [internal] px in:
+                  let `pixel_height` = [internal] py in:
+                    block:
+                      let `[internal] tuple #0` = [internal] click in:
+                        block:
+                          let `x` = (1st [internal] tuple #0) in:
+                            block:
+                              let `y` = (2nd [internal] tuple #0) in:
+                                block:
+                                  erase
+                                  use Color 255 0 0 for line
+                                  set `y` := let [internal] f.x #0 = x in (([internal] f.x #0 ^ 2:R) + b)
+                                  draw line from (((1st (x, 0:R)):C + (0.0 :+ 1.0 * (2nd (x, 0:R)):C)), 1.0 :+ 0.0) to (((1st (x, y)):C + (0.0 :+ 1.0 * (2nd (x, y)):C)), 1.0 :+ 0.0)
+                                  let `[internal] fresh #24` = 0 in:
+                                    let `[internal] fresh #25` = cobweb_steps in:
+                                      block:
+                                        if (True and ([internal] fresh #24 < [internal] fresh #25)) then:
+                                          do-while (True and ([internal] fresh #24 < [internal] fresh #25)):
+                                            block:
+                                              block:
+                                                draw line from (((1st (x, y)):C + (0.0 :+ 1.0 * (2nd (x, y)):C)), 1.0 :+ 0.0) to (((1st (y, y)):C + (0.0 :+ 1.0 * (2nd (y, y)):C)), 1.0 :+ 0.0)
+                                                set `x` := y
+                                                set `y` := let [internal] f.x #0 = x in (([internal] f.x #0 ^ 2:R) + b)
+                                                draw line from (((1st (x, x)):C + (0.0 :+ 1.0 * (2nd (x, x)):C)), 1.0 :+ 0.0) to (((1st (x, y)):C + (0.0 :+ 1.0 * (2nd (x, y)):C)), 1.0 :+ 0.0)
+                                              set `[internal] fresh #24` := ([internal] fresh #24 + 1)
+                                        else:
+                                          no-op
+                                        set `[internal] iteration count` := [internal] fresh #24
+                                        set `[internal] stuck` := ([internal] fresh #24 = [internal] fresh #25)
+
+  -- on refresh
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `pixel_size` = [internal] px in:
+            let `pixel_width` = [internal] px in:
+              let `pixel_height` = [internal] py in:
+                block:
+                  erase
+
+

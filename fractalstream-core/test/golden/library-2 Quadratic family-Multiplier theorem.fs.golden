@@ -1,0 +1,637 @@
+=== viewer 0: z plane
+--- body
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `z` = ([internal] x:C + (0.0 :+ 1.0 * [internal] y:C)) in:
+            let `pixel_size` = [internal] dx in:
+              block:
+                let `[internal] fresh #23` = 0 in:
+                  let `[internal] fresh #24` = [internal] iteration limit in:
+                    block:
+                      if (!([internal] escape radius < |z|) and ([internal] fresh #23 < [internal] fresh #24)) then:
+                        do-while (!([internal] escape radius < |z|) and ([internal] fresh #23 < [internal] fresh #24)):
+                          block:
+                            set `z` := ((z ^ 2:R:C) + C)
+                            set `[internal] fresh #23` := ([internal] fresh #23 + 1)
+                      else:
+                        no-op
+                      set `[internal] iteration count` := [internal] fresh #23
+                      set `[internal] stuck` := ([internal] fresh #23 = [internal] fresh #24)
+                block:
+                  let `[colorizer] z plane: t` = ([internal] iteration count:R / [colorizer] z plane: color_speed) in:
+                    block:
+                      block:
+                        if [internal] stuck then:
+                          block:
+                            set `color` := Color 0 0 0
+                        else:
+                          block:
+                            set `color` := if [colorizer] z plane: use_arenberg then let [internal] [std] arenberg.t #0 = [colorizer] z plane: t in let [internal] [std] wheel8.t #9 = [internal] [std] arenberg.t #0 in let [internal] [std] wheel8.c1 #9 = let [internal] [std] rgb255.r #1 = 255 in let [internal] [std] rgb255.g #1 = 80 in let [internal] [std] rgb255.b #1 = 81 in rgb(([internal] [std] rgb255.r #1:R / 255:R), ([internal] [std] rgb255.g #1:R / 255:R), ([internal] [std] rgb255.b #1:R / 255:R)) in let [internal] [std] wheel8.c2 #9 = let [internal] [std] rgb255.r #2 = 255 in let [internal] [std] rgb255.g #2 = 174 in let [internal] [std] rgb255.b #2 = 0 in rgb(([internal] [std] rgb255.r #2:R / 255:R), ([internal] [std] rgb255.g #2:R / 255:R), ([internal] [std] rgb255.b #2:R / 255:R)) in let [internal] [std] wheel8.c3 #9 = let [internal] [std] rgb255.r #3 = 152 in let [internal] [std] rgb255.g #3 = 190 in let [internal] [std] rgb255.b #3 = 0 in rgb(([internal] [std] rgb255.r #3:R / 255:R), ([internal] [std] rgb255.g #3:R / 255:R), ([internal] [std] rgb255.b #3:R / 255:R)) in let [internal] [std] wheel8.c4 #9 = let [internal] [std] rgb255.r #4 = 0 in let [internal] [std] rgb255.g #4 = 183 in let [internal] [std] rgb255.b #4 = 74 in rgb(([internal] [std] rgb255.r #4:R / 255:R), ([internal] [std] rgb255.g #4:R / 255:R), ([internal] [std] rgb255.b #4:R / 255:R)) in let [internal] [std] wheel8.c5 #9 = let [internal] [std] rgb255.r #5 = 0 in let [internal] [std] rgb255.g #5 = 237 in let [internal] [std] rgb255.b #5 = 232 in rgb(([internal] [std] rgb255.r #5:R / 255:R), ([internal] [std] rgb255.g #5:R / 255:R), ([internal] [std] rgb255.b #5:R / 255:R)) in let [internal] [std] wheel8.c6 #9 = let [internal] [std] rgb255.r #6 = 0 in let [internal] [std] rgb255.g #6 = 172 in let [internal] [std] rgb255.b #6 = 255 in rgb(([internal] [std] rgb255.r #6:R / 255:R), ([internal] [std] rgb255.g #6:R / 255:R), ([internal] [std] rgb255.b #6:R / 255:R)) in let [internal] [std] wheel8.c7 #9 = let [internal] [std] rgb255.r #7 = 184 in let [internal] [std] rgb255.g #7 = 161 in let [internal] [std] rgb255.b #7 = 255 in rgb(([internal] [std] rgb255.r #7:R / 255:R), ([internal] [std] rgb255.g #7:R / 255:R), ([internal] [std] rgb255.b #7:R / 255:R)) in let [internal] [std] wheel8.c8 #9 = let [internal] [std] rgb255.r #8 = 255 in let [internal] [std] rgb255.g #8 = 134 in let [internal] [std] rgb255.b #8 = 226 in rgb(([internal] [std] rgb255.r #8:R / 255:R), ([internal] [std] rgb255.g #8:R / 255:R), ([internal] [std] rgb255.b #8:R / 255:R)) in let [internal] [std] wheel8_at.u #10 = ([internal] [std] wheel8.t #9 mod 1.0) in let [internal] [std] wheel8_at.c1 #10 = [internal] [std] wheel8.c1 #9 in let [internal] [std] wheel8_at.c2 #10 = [internal] [std] wheel8.c2 #9 in let [internal] [std] wheel8_at.c3 #10 = [internal] [std] wheel8.c3 #9 in let [internal] [std] wheel8_at.c4 #10 = [internal] [std] wheel8.c4 #9 in let [internal] [std] wheel8_at.c5 #10 = [internal] [std] wheel8.c5 #9 in let [internal] [std] wheel8_at.c6 #10 = [internal] [std] wheel8.c6 #9 in let [internal] [std] wheel8_at.c7 #10 = [internal] [std] wheel8.c7 #9 in let [internal] [std] wheel8_at.c8 #10 = [internal] [std] wheel8.c8 #9 in if ([internal] [std] wheel8_at.u #10 < 0.5) then let [internal] [std] wheel4_at.u #11 = [internal] [std] wheel8_at.u #10 in let [internal] [std] wheel4_at.lo #11 = 0.0 in let [internal] [std] wheel4_at.c1 #11 = [internal] [std] wheel8_at.c1 #10 in let [internal] [std] wheel4_at.c2 #11 = [internal] [std] wheel8_at.c2 #10 in let [internal] [std] wheel4_at.c3 #11 = [internal] [std] wheel8_at.c3 #10 in let [internal] [std] wheel4_at.c4 #11 = [internal] [std] wheel8_at.c4 #10 in let [internal] [std] wheel4_at.c5 #11 = [internal] [std] wheel8_at.c5 #10 in if ([internal] [std] wheel4_at.u #11 < ([internal] [std] wheel4_at.lo #11 + 0.25)) then let [internal] [std] wheel2_at.u #12 = [internal] [std] wheel4_at.u #11 in let [internal] [std] wheel2_at.lo #12 = [internal] [std] wheel4_at.lo #11 in let [internal] [std] wheel2_at.c1 #12 = [internal] [std] wheel4_at.c1 #11 in let [internal] [std] wheel2_at.c2 #12 = [internal] [std] wheel4_at.c2 #11 in let [internal] [std] wheel2_at.c3 #12 = [internal] [std] wheel4_at.c3 #11 in if ([internal] [std] wheel2_at.u #12 < ([internal] [std] wheel2_at.lo #12 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #12 - [internal] [std] wheel2_at.lo #12)), [internal] [std] wheel2_at.c1 #12, [internal] [std] wheel2_at.c2 #12) else blend((8:R * ([internal] [std] wheel2_at.u #12 - ([internal] [std] wheel2_at.lo #12 + 0.125))), [internal] [std] wheel2_at.c2 #12, [internal] [std] wheel2_at.c3 #12) else let [internal] [std] wheel2_at.u #13 = [internal] [std] wheel4_at.u #11 in let [internal] [std] wheel2_at.lo #13 = ([internal] [std] wheel4_at.lo #11 + 0.25) in let [internal] [std] wheel2_at.c1 #13 = [internal] [std] wheel4_at.c3 #11 in let [internal] [std] wheel2_at.c2 #13 = [internal] [std] wheel4_at.c4 #11 in let [internal] [std] wheel2_at.c3 #13 = [internal] [std] wheel4_at.c5 #11 in if ([internal] [std] wheel2_at.u #13 < ([internal] [std] wheel2_at.lo #13 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #13 - [internal] [std] wheel2_at.lo #13)), [internal] [std] wheel2_at.c1 #13, [internal] [std] wheel2_at.c2 #13) else blend((8:R * ([internal] [std] wheel2_at.u #13 - ([internal] [std] wheel2_at.lo #13 + 0.125))), [internal] [std] wheel2_at.c2 #13, [internal] [std] wheel2_at.c3 #13) else let [internal] [std] wheel4_at.u #14 = [internal] [std] wheel8_at.u #10 in let [internal] [std] wheel4_at.lo #14 = 0.5 in let [internal] [std] wheel4_at.c1 #14 = [internal] [std] wheel8_at.c5 #10 in let [internal] [std] wheel4_at.c2 #14 = [internal] [std] wheel8_at.c6 #10 in let [internal] [std] wheel4_at.c3 #14 = [internal] [std] wheel8_at.c7 #10 in let [internal] [std] wheel4_at.c4 #14 = [internal] [std] wheel8_at.c8 #10 in let [internal] [std] wheel4_at.c5 #14 = [internal] [std] wheel8_at.c1 #10 in if ([internal] [std] wheel4_at.u #14 < ([internal] [std] wheel4_at.lo #14 + 0.25)) then let [internal] [std] wheel2_at.u #15 = [internal] [std] wheel4_at.u #14 in let [internal] [std] wheel2_at.lo #15 = [internal] [std] wheel4_at.lo #14 in let [internal] [std] wheel2_at.c1 #15 = [internal] [std] wheel4_at.c1 #14 in let [internal] [std] wheel2_at.c2 #15 = [internal] [std] wheel4_at.c2 #14 in let [internal] [std] wheel2_at.c3 #15 = [internal] [std] wheel4_at.c3 #14 in if ([internal] [std] wheel2_at.u #15 < ([internal] [std] wheel2_at.lo #15 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #15 - [internal] [std] wheel2_at.lo #15)), [internal] [std] wheel2_at.c1 #15, [internal] [std] wheel2_at.c2 #15) else blend((8:R * ([internal] [std] wheel2_at.u #15 - ([internal] [std] wheel2_at.lo #15 + 0.125))), [internal] [std] wheel2_at.c2 #15, [internal] [std] wheel2_at.c3 #15) else let [internal] [std] wheel2_at.u #16 = [internal] [std] wheel4_at.u #14 in let [internal] [std] wheel2_at.lo #16 = ([internal] [std] wheel4_at.lo #14 + 0.25) in let [internal] [std] wheel2_at.c1 #16 = [internal] [std] wheel4_at.c3 #14 in let [internal] [std] wheel2_at.c2 #16 = [internal] [std] wheel4_at.c4 #14 in let [internal] [std] wheel2_at.c3 #16 = [internal] [std] wheel4_at.c5 #14 in if ([internal] [std] wheel2_at.u #16 < ([internal] [std] wheel2_at.lo #16 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #16 - [internal] [std] wheel2_at.lo #16)), [internal] [std] wheel2_at.c1 #16, [internal] [std] wheel2_at.c2 #16) else blend((8:R * ([internal] [std] wheel2_at.u #16 - ([internal] [std] wheel2_at.lo #16 + 0.125))), [internal] [std] wheel2_at.c2 #16, [internal] [std] wheel2_at.c3 #16) else let [internal] [std] rainbow.t #17 = [colorizer] z plane: t in let [internal] [std] wheel8.t #19 = [internal] [std] rainbow.t #17 in let [internal] [std] wheel8.c1 #19 = Color 255 0 0 in let [internal] [std] wheel8.c2 #19 = Color 255 100 0 in let [internal] [std] wheel8.c3 #19 = Color 255 255 0 in let [internal] [std] wheel8.c4 #19 = Color 0 180 0 in let [internal] [std] wheel8.c5 #19 = let [internal] [std] rgb255.r #18 = 0 in let [internal] [std] rgb255.g #18 = 128 in let [internal] [std] rgb255.b #18 = 128 in rgb(([internal] [std] rgb255.r #18:R / 255:R), ([internal] [std] rgb255.g #18:R / 255:R), ([internal] [std] rgb255.b #18:R / 255:R)) in let [internal] [std] wheel8.c6 #19 = Color 0 0 255 in let [internal] [std] wheel8.c7 #19 = Color 128 0 128 in let [internal] [std] wheel8.c8 #19 = Color 255 0 160 in let [internal] [std] wheel8_at.u #20 = ([internal] [std] wheel8.t #19 mod 1.0) in let [internal] [std] wheel8_at.c1 #20 = [internal] [std] wheel8.c1 #19 in let [internal] [std] wheel8_at.c2 #20 = [internal] [std] wheel8.c2 #19 in let [internal] [std] wheel8_at.c3 #20 = [internal] [std] wheel8.c3 #19 in let [internal] [std] wheel8_at.c4 #20 = [internal] [std] wheel8.c4 #19 in let [internal] [std] wheel8_at.c5 #20 = [internal] [std] wheel8.c5 #19 in let [internal] [std] wheel8_at.c6 #20 = [internal] [std] wheel8.c6 #19 in let [internal] [std] wheel8_at.c7 #20 = [internal] [std] wheel8.c7 #19 in let [internal] [std] wheel8_at.c8 #20 = [internal] [std] wheel8.c8 #19 in if ([internal] [std] wheel8_at.u #20 < 0.5) then let [internal] [std] wheel4_at.u #21 = [internal] [std] wheel8_at.u #20 in let [internal] [std] wheel4_at.lo #21 = 0.0 in let [internal] [std] wheel4_at.c1 #21 = [internal] [std] wheel8_at.c1 #20 in let [internal] [std] wheel4_at.c2 #21 = [internal] [std] wheel8_at.c2 #20 in let [internal] [std] wheel4_at.c3 #21 = [internal] [std] wheel8_at.c3 #20 in let [internal] [std] wheel4_at.c4 #21 = [internal] [std] wheel8_at.c4 #20 in let [internal] [std] wheel4_at.c5 #21 = [internal] [std] wheel8_at.c5 #20 in if ([internal] [std] wheel4_at.u #21 < ([internal] [std] wheel4_at.lo #21 + 0.25)) then let [internal] [std] wheel2_at.u #22 = [internal] [std] wheel4_at.u #21 in let [internal] [std] wheel2_at.lo #22 = [internal] [std] wheel4_at.lo #21 in let [internal] [std] wheel2_at.c1 #22 = [internal] [std] wheel4_at.c1 #21 in let [internal] [std] wheel2_at.c2 #22 = [internal] [std] wheel4_at.c2 #21 in let [internal] [std] wheel2_at.c3 #22 = [internal] [std] wheel4_at.c3 #21 in if ([internal] [std] wheel2_at.u #22 < ([internal] [std] wheel2_at.lo #22 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #22 - [internal] [std] wheel2_at.lo #22)), [internal] [std] wheel2_at.c1 #22, [internal] [std] wheel2_at.c2 #22) else blend((8:R * ([internal] [std] wheel2_at.u #22 - ([internal] [std] wheel2_at.lo #22 + 0.125))), [internal] [std] wheel2_at.c2 #22, [internal] [std] wheel2_at.c3 #22) else let [internal] [std] wheel2_at.u #23 = [internal] [std] wheel4_at.u #21 in let [internal] [std] wheel2_at.lo #23 = ([internal] [std] wheel4_at.lo #21 + 0.25) in let [internal] [std] wheel2_at.c1 #23 = [internal] [std] wheel4_at.c3 #21 in let [internal] [std] wheel2_at.c2 #23 = [internal] [std] wheel4_at.c4 #21 in let [internal] [std] wheel2_at.c3 #23 = [internal] [std] wheel4_at.c5 #21 in if ([internal] [std] wheel2_at.u #23 < ([internal] [std] wheel2_at.lo #23 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #23 - [internal] [std] wheel2_at.lo #23)), [internal] [std] wheel2_at.c1 #23, [internal] [std] wheel2_at.c2 #23) else blend((8:R * ([internal] [std] wheel2_at.u #23 - ([internal] [std] wheel2_at.lo #23 + 0.125))), [internal] [std] wheel2_at.c2 #23, [internal] [std] wheel2_at.c3 #23) else let [internal] [std] wheel4_at.u #24 = [internal] [std] wheel8_at.u #20 in let [internal] [std] wheel4_at.lo #24 = 0.5 in let [internal] [std] wheel4_at.c1 #24 = [internal] [std] wheel8_at.c5 #20 in let [internal] [std] wheel4_at.c2 #24 = [internal] [std] wheel8_at.c6 #20 in let [internal] [std] wheel4_at.c3 #24 = [internal] [std] wheel8_at.c7 #20 in let [internal] [std] wheel4_at.c4 #24 = [internal] [std] wheel8_at.c8 #20 in let [internal] [std] wheel4_at.c5 #24 = [internal] [std] wheel8_at.c1 #20 in if ([internal] [std] wheel4_at.u #24 < ([internal] [std] wheel4_at.lo #24 + 0.25)) then let [internal] [std] wheel2_at.u #25 = [internal] [std] wheel4_at.u #24 in let [internal] [std] wheel2_at.lo #25 = [internal] [std] wheel4_at.lo #24 in let [internal] [std] wheel2_at.c1 #25 = [internal] [std] wheel4_at.c1 #24 in let [internal] [std] wheel2_at.c2 #25 = [internal] [std] wheel4_at.c2 #24 in let [internal] [std] wheel2_at.c3 #25 = [internal] [std] wheel4_at.c3 #24 in if ([internal] [std] wheel2_at.u #25 < ([internal] [std] wheel2_at.lo #25 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #25 - [internal] [std] wheel2_at.lo #25)), [internal] [std] wheel2_at.c1 #25, [internal] [std] wheel2_at.c2 #25) else blend((8:R * ([internal] [std] wheel2_at.u #25 - ([internal] [std] wheel2_at.lo #25 + 0.125))), [internal] [std] wheel2_at.c2 #25, [internal] [std] wheel2_at.c3 #25) else let [internal] [std] wheel2_at.u #26 = [internal] [std] wheel4_at.u #24 in let [internal] [std] wheel2_at.lo #26 = ([internal] [std] wheel4_at.lo #24 + 0.25) in let [internal] [std] wheel2_at.c1 #26 = [internal] [std] wheel4_at.c3 #24 in let [internal] [std] wheel2_at.c2 #26 = [internal] [std] wheel4_at.c4 #24 in let [internal] [std] wheel2_at.c3 #26 = [internal] [std] wheel4_at.c5 #24 in if ([internal] [std] wheel2_at.u #26 < ([internal] [std] wheel2_at.lo #26 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #26 - [internal] [std] wheel2_at.lo #26)), [internal] [std] wheel2_at.c1 #26, [internal] [std] wheel2_at.c2 #26) else blend((8:R * ([internal] [std] wheel2_at.u #26 - ([internal] [std] wheel2_at.lo #26 + 0.125))), [internal] [std] wheel2_at.c2 #26, [internal] [std] wheel2_at.c3 #26)
+
+
+=== viewer 1: C plane
+--- once per render
+let `color` = Color 128 128 128 in:
+  let `[internal] dy` = 0.0 in:
+    let `[internal] dx` = 0.0 in:
+      let `[internal] y` = 0.0 in:
+        let `[internal] x` = 0.0 in:
+          let `[internal] vanishing radius` = vanishing_radius in:
+            let `[internal] escape radius` = escape_radius in:
+              let `[internal] iteration limit` = max_iters in:
+                let `[internal] stuck` = False in:
+                  let `[internal] iteration count` = 0 in:
+                    block:
+                      let `z` = 0:R:C in:
+                        block:
+                          set `[hoisted] z` := z
+
+--- body
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          block:
+            set `C` := ([internal] x:C + (0.0 :+ 1.0 * [internal] y:C))
+            let `pixel_size` = [internal] dx in:
+              block:
+                let `z` = [hoisted] z in:
+                  block:
+                    let `[internal] fresh #24` = 0 in:
+                      let `[internal] fresh #25` = [internal] iteration limit in:
+                        block:
+                          if (!([internal] escape radius < |z|) and ([internal] fresh #24 < [internal] fresh #25)) then:
+                            do-while (!([internal] escape radius < |z|) and ([internal] fresh #24 < [internal] fresh #25)):
+                              block:
+                                set `z` := ((z ^ 2:R:C) + C)
+                                set `[internal] fresh #24` := ([internal] fresh #24 + 1)
+                          else:
+                            no-op
+                          set `[internal] iteration count` := [internal] fresh #24
+                          set `[internal] stuck` := ([internal] fresh #24 = [internal] fresh #25)
+                    if ([internal] escape radius < |z|) then:
+                      block:
+                        set `color` := let [internal] [std] light.c #11 = let [internal] [std] light.c #10 = let [internal] [std] rainbow.t #0 = ([internal] iteration count:R / 20:R) in let [internal] [std] wheel8.t #2 = [internal] [std] rainbow.t #0 in let [internal] [std] wheel8.c1 #2 = Color 255 0 0 in let [internal] [std] wheel8.c2 #2 = Color 255 100 0 in let [internal] [std] wheel8.c3 #2 = Color 255 255 0 in let [internal] [std] wheel8.c4 #2 = Color 0 180 0 in let [internal] [std] wheel8.c5 #2 = let [internal] [std] rgb255.r #1 = 0 in let [internal] [std] rgb255.g #1 = 128 in let [internal] [std] rgb255.b #1 = 128 in rgb(([internal] [std] rgb255.r #1:R / 255:R), ([internal] [std] rgb255.g #1:R / 255:R), ([internal] [std] rgb255.b #1:R / 255:R)) in let [internal] [std] wheel8.c6 #2 = Color 0 0 255 in let [internal] [std] wheel8.c7 #2 = Color 128 0 128 in let [internal] [std] wheel8.c8 #2 = Color 255 0 160 in let [internal] [std] wheel8_at.u #3 = ([internal] [std] wheel8.t #2 mod 1.0) in let [internal] [std] wheel8_at.c1 #3 = [internal] [std] wheel8.c1 #2 in let [internal] [std] wheel8_at.c2 #3 = [internal] [std] wheel8.c2 #2 in let [internal] [std] wheel8_at.c3 #3 = [internal] [std] wheel8.c3 #2 in let [internal] [std] wheel8_at.c4 #3 = [internal] [std] wheel8.c4 #2 in let [internal] [std] wheel8_at.c5 #3 = [internal] [std] wheel8.c5 #2 in let [internal] [std] wheel8_at.c6 #3 = [internal] [std] wheel8.c6 #2 in let [internal] [std] wheel8_at.c7 #3 = [internal] [std] wheel8.c7 #2 in let [internal] [std] wheel8_at.c8 #3 = [internal] [std] wheel8.c8 #2 in if ([internal] [std] wheel8_at.u #3 < 0.5) then let [internal] [std] wheel4_at.u #4 = [internal] [std] wheel8_at.u #3 in let [internal] [std] wheel4_at.lo #4 = 0.0 in let [internal] [std] wheel4_at.c1 #4 = [internal] [std] wheel8_at.c1 #3 in let [internal] [std] wheel4_at.c2 #4 = [internal] [std] wheel8_at.c2 #3 in let [internal] [std] wheel4_at.c3 #4 = [internal] [std] wheel8_at.c3 #3 in let [internal] [std] wheel4_at.c4 #4 = [internal] [std] wheel8_at.c4 #3 in let [internal] [std] wheel4_at.c5 #4 = [internal] [std] wheel8_at.c5 #3 in if ([internal] [std] wheel4_at.u #4 < ([internal] [std] wheel4_at.lo #4 + 0.25)) then let [internal] [std] wheel2_at.u #5 = [internal] [std] wheel4_at.u #4 in let [internal] [std] wheel2_at.lo #5 = [internal] [std] wheel4_at.lo #4 in let [internal] [std] wheel2_at.c1 #5 = [internal] [std] wheel4_at.c1 #4 in let [internal] [std] wheel2_at.c2 #5 = [internal] [std] wheel4_at.c2 #4 in let [internal] [std] wheel2_at.c3 #5 = [internal] [std] wheel4_at.c3 #4 in if ([internal] [std] wheel2_at.u #5 < ([internal] [std] wheel2_at.lo #5 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #5 - [internal] [std] wheel2_at.lo #5)), [internal] [std] wheel2_at.c1 #5, [internal] [std] wheel2_at.c2 #5) else blend((8:R * ([internal] [std] wheel2_at.u #5 - ([internal] [std] wheel2_at.lo #5 + 0.125))), [internal] [std] wheel2_at.c2 #5, [internal] [std] wheel2_at.c3 #5) else let [internal] [std] wheel2_at.u #6 = [internal] [std] wheel4_at.u #4 in let [internal] [std] wheel2_at.lo #6 = ([internal] [std] wheel4_at.lo #4 + 0.25) in let [internal] [std] wheel2_at.c1 #6 = [internal] [std] wheel4_at.c3 #4 in let [internal] [std] wheel2_at.c2 #6 = [internal] [std] wheel4_at.c4 #4 in let [internal] [std] wheel2_at.c3 #6 = [internal] [std] wheel4_at.c5 #4 in if ([internal] [std] wheel2_at.u #6 < ([internal] [std] wheel2_at.lo #6 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #6 - [internal] [std] wheel2_at.lo #6)), [internal] [std] wheel2_at.c1 #6, [internal] [std] wheel2_at.c2 #6) else blend((8:R * ([internal] [std] wheel2_at.u #6 - ([internal] [std] wheel2_at.lo #6 + 0.125))), [internal] [std] wheel2_at.c2 #6, [internal] [std] wheel2_at.c3 #6) else let [internal] [std] wheel4_at.u #7 = [internal] [std] wheel8_at.u #3 in let [internal] [std] wheel4_at.lo #7 = 0.5 in let [internal] [std] wheel4_at.c1 #7 = [internal] [std] wheel8_at.c5 #3 in let [internal] [std] wheel4_at.c2 #7 = [internal] [std] wheel8_at.c6 #3 in let [internal] [std] wheel4_at.c3 #7 = [internal] [std] wheel8_at.c7 #3 in let [internal] [std] wheel4_at.c4 #7 = [internal] [std] wheel8_at.c8 #3 in let [internal] [std] wheel4_at.c5 #7 = [internal] [std] wheel8_at.c1 #3 in if ([internal] [std] wheel4_at.u #7 < ([internal] [std] wheel4_at.lo #7 + 0.25)) then let [internal] [std] wheel2_at.u #8 = [internal] [std] wheel4_at.u #7 in let [internal] [std] wheel2_at.lo #8 = [internal] [std] wheel4_at.lo #7 in let [internal] [std] wheel2_at.c1 #8 = [internal] [std] wheel4_at.c1 #7 in let [internal] [std] wheel2_at.c2 #8 = [internal] [std] wheel4_at.c2 #7 in let [internal] [std] wheel2_at.c3 #8 = [internal] [std] wheel4_at.c3 #7 in if ([internal] [std] wheel2_at.u #8 < ([internal] [std] wheel2_at.lo #8 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #8 - [internal] [std] wheel2_at.lo #8)), [internal] [std] wheel2_at.c1 #8, [internal] [std] wheel2_at.c2 #8) else blend((8:R * ([internal] [std] wheel2_at.u #8 - ([internal] [std] wheel2_at.lo #8 + 0.125))), [internal] [std] wheel2_at.c2 #8, [internal] [std] wheel2_at.c3 #8) else let [internal] [std] wheel2_at.u #9 = [internal] [std] wheel4_at.u #7 in let [internal] [std] wheel2_at.lo #9 = ([internal] [std] wheel4_at.lo #7 + 0.25) in let [internal] [std] wheel2_at.c1 #9 = [internal] [std] wheel4_at.c3 #7 in let [internal] [std] wheel2_at.c2 #9 = [internal] [std] wheel4_at.c4 #7 in let [internal] [std] wheel2_at.c3 #9 = [internal] [std] wheel4_at.c5 #7 in if ([internal] [std] wheel2_at.u #9 < ([internal] [std] wheel2_at.lo #9 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #9 - [internal] [std] wheel2_at.lo #9)), [internal] [std] wheel2_at.c1 #9, [internal] [std] wheel2_at.c2 #9) else blend((8:R * ([internal] [std] wheel2_at.u #9 - ([internal] [std] wheel2_at.lo #9 + 0.125))), [internal] [std] wheel2_at.c2 #9, [internal] [std] wheel2_at.c3 #9) in blend(0.333, [internal] [std] light.c #10, Color 255 255 255) in blend(0.333, [internal] [std] light.c #11, Color 255 255 255)
+                    else:
+                      block:
+                        let `[internal] find_multiplier #0` = (False, 0.0 :+ 0.0) in:
+                          block:
+                            block:
+                              let `[internal] find_multiplier.c #0` = C in:
+                                block:
+                                  block:
+                                    let `[internal] [std] find_cycle #1` = (False, (0.0 :+ 0.0, 0)) in:
+                                      block:
+                                        let `[internal] [std] find_cycle.iterations #1` = [internal] iteration count in:
+                                          block:
+                                            let `[internal] [std] find_cycle.stuck #1` = [internal] stuck in:
+                                              block:
+                                                block:
+                                                  let `[internal] [std] find_cycle.z #1` = 0:R:C in:
+                                                    block:
+                                                      let `[internal] [std] find_cycle.warmup #1` = 10000 in:
+                                                        block:
+                                                          let `[internal] [std] find_cycle.max_period #1` = 100 in:
+                                                            block:
+                                                              block:
+                                                                set `[internal] [std] find_cycle #1` := (False, (0:R:C, 0))
+                                                                let `[internal] fresh #32` = 0 in:
+                                                                  let `[internal] fresh #33` = [internal] [std] find_cycle.warmup #1 in:
+                                                                    block:
+                                                                      if (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.z #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and ([internal] fresh #32 < [internal] fresh #33)) then:
+                                                                        do-while (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.z #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and ([internal] fresh #32 < [internal] fresh #33)):
+                                                                          block:
+                                                                            set `[internal] [std] find_cycle.z #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.z #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                            set `[internal] fresh #32` := ([internal] fresh #32 + 1)
+                                                                      else:
+                                                                        no-op
+                                                                      set `[internal] iteration count` := [internal] fresh #32
+                                                                      set `[internal] stuck` := ([internal] fresh #32 = [internal] fresh #33)
+                                                                if let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.z #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) then:
+                                                                  block:
+                                                                    let `[internal] [std] find_cycle.tortoise #1` = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.z #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in:
+                                                                      block:
+                                                                        let `[internal] [std] find_cycle.hare #1` = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in:
+                                                                          block:
+                                                                            let `[internal] fresh #34` = 0 in:
+                                                                              let `[internal] fresh #35` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                block:
+                                                                                  if ((let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.hare #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and !let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6))) and ([internal] fresh #34 < [internal] fresh #35)) then:
+                                                                                    do-while ((let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.hare #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and !let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6))) and ([internal] fresh #34 < [internal] fresh #35)):
+                                                                                      block:
+                                                                                        block:
+                                                                                          set `[internal] [std] find_cycle.tortoise #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                          set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.z @9:21 = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.hare #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                        set `[internal] fresh #34` := ([internal] fresh #34 + 1)
+                                                                                  else:
+                                                                                    no-op
+                                                                                  set `[internal] iteration count` := [internal] fresh #34
+                                                                                  set `[internal] stuck` := ([internal] fresh #34 = [internal] fresh #35)
+                                                                            if (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.hare #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6))) then:
+                                                                              block:
+                                                                                set `[internal] [std] find_cycle.tortoise #1` := [internal] [std] find_cycle.z #1
+                                                                                let `[internal] fresh #34` = 0 in:
+                                                                                  let `[internal] fresh #35` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                    block:
+                                                                                      if (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #34 < [internal] fresh #35)) then:
+                                                                                        do-while (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #34 < [internal] fresh #35)):
+                                                                                          block:
+                                                                                            block:
+                                                                                              set `[internal] [std] find_cycle.tortoise #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                              set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.hare #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                            set `[internal] fresh #34` := ([internal] fresh #34 + 1)
+                                                                                      else:
+                                                                                        no-op
+                                                                                      set `[internal] iteration count` := [internal] fresh #34
+                                                                                      set `[internal] stuck` := ([internal] fresh #34 = [internal] fresh #35)
+                                                                                let `[internal] [std] find_cycle.λ #1` = 1 in:
+                                                                                  block:
+                                                                                    set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                    let `[internal] fresh #35` = 0 in:
+                                                                                      let `[internal] fresh #36` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                        block:
+                                                                                          if (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #35 < [internal] fresh #36)) then:
+                                                                                            do-while (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #35 < [internal] fresh #36)):
+                                                                                              block:
+                                                                                                block:
+                                                                                                  let `[internal] tuple #0` = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.hare #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in:
+                                                                                                    block:
+                                                                                                      let `[internal] tuple #1` = ([internal] [std] find_cycle.λ #1 + 1) in:
+                                                                                                        block:
+                                                                                                          set `[internal] [std] find_cycle.hare #1` := [internal] tuple #0
+                                                                                                          set `[internal] [std] find_cycle.λ #1` := [internal] tuple #1
+                                                                                                set `[internal] fresh #35` := ([internal] fresh #35 + 1)
+                                                                                          else:
+                                                                                            no-op
+                                                                                          set `[internal] iteration count` := [internal] fresh #35
+                                                                                          set `[internal] stuck` := ([internal] fresh #35 = [internal] fresh #36)
+                                                                                    if let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) then:
+                                                                                      block:
+                                                                                        set `[internal] [std] find_cycle #1` := (True, ([internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1))
+                                                                                    else:
+                                                                                      no-op
+                                                                            else:
+                                                                              no-op
+                                                                else:
+                                                                  no-op
+                                                set `[internal] iteration count` := [internal] [std] find_cycle.iterations #1
+                                                set `[internal] stuck` := [internal] [std] find_cycle.stuck #1
+                                                let `[internal] tuple #2` = [internal] [std] find_cycle #1 in:
+                                                  block:
+                                                    let `[internal] find_multiplier.found #0` = (1st [internal] tuple #2) in:
+                                                      block:
+                                                        let `[internal] find_multiplier.z #0` = (1st (2nd [internal] tuple #2)) in:
+                                                          block:
+                                                            let `[internal] find_multiplier.period #0` = (2nd (2nd [internal] tuple #2)) in:
+                                                              block:
+                                                                let `[internal] find_multiplier.μ #0` = 0:R:C in:
+                                                                  block:
+                                                                    if [internal] find_multiplier.found #0 then:
+                                                                      block:
+                                                                        let `d [internal] [std] compose #2/d [internal] find_multiplier.z #0` = 0:R:C in:
+                                                                          block:
+                                                                            let `[internal] [std] compose #2` = 0.0 :+ 0.0 in:
+                                                                              block:
+                                                                                let `[internal] [std] compose.iterations #2` = [internal] iteration count in:
+                                                                                  block:
+                                                                                    let `[internal] [std] compose.stuck #2` = [internal] stuck in:
+                                                                                      block:
+                                                                                        block:
+                                                                                          let `[internal] [std] compose.N #2` = [internal] find_multiplier.period #0 in:
+                                                                                            block:
+                                                                                              let `d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0` = 1:R:C in:
+                                                                                                block:
+                                                                                                  let `[internal] [std] compose.x #2` = [internal] find_multiplier.z #0 in:
+                                                                                                    block:
+                                                                                                      block:
+                                                                                                        let `[internal] fresh #41` = 0 in:
+                                                                                                          let `[internal] fresh #42` = [internal] [std] compose.N #2 in:
+                                                                                                            block:
+                                                                                                              if (True and ([internal] fresh #41 < [internal] fresh #42)) then:
+                                                                                                                do-while (True and ([internal] fresh #41 < [internal] fresh #42)):
+                                                                                                                  block:
+                                                                                                                    block:
+                                                                                                                      set `d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0` := let [internal] [std] compose #2.z @12:10 = [internal] [std] compose.x #2 in ((2:R:C * [internal] [std] compose #2.z @12:10) * d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0)
+                                                                                                                      set `[internal] [std] compose.x #2` := let [internal] [std] compose #2.z @12:10 = [internal] [std] compose.x #2 in (([internal] [std] compose #2.z @12:10 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                                                    set `[internal] fresh #41` := ([internal] fresh #41 + 1)
+                                                                                                              else:
+                                                                                                                no-op
+                                                                                                              set `[internal] iteration count` := [internal] fresh #41
+                                                                                                              set `[internal] stuck` := ([internal] fresh #41 = [internal] fresh #42)
+                                                                                                        set `d [internal] [std] compose #2/d [internal] find_multiplier.z #0` := d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0
+                                                                                                        set `[internal] [std] compose #2` := [internal] [std] compose.x #2
+                                                                                        set `[internal] iteration count` := [internal] [std] compose.iterations #2
+                                                                                        set `[internal] stuck` := [internal] [std] compose.stuck #2
+                                                                                        set `[internal] find_multiplier.μ #0` := d [internal] [std] compose #2/d [internal] find_multiplier.z #0
+                                                                    else:
+                                                                      no-op
+                                                                    set `[internal] find_multiplier #0` := ([internal] find_multiplier.found #0, [internal] find_multiplier.μ #0)
+                            let `[internal] tuple #3` = [internal] find_multiplier #0 in:
+                              block:
+                                let `found` = (1st [internal] tuple #3) in:
+                                  block:
+                                    let `μ` = (2nd [internal] tuple #3) in:
+                                      block:
+                                        set `color` := if found then let [internal] multiplier_color.μ #0 = μ in let #hue-arg = (((1:R + (arg([internal] multiplier_color.μ #0) / 3.141592653589793)) / 2:R), (1:R, (1:R - (0.9 * |[internal] multiplier_color.μ #0|)))) in let #hue-parts = ((6.0 * ((1st #hue-arg) mod 1.0)), (if ((1st (2nd #hue-arg)) < 0.0) then 0.0 else if (1.0 < (1st (2nd #hue-arg))) then 1.0 else (1st (2nd #hue-arg)), if ((2nd (2nd #hue-arg)) < 0.0) then 0.0 else if (1.0 < (2nd (2nd #hue-arg))) then 1.0 else (2nd (2nd #hue-arg)))) in rgb(((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((|((1st #hue-parts) - 3.0)| - 1.0) < 0.0) then 0.0 else if (1.0 < (|((1st #hue-parts) - 3.0)| - 1.0)) then 1.0 else (|((1st #hue-parts) - 3.0)| - 1.0) - (1.0 / 2.0)))), ((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((2.0 - |((1st #hue-parts) - 2.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 2.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 2.0)|) - (1.0 / 2.0)))), ((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((2.0 - |((1st #hue-parts) - 4.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 4.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 4.0)|) - (1.0 / 2.0))))) else Color 128 128 128
+
+
+--- tool Compute multiplier
+  -- on click
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `[internal] click` = [internal] point a in:
+            let `pixel_size` = [internal] px in:
+              block:
+                let `w` = [internal] click in:
+                  block:
+                    set `off_disc` := True
+                    set `λ` := 0:R:C
+                    let `[internal] find_multiplier #0` = (False, 0.0 :+ 0.0) in:
+                      block:
+                        block:
+                          let `[internal] find_multiplier.c #0` = w in:
+                            block:
+                              block:
+                                let `[internal] [std] find_cycle #1` = (False, (0.0 :+ 0.0, 0)) in:
+                                  block:
+                                    let `[internal] [std] find_cycle.iterations #1` = [internal] iteration count in:
+                                      block:
+                                        let `[internal] [std] find_cycle.stuck #1` = [internal] stuck in:
+                                          block:
+                                            block:
+                                              let `[internal] [std] find_cycle.z #1` = 0:R:C in:
+                                                block:
+                                                  let `[internal] [std] find_cycle.warmup #1` = 10000 in:
+                                                    block:
+                                                      let `[internal] [std] find_cycle.max_period #1` = 100 in:
+                                                        block:
+                                                          block:
+                                                            set `[internal] [std] find_cycle #1` := (False, (0:R:C, 0))
+                                                            let `[internal] fresh #28` = 0 in:
+                                                              let `[internal] fresh #29` = [internal] [std] find_cycle.warmup #1 in:
+                                                                block:
+                                                                  if (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.z #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and ([internal] fresh #28 < [internal] fresh #29)) then:
+                                                                    do-while (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.z #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and ([internal] fresh #28 < [internal] fresh #29)):
+                                                                      block:
+                                                                        set `[internal] [std] find_cycle.z #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.z #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                        set `[internal] fresh #28` := ([internal] fresh #28 + 1)
+                                                                  else:
+                                                                    no-op
+                                                                  set `[internal] iteration count` := [internal] fresh #28
+                                                                  set `[internal] stuck` := ([internal] fresh #28 = [internal] fresh #29)
+                                                            if let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.z #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) then:
+                                                              block:
+                                                                let `[internal] [std] find_cycle.tortoise #1` = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.z #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in:
+                                                                  block:
+                                                                    let `[internal] [std] find_cycle.hare #1` = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in:
+                                                                      block:
+                                                                        let `[internal] fresh #30` = 0 in:
+                                                                          let `[internal] fresh #31` = [internal] [std] find_cycle.max_period #1 in:
+                                                                            block:
+                                                                              if ((let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.hare #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and !let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6))) and ([internal] fresh #30 < [internal] fresh #31)) then:
+                                                                                do-while ((let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.hare #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and !let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6))) and ([internal] fresh #30 < [internal] fresh #31)):
+                                                                                  block:
+                                                                                    block:
+                                                                                      set `[internal] [std] find_cycle.tortoise #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                      set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.z @9:21 = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.hare #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                    set `[internal] fresh #30` := ([internal] fresh #30 + 1)
+                                                                              else:
+                                                                                no-op
+                                                                              set `[internal] iteration count` := [internal] fresh #30
+                                                                              set `[internal] stuck` := ([internal] fresh #30 = [internal] fresh #31)
+                                                                        if (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.hare #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6))) then:
+                                                                          block:
+                                                                            set `[internal] [std] find_cycle.tortoise #1` := [internal] [std] find_cycle.z #1
+                                                                            let `[internal] fresh #30` = 0 in:
+                                                                              let `[internal] fresh #31` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                block:
+                                                                                  if (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #30 < [internal] fresh #31)) then:
+                                                                                    do-while (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #30 < [internal] fresh #31)):
+                                                                                      block:
+                                                                                        block:
+                                                                                          set `[internal] [std] find_cycle.tortoise #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                          set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.hare #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                        set `[internal] fresh #30` := ([internal] fresh #30 + 1)
+                                                                                  else:
+                                                                                    no-op
+                                                                                  set `[internal] iteration count` := [internal] fresh #30
+                                                                                  set `[internal] stuck` := ([internal] fresh #30 = [internal] fresh #31)
+                                                                            let `[internal] [std] find_cycle.λ #1` = 1 in:
+                                                                              block:
+                                                                                set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                let `[internal] fresh #31` = 0 in:
+                                                                                  let `[internal] fresh #32` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                    block:
+                                                                                      if (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #31 < [internal] fresh #32)) then:
+                                                                                        do-while (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #31 < [internal] fresh #32)):
+                                                                                          block:
+                                                                                            block:
+                                                                                              let `[internal] tuple #0` = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.hare #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in:
+                                                                                                block:
+                                                                                                  let `[internal] tuple #1` = ([internal] [std] find_cycle.λ #1 + 1) in:
+                                                                                                    block:
+                                                                                                      set `[internal] [std] find_cycle.hare #1` := [internal] tuple #0
+                                                                                                      set `[internal] [std] find_cycle.λ #1` := [internal] tuple #1
+                                                                                            set `[internal] fresh #31` := ([internal] fresh #31 + 1)
+                                                                                      else:
+                                                                                        no-op
+                                                                                      set `[internal] iteration count` := [internal] fresh #31
+                                                                                      set `[internal] stuck` := ([internal] fresh #31 = [internal] fresh #32)
+                                                                                if let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) then:
+                                                                                  block:
+                                                                                    set `[internal] [std] find_cycle #1` := (True, ([internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1))
+                                                                                else:
+                                                                                  no-op
+                                                                        else:
+                                                                          no-op
+                                                            else:
+                                                              no-op
+                                            set `[internal] iteration count` := [internal] [std] find_cycle.iterations #1
+                                            set `[internal] stuck` := [internal] [std] find_cycle.stuck #1
+                                            let `[internal] tuple #2` = [internal] [std] find_cycle #1 in:
+                                              block:
+                                                let `[internal] find_multiplier.found #0` = (1st [internal] tuple #2) in:
+                                                  block:
+                                                    let `[internal] find_multiplier.z #0` = (1st (2nd [internal] tuple #2)) in:
+                                                      block:
+                                                        let `[internal] find_multiplier.period #0` = (2nd (2nd [internal] tuple #2)) in:
+                                                          block:
+                                                            let `[internal] find_multiplier.μ #0` = 0:R:C in:
+                                                              block:
+                                                                if [internal] find_multiplier.found #0 then:
+                                                                  block:
+                                                                    let `d [internal] [std] compose #2/d [internal] find_multiplier.z #0` = 0:R:C in:
+                                                                      block:
+                                                                        let `[internal] [std] compose #2` = 0.0 :+ 0.0 in:
+                                                                          block:
+                                                                            let `[internal] [std] compose.iterations #2` = [internal] iteration count in:
+                                                                              block:
+                                                                                let `[internal] [std] compose.stuck #2` = [internal] stuck in:
+                                                                                  block:
+                                                                                    block:
+                                                                                      let `[internal] [std] compose.N #2` = [internal] find_multiplier.period #0 in:
+                                                                                        block:
+                                                                                          let `d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0` = 1:R:C in:
+                                                                                            block:
+                                                                                              let `[internal] [std] compose.x #2` = [internal] find_multiplier.z #0 in:
+                                                                                                block:
+                                                                                                  block:
+                                                                                                    let `[internal] fresh #37` = 0 in:
+                                                                                                      let `[internal] fresh #38` = [internal] [std] compose.N #2 in:
+                                                                                                        block:
+                                                                                                          if (True and ([internal] fresh #37 < [internal] fresh #38)) then:
+                                                                                                            do-while (True and ([internal] fresh #37 < [internal] fresh #38)):
+                                                                                                              block:
+                                                                                                                block:
+                                                                                                                  set `d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0` := let [internal] [std] compose #2.z @12:10 = [internal] [std] compose.x #2 in ((2:R:C * [internal] [std] compose #2.z @12:10) * d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0)
+                                                                                                                  set `[internal] [std] compose.x #2` := let [internal] [std] compose #2.z @12:10 = [internal] [std] compose.x #2 in (([internal] [std] compose #2.z @12:10 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                                                set `[internal] fresh #37` := ([internal] fresh #37 + 1)
+                                                                                                          else:
+                                                                                                            no-op
+                                                                                                          set `[internal] iteration count` := [internal] fresh #37
+                                                                                                          set `[internal] stuck` := ([internal] fresh #37 = [internal] fresh #38)
+                                                                                                    set `d [internal] [std] compose #2/d [internal] find_multiplier.z #0` := d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0
+                                                                                                    set `[internal] [std] compose #2` := [internal] [std] compose.x #2
+                                                                                    set `[internal] iteration count` := [internal] [std] compose.iterations #2
+                                                                                    set `[internal] stuck` := [internal] [std] compose.stuck #2
+                                                                                    set `[internal] find_multiplier.μ #0` := d [internal] [std] compose #2/d [internal] find_multiplier.z #0
+                                                                else:
+                                                                  no-op
+                                                                set `[internal] find_multiplier #0` := ([internal] find_multiplier.found #0, [internal] find_multiplier.μ #0)
+                        let `[internal] tuple #3` = [internal] find_multiplier #0 in:
+                          block:
+                            let `found` = (1st [internal] tuple #3) in:
+                              block:
+                                let `μ` = (2nd [internal] tuple #3) in:
+                                  block:
+                                    if found then:
+                                      block:
+                                        set `C` := w
+                                        set `λ` := μ
+                                    else:
+                                      block:
+                                        set `λ` := 0:R:C
+                                    set `off_disc` := !found
+
+  -- on drag
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `[internal] click` = [internal] point a in:
+            let `[unused] drag start` = [internal] old point a in:
+              let `pixel_size` = [internal] px in:
+                block:
+                  let `w` = [internal] click in:
+                    block:
+                      set `off_disc` := True
+                      set `λ` := 0:R:C
+                      let `[internal] find_multiplier #0` = (False, 0.0 :+ 0.0) in:
+                        block:
+                          block:
+                            let `[internal] find_multiplier.c #0` = w in:
+                              block:
+                                block:
+                                  let `[internal] [std] find_cycle #1` = (False, (0.0 :+ 0.0, 0)) in:
+                                    block:
+                                      let `[internal] [std] find_cycle.iterations #1` = [internal] iteration count in:
+                                        block:
+                                          let `[internal] [std] find_cycle.stuck #1` = [internal] stuck in:
+                                            block:
+                                              block:
+                                                let `[internal] [std] find_cycle.z #1` = 0:R:C in:
+                                                  block:
+                                                    let `[internal] [std] find_cycle.warmup #1` = 10000 in:
+                                                      block:
+                                                        let `[internal] [std] find_cycle.max_period #1` = 100 in:
+                                                          block:
+                                                            block:
+                                                              set `[internal] [std] find_cycle #1` := (False, (0:R:C, 0))
+                                                              let `[internal] fresh #31` = 0 in:
+                                                                let `[internal] fresh #32` = [internal] [std] find_cycle.warmup #1 in:
+                                                                  block:
+                                                                    if (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.z #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and ([internal] fresh #31 < [internal] fresh #32)) then:
+                                                                      do-while (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.z #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and ([internal] fresh #31 < [internal] fresh #32)):
+                                                                        block:
+                                                                          set `[internal] [std] find_cycle.z #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.z #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                          set `[internal] fresh #31` := ([internal] fresh #31 + 1)
+                                                                    else:
+                                                                      no-op
+                                                                    set `[internal] iteration count` := [internal] fresh #31
+                                                                    set `[internal] stuck` := ([internal] fresh #31 = [internal] fresh #32)
+                                                              if let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.z #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) then:
+                                                                block:
+                                                                  let `[internal] [std] find_cycle.tortoise #1` = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.z #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in:
+                                                                    block:
+                                                                      let `[internal] [std] find_cycle.hare #1` = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in:
+                                                                        block:
+                                                                          let `[internal] fresh #33` = 0 in:
+                                                                            let `[internal] fresh #34` = [internal] [std] find_cycle.max_period #1 in:
+                                                                              block:
+                                                                                if ((let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.hare #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and !let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6))) and ([internal] fresh #33 < [internal] fresh #34)) then:
+                                                                                  do-while ((let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.hare #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and !let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6))) and ([internal] fresh #33 < [internal] fresh #34)):
+                                                                                    block:
+                                                                                      block:
+                                                                                        set `[internal] [std] find_cycle.tortoise #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                        set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.z @9:21 = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.hare #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                      set `[internal] fresh #33` := ([internal] fresh #33 + 1)
+                                                                                else:
+                                                                                  no-op
+                                                                                set `[internal] iteration count` := [internal] fresh #33
+                                                                                set `[internal] stuck` := ([internal] fresh #33 = [internal] fresh #34)
+                                                                          if (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and (let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.hare #1 in !([internal] escape radius < |[internal] [std] find_cycle #1.x @9:21|) and let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6))) then:
+                                                                            block:
+                                                                              set `[internal] [std] find_cycle.tortoise #1` := [internal] [std] find_cycle.z #1
+                                                                              let `[internal] fresh #33` = 0 in:
+                                                                                let `[internal] fresh #34` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                  block:
+                                                                                    if (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #33 < [internal] fresh #34)) then:
+                                                                                      do-while (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #33 < [internal] fresh #34)):
+                                                                                        block:
+                                                                                          block:
+                                                                                            set `[internal] [std] find_cycle.tortoise #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                            set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.hare #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                          set `[internal] fresh #33` := ([internal] fresh #33 + 1)
+                                                                                    else:
+                                                                                      no-op
+                                                                                    set `[internal] iteration count` := [internal] fresh #33
+                                                                                    set `[internal] stuck` := ([internal] fresh #33 = [internal] fresh #34)
+                                                                              let `[internal] [std] find_cycle.λ #1` = 1 in:
+                                                                                block:
+                                                                                  set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.tortoise #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                  let `[internal] fresh #34` = 0 in:
+                                                                                    let `[internal] fresh #35` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                      block:
+                                                                                        if (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #34 < [internal] fresh #35)) then:
+                                                                                          do-while (!let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) and ([internal] fresh #34 < [internal] fresh #35)):
+                                                                                            block:
+                                                                                              block:
+                                                                                                let `[internal] tuple #0` = let [internal] [std] find_cycle #1.z @9:21 = [internal] [std] find_cycle.hare #1 in (([internal] [std] find_cycle #1.z @9:21 ^ 2:R:C) + [internal] find_multiplier.c #0) in:
+                                                                                                  block:
+                                                                                                    let `[internal] tuple #1` = ([internal] [std] find_cycle.λ #1 + 1) in:
+                                                                                                      block:
+                                                                                                        set `[internal] [std] find_cycle.hare #1` := [internal] tuple #0
+                                                                                                        set `[internal] [std] find_cycle.λ #1` := [internal] tuple #1
+                                                                                              set `[internal] fresh #34` := ([internal] fresh #34 + 1)
+                                                                                        else:
+                                                                                          no-op
+                                                                                        set `[internal] iteration count` := [internal] fresh #34
+                                                                                        set `[internal] stuck` := ([internal] fresh #34 = [internal] fresh #35)
+                                                                                  if let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) then:
+                                                                                    block:
+                                                                                      set `[internal] [std] find_cycle #1` := (True, ([internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1))
+                                                                                  else:
+                                                                                    no-op
+                                                                          else:
+                                                                            no-op
+                                                              else:
+                                                                no-op
+                                              set `[internal] iteration count` := [internal] [std] find_cycle.iterations #1
+                                              set `[internal] stuck` := [internal] [std] find_cycle.stuck #1
+                                              let `[internal] tuple #2` = [internal] [std] find_cycle #1 in:
+                                                block:
+                                                  let `[internal] find_multiplier.found #0` = (1st [internal] tuple #2) in:
+                                                    block:
+                                                      let `[internal] find_multiplier.z #0` = (1st (2nd [internal] tuple #2)) in:
+                                                        block:
+                                                          let `[internal] find_multiplier.period #0` = (2nd (2nd [internal] tuple #2)) in:
+                                                            block:
+                                                              let `[internal] find_multiplier.μ #0` = 0:R:C in:
+                                                                block:
+                                                                  if [internal] find_multiplier.found #0 then:
+                                                                    block:
+                                                                      let `d [internal] [std] compose #2/d [internal] find_multiplier.z #0` = 0:R:C in:
+                                                                        block:
+                                                                          let `[internal] [std] compose #2` = 0.0 :+ 0.0 in:
+                                                                            block:
+                                                                              let `[internal] [std] compose.iterations #2` = [internal] iteration count in:
+                                                                                block:
+                                                                                  let `[internal] [std] compose.stuck #2` = [internal] stuck in:
+                                                                                    block:
+                                                                                      block:
+                                                                                        let `[internal] [std] compose.N #2` = [internal] find_multiplier.period #0 in:
+                                                                                          block:
+                                                                                            let `d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0` = 1:R:C in:
+                                                                                              block:
+                                                                                                let `[internal] [std] compose.x #2` = [internal] find_multiplier.z #0 in:
+                                                                                                  block:
+                                                                                                    block:
+                                                                                                      let `[internal] fresh #40` = 0 in:
+                                                                                                        let `[internal] fresh #41` = [internal] [std] compose.N #2 in:
+                                                                                                          block:
+                                                                                                            if (True and ([internal] fresh #40 < [internal] fresh #41)) then:
+                                                                                                              do-while (True and ([internal] fresh #40 < [internal] fresh #41)):
+                                                                                                                block:
+                                                                                                                  block:
+                                                                                                                    set `d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0` := let [internal] [std] compose #2.z @12:10 = [internal] [std] compose.x #2 in ((2:R:C * [internal] [std] compose #2.z @12:10) * d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0)
+                                                                                                                    set `[internal] [std] compose.x #2` := let [internal] [std] compose #2.z @12:10 = [internal] [std] compose.x #2 in (([internal] [std] compose #2.z @12:10 ^ 2:R:C) + [internal] find_multiplier.c #0)
+                                                                                                                  set `[internal] fresh #40` := ([internal] fresh #40 + 1)
+                                                                                                            else:
+                                                                                                              no-op
+                                                                                                            set `[internal] iteration count` := [internal] fresh #40
+                                                                                                            set `[internal] stuck` := ([internal] fresh #40 = [internal] fresh #41)
+                                                                                                      set `d [internal] [std] compose #2/d [internal] find_multiplier.z #0` := d [internal] [std] compose.x #2/d [internal] find_multiplier.z #0
+                                                                                                      set `[internal] [std] compose #2` := [internal] [std] compose.x #2
+                                                                                      set `[internal] iteration count` := [internal] [std] compose.iterations #2
+                                                                                      set `[internal] stuck` := [internal] [std] compose.stuck #2
+                                                                                      set `[internal] find_multiplier.μ #0` := d [internal] [std] compose #2/d [internal] find_multiplier.z #0
+                                                                  else:
+                                                                    no-op
+                                                                  set `[internal] find_multiplier #0` := ([internal] find_multiplier.found #0, [internal] find_multiplier.μ #0)
+                          let `[internal] tuple #3` = [internal] find_multiplier #0 in:
+                            block:
+                              let `found` = (1st [internal] tuple #3) in:
+                                block:
+                                  let `μ` = (2nd [internal] tuple #3) in:
+                                    block:
+                                      if found then:
+                                        block:
+                                          set `C` := w
+                                          set `λ` := μ
+                                      else:
+                                        block:
+                                          set `λ` := 0:R:C
+                                      set `off_disc` := !found
+
+
+=== viewer 2: λ plane
+--- body
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `μ` = ([internal] x:C + (0.0 :+ 1.0 * [internal] y:C)) in:
+            let `pixel_size` = [internal] dx in:
+              block:
+                set `color` := if (1:R < |μ|) then Color 0 0 0 else let [internal] multiplier_color.μ #0 = μ in let #hue-arg = (((1:R + (arg([internal] multiplier_color.μ #0) / 3.141592653589793)) / 2:R), (1:R, (1:R - (0.9 * |[internal] multiplier_color.μ #0|)))) in let #hue-parts = ((6.0 * ((1st #hue-arg) mod 1.0)), (if ((1st (2nd #hue-arg)) < 0.0) then 0.0 else if (1.0 < (1st (2nd #hue-arg))) then 1.0 else (1st (2nd #hue-arg)), if ((2nd (2nd #hue-arg)) < 0.0) then 0.0 else if (1.0 < (2nd (2nd #hue-arg))) then 1.0 else (2nd (2nd #hue-arg)))) in rgb(((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((|((1st #hue-parts) - 3.0)| - 1.0) < 0.0) then 0.0 else if (1.0 < (|((1st #hue-parts) - 3.0)| - 1.0)) then 1.0 else (|((1st #hue-parts) - 3.0)| - 1.0) - (1.0 / 2.0)))), ((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((2.0 - |((1st #hue-parts) - 2.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 2.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 2.0)|) - (1.0 / 2.0)))), ((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((2.0 - |((1st #hue-parts) - 4.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 4.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 4.0)|) - (1.0 / 2.0)))))
+
+
+--- tool overlay
+  -- on refresh
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `pixel_size` = [internal] px in:
+            block:
+              erase
+              use Color 0 0 0 for line
+              draw point at (0:R:C, 1.0 :+ 0.0)
+              if !off_disc then:
+                block:
+                  use Color 255 255 255 for line
+                  draw point at (λ, 1.0 :+ 0.0)
+              else:
+                no-op
+
+

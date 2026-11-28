@@ -1,0 +1,142 @@
+=== viewer 0: C plane
+--- once per render
+let `color` = Color 128 128 128 in:
+  let `[internal] dy` = 0.0 in:
+    let `[internal] dx` = 0.0 in:
+      let `[internal] y` = 0.0 in:
+        let `[internal] x` = 0.0 in:
+          let `[internal] vanishing radius` = vanishing_radius in:
+            let `[internal] escape radius` = escape_radius in:
+              let `[internal] iteration limit` = max_iters in:
+                let `[internal] stuck` = False in:
+                  let `[internal] iteration count` = 0 in:
+                    block:
+                      let `z` = 0:R:C in:
+                        block:
+                          set `[hoisted] z` := z
+
+--- body
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          block:
+            set `C` := ([internal] x:C + (0.0 :+ 1.0 * [internal] y:C))
+            let `pixel_size` = [internal] dx in:
+              block:
+                let `z` = [hoisted] z in:
+                  block:
+                    let `[internal] fresh #23` = 0 in:
+                      let `[internal] fresh #24` = [internal] iteration limit in:
+                        block:
+                          if (!([internal] escape radius < |z|) and ([internal] fresh #23 < [internal] fresh #24)) then:
+                            do-while (!([internal] escape radius < |z|) and ([internal] fresh #23 < [internal] fresh #24)):
+                              block:
+                                set `z` := ((z ^ 2:R:C) + C)
+                                set `[internal] fresh #23` := ([internal] fresh #23 + 1)
+                          else:
+                            no-op
+                          set `[internal] iteration count` := [internal] fresh #23
+                          set `[internal] stuck` := ([internal] fresh #23 = [internal] fresh #24)
+                    let `[colorizer] C plane: t` = ([internal] iteration count:R / [colorizer] C plane: color_speed) in:
+                      block:
+                        if [internal] stuck then:
+                          block:
+                            set `color` := Color 0 0 0
+                        else:
+                          block:
+                            set `color` := if [colorizer] C plane: use_arenberg then let [internal] [std] arenberg.t #0 = [colorizer] C plane: t in let [internal] [std] wheel8.t #9 = [internal] [std] arenberg.t #0 in let [internal] [std] wheel8.c1 #9 = let [internal] [std] rgb255.r #1 = 255 in let [internal] [std] rgb255.g #1 = 80 in let [internal] [std] rgb255.b #1 = 81 in rgb(([internal] [std] rgb255.r #1:R / 255:R), ([internal] [std] rgb255.g #1:R / 255:R), ([internal] [std] rgb255.b #1:R / 255:R)) in let [internal] [std] wheel8.c2 #9 = let [internal] [std] rgb255.r #2 = 255 in let [internal] [std] rgb255.g #2 = 174 in let [internal] [std] rgb255.b #2 = 0 in rgb(([internal] [std] rgb255.r #2:R / 255:R), ([internal] [std] rgb255.g #2:R / 255:R), ([internal] [std] rgb255.b #2:R / 255:R)) in let [internal] [std] wheel8.c3 #9 = let [internal] [std] rgb255.r #3 = 152 in let [internal] [std] rgb255.g #3 = 190 in let [internal] [std] rgb255.b #3 = 0 in rgb(([internal] [std] rgb255.r #3:R / 255:R), ([internal] [std] rgb255.g #3:R / 255:R), ([internal] [std] rgb255.b #3:R / 255:R)) in let [internal] [std] wheel8.c4 #9 = let [internal] [std] rgb255.r #4 = 0 in let [internal] [std] rgb255.g #4 = 183 in let [internal] [std] rgb255.b #4 = 74 in rgb(([internal] [std] rgb255.r #4:R / 255:R), ([internal] [std] rgb255.g #4:R / 255:R), ([internal] [std] rgb255.b #4:R / 255:R)) in let [internal] [std] wheel8.c5 #9 = let [internal] [std] rgb255.r #5 = 0 in let [internal] [std] rgb255.g #5 = 237 in let [internal] [std] rgb255.b #5 = 232 in rgb(([internal] [std] rgb255.r #5:R / 255:R), ([internal] [std] rgb255.g #5:R / 255:R), ([internal] [std] rgb255.b #5:R / 255:R)) in let [internal] [std] wheel8.c6 #9 = let [internal] [std] rgb255.r #6 = 0 in let [internal] [std] rgb255.g #6 = 172 in let [internal] [std] rgb255.b #6 = 255 in rgb(([internal] [std] rgb255.r #6:R / 255:R), ([internal] [std] rgb255.g #6:R / 255:R), ([internal] [std] rgb255.b #6:R / 255:R)) in let [internal] [std] wheel8.c7 #9 = let [internal] [std] rgb255.r #7 = 184 in let [internal] [std] rgb255.g #7 = 161 in let [internal] [std] rgb255.b #7 = 255 in rgb(([internal] [std] rgb255.r #7:R / 255:R), ([internal] [std] rgb255.g #7:R / 255:R), ([internal] [std] rgb255.b #7:R / 255:R)) in let [internal] [std] wheel8.c8 #9 = let [internal] [std] rgb255.r #8 = 255 in let [internal] [std] rgb255.g #8 = 134 in let [internal] [std] rgb255.b #8 = 226 in rgb(([internal] [std] rgb255.r #8:R / 255:R), ([internal] [std] rgb255.g #8:R / 255:R), ([internal] [std] rgb255.b #8:R / 255:R)) in let [internal] [std] wheel8_at.u #10 = ([internal] [std] wheel8.t #9 mod 1.0) in let [internal] [std] wheel8_at.c1 #10 = [internal] [std] wheel8.c1 #9 in let [internal] [std] wheel8_at.c2 #10 = [internal] [std] wheel8.c2 #9 in let [internal] [std] wheel8_at.c3 #10 = [internal] [std] wheel8.c3 #9 in let [internal] [std] wheel8_at.c4 #10 = [internal] [std] wheel8.c4 #9 in let [internal] [std] wheel8_at.c5 #10 = [internal] [std] wheel8.c5 #9 in let [internal] [std] wheel8_at.c6 #10 = [internal] [std] wheel8.c6 #9 in let [internal] [std] wheel8_at.c7 #10 = [internal] [std] wheel8.c7 #9 in let [internal] [std] wheel8_at.c8 #10 = [internal] [std] wheel8.c8 #9 in if ([internal] [std] wheel8_at.u #10 < 0.5) then let [internal] [std] wheel4_at.u #11 = [internal] [std] wheel8_at.u #10 in let [internal] [std] wheel4_at.lo #11 = 0.0 in let [internal] [std] wheel4_at.c1 #11 = [internal] [std] wheel8_at.c1 #10 in let [internal] [std] wheel4_at.c2 #11 = [internal] [std] wheel8_at.c2 #10 in let [internal] [std] wheel4_at.c3 #11 = [internal] [std] wheel8_at.c3 #10 in let [internal] [std] wheel4_at.c4 #11 = [internal] [std] wheel8_at.c4 #10 in let [internal] [std] wheel4_at.c5 #11 = [internal] [std] wheel8_at.c5 #10 in if ([internal] [std] wheel4_at.u #11 < ([internal] [std] wheel4_at.lo #11 + 0.25)) then let [internal] [std] wheel2_at.u #12 = [internal] [std] wheel4_at.u #11 in let [internal] [std] wheel2_at.lo #12 = [internal] [std] wheel4_at.lo #11 in let [internal] [std] wheel2_at.c1 #12 = [internal] [std] wheel4_at.c1 #11 in let [internal] [std] wheel2_at.c2 #12 = [internal] [std] wheel4_at.c2 #11 in let [internal] [std] wheel2_at.c3 #12 = [internal] [std] wheel4_at.c3 #11 in if ([internal] [std] wheel2_at.u #12 < ([internal] [std] wheel2_at.lo #12 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #12 - [internal] [std] wheel2_at.lo #12)), [internal] [std] wheel2_at.c1 #12, [internal] [std] wheel2_at.c2 #12) else blend((8:R * ([internal] [std] wheel2_at.u #12 - ([internal] [std] wheel2_at.lo #12 + 0.125))), [internal] [std] wheel2_at.c2 #12, [internal] [std] wheel2_at.c3 #12) else let [internal] [std] wheel2_at.u #13 = [internal] [std] wheel4_at.u #11 in let [internal] [std] wheel2_at.lo #13 = ([internal] [std] wheel4_at.lo #11 + 0.25) in let [internal] [std] wheel2_at.c1 #13 = [internal] [std] wheel4_at.c3 #11 in let [internal] [std] wheel2_at.c2 #13 = [internal] [std] wheel4_at.c4 #11 in let [internal] [std] wheel2_at.c3 #13 = [internal] [std] wheel4_at.c5 #11 in if ([internal] [std] wheel2_at.u #13 < ([internal] [std] wheel2_at.lo #13 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #13 - [internal] [std] wheel2_at.lo #13)), [internal] [std] wheel2_at.c1 #13, [internal] [std] wheel2_at.c2 #13) else blend((8:R * ([internal] [std] wheel2_at.u #13 - ([internal] [std] wheel2_at.lo #13 + 0.125))), [internal] [std] wheel2_at.c2 #13, [internal] [std] wheel2_at.c3 #13) else let [internal] [std] wheel4_at.u #14 = [internal] [std] wheel8_at.u #10 in let [internal] [std] wheel4_at.lo #14 = 0.5 in let [internal] [std] wheel4_at.c1 #14 = [internal] [std] wheel8_at.c5 #10 in let [internal] [std] wheel4_at.c2 #14 = [internal] [std] wheel8_at.c6 #10 in let [internal] [std] wheel4_at.c3 #14 = [internal] [std] wheel8_at.c7 #10 in let [internal] [std] wheel4_at.c4 #14 = [internal] [std] wheel8_at.c8 #10 in let [internal] [std] wheel4_at.c5 #14 = [internal] [std] wheel8_at.c1 #10 in if ([internal] [std] wheel4_at.u #14 < ([internal] [std] wheel4_at.lo #14 + 0.25)) then let [internal] [std] wheel2_at.u #15 = [internal] [std] wheel4_at.u #14 in let [internal] [std] wheel2_at.lo #15 = [internal] [std] wheel4_at.lo #14 in let [internal] [std] wheel2_at.c1 #15 = [internal] [std] wheel4_at.c1 #14 in let [internal] [std] wheel2_at.c2 #15 = [internal] [std] wheel4_at.c2 #14 in let [internal] [std] wheel2_at.c3 #15 = [internal] [std] wheel4_at.c3 #14 in if ([internal] [std] wheel2_at.u #15 < ([internal] [std] wheel2_at.lo #15 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #15 - [internal] [std] wheel2_at.lo #15)), [internal] [std] wheel2_at.c1 #15, [internal] [std] wheel2_at.c2 #15) else blend((8:R * ([internal] [std] wheel2_at.u #15 - ([internal] [std] wheel2_at.lo #15 + 0.125))), [internal] [std] wheel2_at.c2 #15, [internal] [std] wheel2_at.c3 #15) else let [internal] [std] wheel2_at.u #16 = [internal] [std] wheel4_at.u #14 in let [internal] [std] wheel2_at.lo #16 = ([internal] [std] wheel4_at.lo #14 + 0.25) in let [internal] [std] wheel2_at.c1 #16 = [internal] [std] wheel4_at.c3 #14 in let [internal] [std] wheel2_at.c2 #16 = [internal] [std] wheel4_at.c4 #14 in let [internal] [std] wheel2_at.c3 #16 = [internal] [std] wheel4_at.c5 #14 in if ([internal] [std] wheel2_at.u #16 < ([internal] [std] wheel2_at.lo #16 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #16 - [internal] [std] wheel2_at.lo #16)), [internal] [std] wheel2_at.c1 #16, [internal] [std] wheel2_at.c2 #16) else blend((8:R * ([internal] [std] wheel2_at.u #16 - ([internal] [std] wheel2_at.lo #16 + 0.125))), [internal] [std] wheel2_at.c2 #16, [internal] [std] wheel2_at.c3 #16) else let [internal] [std] rainbow.t #17 = [colorizer] C plane: t in let [internal] [std] wheel8.t #19 = [internal] [std] rainbow.t #17 in let [internal] [std] wheel8.c1 #19 = Color 255 0 0 in let [internal] [std] wheel8.c2 #19 = Color 255 100 0 in let [internal] [std] wheel8.c3 #19 = Color 255 255 0 in let [internal] [std] wheel8.c4 #19 = Color 0 180 0 in let [internal] [std] wheel8.c5 #19 = let [internal] [std] rgb255.r #18 = 0 in let [internal] [std] rgb255.g #18 = 128 in let [internal] [std] rgb255.b #18 = 128 in rgb(([internal] [std] rgb255.r #18:R / 255:R), ([internal] [std] rgb255.g #18:R / 255:R), ([internal] [std] rgb255.b #18:R / 255:R)) in let [internal] [std] wheel8.c6 #19 = Color 0 0 255 in let [internal] [std] wheel8.c7 #19 = Color 128 0 128 in let [internal] [std] wheel8.c8 #19 = Color 255 0 160 in let [internal] [std] wheel8_at.u #20 = ([internal] [std] wheel8.t #19 mod 1.0) in let [internal] [std] wheel8_at.c1 #20 = [internal] [std] wheel8.c1 #19 in let [internal] [std] wheel8_at.c2 #20 = [internal] [std] wheel8.c2 #19 in let [internal] [std] wheel8_at.c3 #20 = [internal] [std] wheel8.c3 #19 in let [internal] [std] wheel8_at.c4 #20 = [internal] [std] wheel8.c4 #19 in let [internal] [std] wheel8_at.c5 #20 = [internal] [std] wheel8.c5 #19 in let [internal] [std] wheel8_at.c6 #20 = [internal] [std] wheel8.c6 #19 in let [internal] [std] wheel8_at.c7 #20 = [internal] [std] wheel8.c7 #19 in let [internal] [std] wheel8_at.c8 #20 = [internal] [std] wheel8.c8 #19 in if ([internal] [std] wheel8_at.u #20 < 0.5) then let [internal] [std] wheel4_at.u #21 = [internal] [std] wheel8_at.u #20 in let [internal] [std] wheel4_at.lo #21 = 0.0 in let [internal] [std] wheel4_at.c1 #21 = [internal] [std] wheel8_at.c1 #20 in let [internal] [std] wheel4_at.c2 #21 = [internal] [std] wheel8_at.c2 #20 in let [internal] [std] wheel4_at.c3 #21 = [internal] [std] wheel8_at.c3 #20 in let [internal] [std] wheel4_at.c4 #21 = [internal] [std] wheel8_at.c4 #20 in let [internal] [std] wheel4_at.c5 #21 = [internal] [std] wheel8_at.c5 #20 in if ([internal] [std] wheel4_at.u #21 < ([internal] [std] wheel4_at.lo #21 + 0.25)) then let [internal] [std] wheel2_at.u #22 = [internal] [std] wheel4_at.u #21 in let [internal] [std] wheel2_at.lo #22 = [internal] [std] wheel4_at.lo #21 in let [internal] [std] wheel2_at.c1 #22 = [internal] [std] wheel4_at.c1 #21 in let [internal] [std] wheel2_at.c2 #22 = [internal] [std] wheel4_at.c2 #21 in let [internal] [std] wheel2_at.c3 #22 = [internal] [std] wheel4_at.c3 #21 in if ([internal] [std] wheel2_at.u #22 < ([internal] [std] wheel2_at.lo #22 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #22 - [internal] [std] wheel2_at.lo #22)), [internal] [std] wheel2_at.c1 #22, [internal] [std] wheel2_at.c2 #22) else blend((8:R * ([internal] [std] wheel2_at.u #22 - ([internal] [std] wheel2_at.lo #22 + 0.125))), [internal] [std] wheel2_at.c2 #22, [internal] [std] wheel2_at.c3 #22) else let [internal] [std] wheel2_at.u #23 = [internal] [std] wheel4_at.u #21 in let [internal] [std] wheel2_at.lo #23 = ([internal] [std] wheel4_at.lo #21 + 0.25) in let [internal] [std] wheel2_at.c1 #23 = [internal] [std] wheel4_at.c3 #21 in let [internal] [std] wheel2_at.c2 #23 = [internal] [std] wheel4_at.c4 #21 in let [internal] [std] wheel2_at.c3 #23 = [internal] [std] wheel4_at.c5 #21 in if ([internal] [std] wheel2_at.u #23 < ([internal] [std] wheel2_at.lo #23 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #23 - [internal] [std] wheel2_at.lo #23)), [internal] [std] wheel2_at.c1 #23, [internal] [std] wheel2_at.c2 #23) else blend((8:R * ([internal] [std] wheel2_at.u #23 - ([internal] [std] wheel2_at.lo #23 + 0.125))), [internal] [std] wheel2_at.c2 #23, [internal] [std] wheel2_at.c3 #23) else let [internal] [std] wheel4_at.u #24 = [internal] [std] wheel8_at.u #20 in let [internal] [std] wheel4_at.lo #24 = 0.5 in let [internal] [std] wheel4_at.c1 #24 = [internal] [std] wheel8_at.c5 #20 in let [internal] [std] wheel4_at.c2 #24 = [internal] [std] wheel8_at.c6 #20 in let [internal] [std] wheel4_at.c3 #24 = [internal] [std] wheel8_at.c7 #20 in let [internal] [std] wheel4_at.c4 #24 = [internal] [std] wheel8_at.c8 #20 in let [internal] [std] wheel4_at.c5 #24 = [internal] [std] wheel8_at.c1 #20 in if ([internal] [std] wheel4_at.u #24 < ([internal] [std] wheel4_at.lo #24 + 0.25)) then let [internal] [std] wheel2_at.u #25 = [internal] [std] wheel4_at.u #24 in let [internal] [std] wheel2_at.lo #25 = [internal] [std] wheel4_at.lo #24 in let [internal] [std] wheel2_at.c1 #25 = [internal] [std] wheel4_at.c1 #24 in let [internal] [std] wheel2_at.c2 #25 = [internal] [std] wheel4_at.c2 #24 in let [internal] [std] wheel2_at.c3 #25 = [internal] [std] wheel4_at.c3 #24 in if ([internal] [std] wheel2_at.u #25 < ([internal] [std] wheel2_at.lo #25 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #25 - [internal] [std] wheel2_at.lo #25)), [internal] [std] wheel2_at.c1 #25, [internal] [std] wheel2_at.c2 #25) else blend((8:R * ([internal] [std] wheel2_at.u #25 - ([internal] [std] wheel2_at.lo #25 + 0.125))), [internal] [std] wheel2_at.c2 #25, [internal] [std] wheel2_at.c3 #25) else let [internal] [std] wheel2_at.u #26 = [internal] [std] wheel4_at.u #24 in let [internal] [std] wheel2_at.lo #26 = ([internal] [std] wheel4_at.lo #24 + 0.25) in let [internal] [std] wheel2_at.c1 #26 = [internal] [std] wheel4_at.c3 #24 in let [internal] [std] wheel2_at.c2 #26 = [internal] [std] wheel4_at.c4 #24 in let [internal] [std] wheel2_at.c3 #26 = [internal] [std] wheel4_at.c5 #24 in if ([internal] [std] wheel2_at.u #26 < ([internal] [std] wheel2_at.lo #26 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #26 - [internal] [std] wheel2_at.lo #26)), [internal] [std] wheel2_at.c1 #26, [internal] [std] wheel2_at.c2 #26) else blend((8:R * ([internal] [std] wheel2_at.u #26 - ([internal] [std] wheel2_at.lo #26 + 0.125))), [internal] [std] wheel2_at.c2 #26, [internal] [std] wheel2_at.c3 #26)
+
+
+=== viewer 1: z plane
+--- once per render
+let `color` = Color 128 128 128 in:
+  let `[internal] dy` = 0.0 in:
+    let `[internal] dx` = 0.0 in:
+      let `[internal] y` = 0.0 in:
+        let `[internal] x` = 0.0 in:
+          let `[internal] vanishing radius` = vanishing_radius in:
+            let `[internal] escape radius` = escape_radius in:
+              let `[internal] iteration limit` = max_iters in:
+                let `[internal] stuck` = False in:
+                  let `[internal] iteration count` = 0 in:
+                    block:
+                      let `d z/d y` = 0.0 :+ 1.0 in:
+                        block:
+                          let `d z/d x` = 1:R:C in:
+                            block:
+                              set `[hoisted] d z/d y` := d z/d y
+                              set `[hoisted] d z/d x` := d z/d x
+
+--- body
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `x` = [internal] x in:
+            let `y` = [internal] y in:
+              let `pixel_size` = [internal] dx in:
+                let `pixel_width` = [internal] dx in:
+                  let `pixel_height` = [internal] dy in:
+                    block:
+                      let `d z/d y` = [hoisted] d z/d y in:
+                        block:
+                          let `d z/d x` = [hoisted] d z/d x in:
+                            block:
+                              let `z` = (x:C + (0.0 :+ 1.0 * y:C)) in:
+                                block:
+                                  let `[internal] fresh #31` = 0 in:
+                                    let `[internal] fresh #32` = [internal] iteration limit in:
+                                      block:
+                                        if (!([internal] escape radius < |z|) and ([internal] fresh #31 < [internal] fresh #32)) then:
+                                          do-while (!([internal] escape radius < |z|) and ([internal] fresh #31 < [internal] fresh #32)):
+                                            block:
+                                              block:
+                                                set `d z/d y` := ((2:R:C * z) * d z/d y)
+                                                set `d z/d x` := ((2:R:C * z) * d z/d x)
+                                                set `z` := ((z ^ 2:R:C) + C)
+                                              set `[internal] fresh #31` := ([internal] fresh #31 + 1)
+                                        else:
+                                          no-op
+                                        set `[internal] iteration count` := [internal] fresh #31
+                                        set `[internal] stuck` := ([internal] fresh #31 = [internal] fresh #32)
+                                  let `d logG/d y` = ((if (|z| = 0:R) then 0:R else (re((bar(z) * d z/d y)) / |z|) / |z|) / log(|z|)) in:
+                                    block:
+                                      let `d logG/d x` = ((if (|z| = 0:R) then 0:R else (re((bar(z) * d z/d x)) / |z|) / |z|) / log(|z|)) in:
+                                        block:
+                                          let `logG` = (log(log(|z|)) - ([internal] iteration count:R * log(2:R))) in:
+                                            block:
+                                              let `[internal] tuple #0` = d logG/d x in:
+                                                block:
+                                                  let `[internal] tuple #1` = d logG/d y in:
+                                                    block:
+                                                      let `logGx` = [internal] tuple #0 in:
+                                                        block:
+                                                          let `logGy` = [internal] tuple #1 in:
+                                                            block:
+                                                              let `lightness` = (((logGx * cos((((2:R * 3.141592653589793) * φ) / 360:R))) + (logGy * sin((((2:R * 3.141592653589793) * φ) / 360:R)))) / sqrt(((logGx ^ 2:R) + (logGy ^ 2:R)))) in:
+                                                                block:
+                                                                  if ([internal] escape radius < |z|) then:
+                                                                    block:
+                                                                      set `color` := blend((0.5 + (lightness / 2:R)), let [internal] [std] dark.c #1 = let [internal] [std] dark.c #0 = Color 128 128 128 in blend(0.333, [internal] [std] dark.c #0, Color 0 0 0) in blend(0.333, [internal] [std] dark.c #1, Color 0 0 0), Color 255 255 255)
+                                                                  else:
+                                                                    block:
+                                                                      set `color` := let [internal] [std] dark.c #0 = Color 128 128 128 in blend(0.333, [internal] [std] dark.c #0, Color 0 0 0)
+
+
+--- tool Rotate light
+  -- on timer tick every 50
+let `[internal] vanishing radius` = vanishing_radius in:
+  let `[internal] escape radius` = escape_radius in:
+    let `[internal] iteration limit` = max_iters in:
+      let `[internal] stuck` = False in:
+        let `[internal] iteration count` = 0 in:
+          let `pixel_size` = [internal] px in:
+            let `pixel_width` = [internal] px in:
+              let `pixel_height` = [internal] py in:
+                block:
+                  set `φ` := ((φ + 1:R) mod 360:R)
+
+
