@@ -36,7 +36,6 @@ let `[internal] vanishing radius` = vanishing_radius in:
                               block:
                                 let `[internal] sphere.B` = (([internal] sphere view c * [internal] sphere.u) + ([internal] sphere view d * [internal] sphere.v:C)) in:
                                   block:
-                                    set `pixel_size` := ([internal] dx * (((([internal] x * [internal] x) + ([internal] y * [internal] y)) + ([internal] sphere.v * [internal] sphere.v)) / ((|[internal] sphere.A| * |[internal] sphere.A|) + (|[internal] sphere.B| * |[internal] sphere.B|))))
                                     let `z` = ([internal] sphere.A, [internal] sphere.B) in:
                                       block:
                                         block:

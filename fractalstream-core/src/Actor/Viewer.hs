@@ -81,7 +81,7 @@ import Actor.Event ( ToolRunner(..), defaultToolRunner, EventArgument_, ParsedTo
                    , pixelWidthVar, pixelHeightVar, PixelDims, ToolDispatcher
                    , ToolExec, EventArgument(..), HandlerRun(..), newCancelFlag, CancelFlag )
 import Language.Code.Hoist (Split, splitHoistable, hoistedIterations, hoistedStuck)
-import Language.Code.Typecheck (expandParsedCode)
+import Language.Code.Typecheck (expandParsedCode, runParsedCodeFor, runExpandedCodeFor)
 import Language.Code.InterpretIO (IORefTypeOfBinding)
 import Language.Value.Typing (strictTypeEnv, surfaceTypeMarker, markSphere)
 import Language.Value.Builtins ( internalIterations, internalStuck, internalIterationLimit
@@ -1065,7 +1065,7 @@ parseViewerScript expanded mpx ViewerContext{..} c = do
             _ -> c
           body :: forall e. KnownEnvironment e => EnvironmentProxy e -> Either (SourceRange, String) (Code e)
           body e = bindFreshReals pixelVars e $ \e' ->
-            left (errorLocation &&& unlines . pp) ((if expanded then runExpandedCode else runParsedCode) e' c')
+            left (errorLocation &&& unlines . pp) ((if expanded then runExpandedCodeFor else runParsedCodeFor) viewerResults e' c')
 
       -- Bind the viewer's coordinate(s) to the point: a variable that's
       -- already defined (a configuration value) is set, and must have
@@ -1116,6 +1116,12 @@ hoistedOr name ty dflt = case someSymbolVal name of
     Found pf -> Var n ty pf
     _ -> Const (Scalar ty dflt)
 
+-- | What comes of a viewer's code, for each pixel: all the rest of it
+-- is there only to work this out (see "Language.Code.DeadCode"). A
+-- colorizer's code is part of the viewer's by now.
+viewerResults :: Set String
+viewerResults = Set.singleton "color"
+
 -- | Split a viewer's code (see "Language.Code.Hoist") into the part that's
 -- the same for every pixel and the rest, given its pixel size variable,
 -- its coordinate, and the environment of its configuration (and view).
@@ -1123,6 +1129,10 @@ hoistedOr name ty dflt = case someSymbolVal name of
 -- check (which building it as it is will report).
 hoistViewerCode :: Maybe String -> Coordinate -> EnvironmentProxy env -> ParsedCode -> Maybe Split
 hoistViewerCode mpx coord env code =
+  -- (Each part leaves out the code its results don't need, when it's
+  -- checked: see "Language.Code.DeadCode". That isn't done here, before
+  -- the split, since then code that's left out wouldn't be checked at
+  -- all.)
   either (const Nothing) (splitHoistable varying) (expandParsedCode tenv code)
   where
     -- (a sphere viewer's point is a point of Ĉ)

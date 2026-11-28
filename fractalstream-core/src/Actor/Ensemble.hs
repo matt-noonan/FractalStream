@@ -87,7 +87,7 @@ import Language.Code.Parser (noCommonDefs, ParsedCode, CommonDefs(..), withUsedC
 import Language.Code.Typecheck.Functions (FunDef(..), expandCalls)
 import qualified Data.Set as Set
 import Language.Value.Builtins (viewKindName, viewPixelSizeName, viewMobiusNames)
-import Language.Code.Typecheck (hyperbolicToolName, runExpandedCode)
+import Language.Code.Typecheck (hyperbolicToolName, runExpandedCodeFor)
 import Language.Code.Hoist (Split(..))
 import Language.Parser.SourceRange
 import Language.Parser (parse)
@@ -1577,12 +1577,14 @@ declareBookkeeping e0 =
 
 -- | Type-check the part of a viewer's code that's run once per render,
 -- with the 'HoistedBookkeeping' names.
-checkHoistedCode :: forall someEnv. EnvironmentProxy someEnv -> ParsedCode
+checkHoistedCode :: forall someEnv. EnvironmentProxy someEnv -> Set String -> ParsedCode
                  -> Either (SourceRange, String)
                       (EnvironmentProxy (HoistedBookkeeping someEnv), Code (HoistedBookkeeping someEnv))
-checkHoistedCode env parsedCode = do
+checkHoistedCode env results parsedCode = do
   env' <- declareBookkeeping env
-  code <- left (errorLocation &&& unlines . pp) (runExpandedCode env' parsedCode)
+  -- (all it has to do is work out its results, which the rest of the
+  -- viewer's code reads: see "Language.Code.DeadCode")
+  code <- left (errorLocation &&& unlines . pp) (runExpandedCodeFor results env' parsedCode)
   pure (env', code)
 
 -- | Build the @n@th (counting from 0) @\@viewer@ of a script. Its
@@ -1693,7 +1695,7 @@ buildComplexViewer contextDyn mlattice myTools n ViewerFields{..} =
                      -- (both parts have been expanded already: see
                      -- 'hoistViewerCode')
                      code <- parseViewerScript True vfPixelVar vc splitRest
-                     (env', prefix0) <- checkHoistedCode env splitPrefix
+                     (env', prefix0) <- checkHoistedCode env (Set.fromList (map fst splitOutputs)) splitPrefix
                      let (_, prefix) = (env', prefix0)
                            & letInEnv (Const (Scalar typeProxy 0))
                            & letInEnv (Const (Scalar typeProxy False))

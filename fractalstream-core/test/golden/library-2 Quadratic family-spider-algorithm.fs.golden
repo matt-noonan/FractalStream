@@ -12,22 +12,11 @@ let `[internal] vanishing radius` = vanishing_radius in:
               block:
                 let `[internal] sphere.s` = sqrt((1.0 - (([internal] x * [internal] x) + ([internal] y * [internal] y)))) in:
                   block:
-                    let `[internal] sphere.u` = ([internal] x:C + ([internal] y:C * 0.0 :+ 1.0)) in:
+                    block:
+                      set `color` := Color 255 255 255
+                    let `[internal] sphere.light` = ((((-0.48507125007266594 * [internal] x) + ((0.48507125007266594 * [internal] y) + (0.7276068751089989 * [internal] sphere.s))) + 1.0) / 2.0) in:
                       block:
-                        let `[internal] sphere.v` = (1.0 + [internal] sphere.s) in:
-                          block:
-                            let `[internal] sphere.A` = (([internal] sphere view a * [internal] sphere.u) + ([internal] sphere view b * [internal] sphere.v:C)) in:
-                              block:
-                                let `[internal] sphere.B` = (([internal] sphere view c * [internal] sphere.u) + ([internal] sphere view d * [internal] sphere.v:C)) in:
-                                  block:
-                                    set `pixel_size` := ([internal] dx * (((([internal] x * [internal] x) + ([internal] y * [internal] y)) + ([internal] sphere.v * [internal] sphere.v)) / ((|[internal] sphere.A| * |[internal] sphere.A|) + (|[internal] sphere.B| * |[internal] sphere.B|))))
-                                    let `z` = let [internal] sphere.scaled #1 = let [internal] sphere.point #0 = ([internal] sphere.A, [internal] sphere.B) in ((1st [internal] sphere.point #0), (2nd [internal] sphere.point #0)) in if (((re((2nd [internal] sphere.scaled #1)) * re((2nd [internal] sphere.scaled #1))) + (im((2nd [internal] sphere.scaled #1)) * im((2nd [internal] sphere.scaled #1)))) < ((re((1st [internal] sphere.scaled #1)) * re((1st [internal] sphere.scaled #1))) + (im((1st [internal] sphere.scaled #1)) * im((1st [internal] sphere.scaled #1))))) then (1.0 :+ 0.0, ((2nd [internal] sphere.scaled #1) / (1st [internal] sphere.scaled #1))) else (((1st [internal] sphere.scaled #1) / (2nd [internal] sphere.scaled #1)), 1.0 :+ 0.0) in:
-                                      block:
-                                        block:
-                                          set `color` := Color 255 255 255
-                                        let `[internal] sphere.light` = ((((-0.48507125007266594 * [internal] x) + ((0.48507125007266594 * [internal] y) + (0.7276068751089989 * [internal] sphere.s))) + 1.0) / 2.0) in:
-                                          block:
-                                            set `color` := blend((1.0 - ([internal] sphere shading * (1.0 - [internal] sphere.light))), Color 0 0 0, color)
+                        set `color` := blend((1.0 - ([internal] sphere shading * (1.0 - [internal] sphere.light))), Color 0 0 0, color)
 
 
 --- tool overlay
@@ -246,7 +235,6 @@ let `[internal] vanishing radius` = vanishing_radius in:
                               block:
                                 let `[internal] sphere.B` = (([internal] sphere view c * [internal] sphere.u) + ([internal] sphere view d * [internal] sphere.v:C)) in:
                                   block:
-                                    set `pixel_size` := ([internal] dx * (((([internal] x * [internal] x) + ([internal] y * [internal] y)) + ([internal] sphere.v * [internal] sphere.v)) / ((|[internal] sphere.A| * |[internal] sphere.A|) + (|[internal] sphere.B| * |[internal] sphere.B|))))
                                     let `z` = let [internal] sphere.scaled #1 = let [internal] sphere.point #0 = ([internal] sphere.A, [internal] sphere.B) in ((1st [internal] sphere.point #0), (2nd [internal] sphere.point #0)) in if (((re((2nd [internal] sphere.scaled #1)) * re((2nd [internal] sphere.scaled #1))) + (im((2nd [internal] sphere.scaled #1)) * im((2nd [internal] sphere.scaled #1)))) < ((re((1st [internal] sphere.scaled #1)) * re((1st [internal] sphere.scaled #1))) + (im((1st [internal] sphere.scaled #1)) * im((1st [internal] sphere.scaled #1))))) then (1.0 :+ 0.0, ((2nd [internal] sphere.scaled #1) / (1st [internal] sphere.scaled #1))) else (((1st [internal] sphere.scaled #1) / (2nd [internal] sphere.scaled #1)), 1.0 :+ 0.0) in:
                                       block:
                                         block:

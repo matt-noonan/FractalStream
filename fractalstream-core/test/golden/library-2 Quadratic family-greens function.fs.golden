@@ -106,24 +106,22 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                     block:
                                       let `d logG/d x` = ((if (|z| = 0:R) then 0:R else (re((bar(z) * d z/d x)) / |z|) / |z|) / log(|z|)) in:
                                         block:
-                                          let `logG` = (log(log(|z|)) - ([internal] iteration count:R * log(2:R))) in:
+                                          let `[internal] tuple #0` = d logG/d x in:
                                             block:
-                                              let `[internal] tuple #0` = d logG/d x in:
+                                              let `[internal] tuple #1` = d logG/d y in:
                                                 block:
-                                                  let `[internal] tuple #1` = d logG/d y in:
+                                                  let `logGx` = [internal] tuple #0 in:
                                                     block:
-                                                      let `logGx` = [internal] tuple #0 in:
+                                                      let `logGy` = [internal] tuple #1 in:
                                                         block:
-                                                          let `logGy` = [internal] tuple #1 in:
+                                                          let `lightness` = (((logGx * cos((((2:R * 3.141592653589793) * φ) / 360:R))) + (logGy * sin((((2:R * 3.141592653589793) * φ) / 360:R)))) / sqrt(((logGx ^ 2:R) + (logGy ^ 2:R)))) in:
                                                             block:
-                                                              let `lightness` = (((logGx * cos((((2:R * 3.141592653589793) * φ) / 360:R))) + (logGy * sin((((2:R * 3.141592653589793) * φ) / 360:R)))) / sqrt(((logGx ^ 2:R) + (logGy ^ 2:R)))) in:
+                                                              if ([internal] escape radius < |z|) then:
                                                                 block:
-                                                                  if ([internal] escape radius < |z|) then:
-                                                                    block:
-                                                                      set `color` := blend((0.5 + (lightness / 2:R)), let [internal] [std] dark.c #1 = let [internal] [std] dark.c #0 = Color 128 128 128 in blend(0.333, [internal] [std] dark.c #0, Color 0 0 0) in blend(0.333, [internal] [std] dark.c #1, Color 0 0 0), Color 255 255 255)
-                                                                  else:
-                                                                    block:
-                                                                      set `color` := let [internal] [std] dark.c #0 = Color 128 128 128 in blend(0.333, [internal] [std] dark.c #0, Color 0 0 0)
+                                                                  set `color` := blend((0.5 + (lightness / 2:R)), let [internal] [std] dark.c #1 = let [internal] [std] dark.c #0 = Color 128 128 128 in blend(0.333, [internal] [std] dark.c #0, Color 0 0 0) in blend(0.333, [internal] [std] dark.c #1, Color 0 0 0), Color 255 255 255)
+                                                              else:
+                                                                block:
+                                                                  set `color` := let [internal] [std] dark.c #0 = Color 128 128 128 in blend(0.333, [internal] [std] dark.c #0, Color 0 0 0)
 
 
 --- tool Rotate light

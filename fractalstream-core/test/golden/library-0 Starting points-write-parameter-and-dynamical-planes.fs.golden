@@ -13,11 +13,9 @@ let `color` = Color 128 128 128 in:
                     block:
                       let `z0` = 0 in:
                         block:
-                          let `dynamic` = False in:
+                          let `z` = z0:R:C in:
                             block:
-                              let `z` = z0:R:C in:
-                                block:
-                                  set `[hoisted] z` := z
+                              set `[hoisted] z` := z
 
 --- body
 let `[internal] vanishing radius` = vanishing_radius in:
@@ -67,9 +65,7 @@ let `color` = Color 128 128 128 in:
               let `[internal] iteration limit` = max_iters in:
                 let `[internal] stuck` = False in:
                   let `[internal] iteration count` = 0 in:
-                    block:
-                      let `dynamic` = True in:
-                        block:
+                    no-op
 
 --- body
 let `[internal] vanishing radius` = vanishing_radius in:

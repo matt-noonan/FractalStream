@@ -10,6 +10,8 @@ module Language.Code.Typecheck
   ( ParsedCode
   , runParsedCode
   , runExpandedCode
+  , runParsedCodeFor
+  , runExpandedCodeFor
   , expandParsedCode
   , hyperbolicToolName
   ) where
@@ -34,6 +36,7 @@ import Language.Code.Projective
 import Language.Code.Previous
 import Language.Code.Stops
 import Language.Code.Tuples
+import Language.Code.DeadCode
 import Language.Draw
 import Language.Value.Builtins (sphereViewMarker)
 import Language.Parser.SourceRange
@@ -50,19 +53,38 @@ type ParsedCode = Stmt
 
 -- | Check parsed code in the given environment.
 runParsedCode :: EnvironmentProxy env -> ParsedCode -> Either TCError (Code env)
-runParsedCode env = runCodeWith (surfaceTypeEnvOf env) env
+runParsedCode env = runCodeWith Nothing (surfaceTypeEnvOf env) env
 
 -- | Check code that has already been through 'expandParsedCode' (whose
 -- points of the sphere are pairs already), in the given environment.
 -- Its other steps change nothing in it, and it's typed as the pairs it
 -- holds are, not as the points of the sphere they are.
 runExpandedCode :: EnvironmentProxy env -> ParsedCode -> Either TCError (Code env)
-runExpandedCode env = runCodeWith (typeEnvOf env) env
+runExpandedCode env = runCodeWith Nothing (typeEnvOf env) env
 
-runCodeWith :: TypeEnv -> EnvironmentProxy env -> ParsedCode -> Either TCError (Code env)
-runCodeWith tenv env c =
-  case withEnvironment env (expandRuns c >>= expandPrevious >>= expandFunctionBlocks (Map.keysSet (tyVars tenv)) >>= expandStops >>= expandTuples >>= (expandDerivatives tenv . inferDeclarations tenv Map.empty >=> expandProjective tenv) >>= elab Map.empty env) of
+-- | 'runParsedCode', for code whose only results are the given variables
+-- (a viewer's @color@): what they don't depend on is left out (see
+-- "Language.Code.DeadCode"). The code is checked in full all the same,
+-- so that a mistake in code that's left out is still reported.
+runParsedCodeFor :: Set String -> EnvironmentProxy env -> ParsedCode -> Either TCError (Code env)
+runParsedCodeFor results env = runCodeWith (Just results) (surfaceTypeEnvOf env) env
+
+-- | 'runExpandedCode', for code whose only results are the given
+-- variables (see 'runParsedCodeFor').
+runExpandedCodeFor :: Set String -> EnvironmentProxy env -> ParsedCode -> Either TCError (Code env)
+runExpandedCodeFor results env = runCodeWith (Just results) (typeEnvOf env) env
+
+runCodeWith :: forall env. Maybe (Set String) -> TypeEnv -> EnvironmentProxy env -> ParsedCode -> Either TCError (Code env)
+runCodeWith mresults tenv env c =
+  case withEnvironment env (expandRuns c >>= expandPrevious >>= expandFunctionBlocks (Map.keysSet (tyVars tenv)) >>= expandStops >>= expandTuples >>= (expandDerivatives tenv . inferDeclarations tenv Map.empty >=> expandProjective tenv) >>= elabFor) of
     TC x -> x
+  where
+    elabFor :: KnownEnvironment env => ParsedCode -> TC (Code env)
+    elabFor expanded = do
+      full <- elab Map.empty env expanded
+      case mresults >>= \results -> eliminateDeadCode results expanded of
+        Nothing -> pure full
+        Just live -> elab Map.empty env live
 
 -- | The steps before elaboration, by themselves: expand @run@s, @stops@,
 -- and tuple assignments, and fill in the types of declarations, as they

@@ -59,65 +59,59 @@ let `[internal] vanishing radius` = vanishing_radius in:
           let `z` = ([internal] x:C + (0.0 :+ 1.0 * [internal] y:C)) in:
             let `pixel_size` = [internal] dx in:
               block:
-                let `[internal] [std] winding_number #0` = [hoisted] [internal] [std] winding_number #0 in:
+                let `[internal] [std] winding_number #0` = 0 in:
                   block:
                     let `[internal] [std] riemann_sum #1` = [hoisted] [internal] [std] riemann_sum #1 in:
                       block:
-                        let `[internal] [std] riemann_sum.iterations #1` = [hoisted] [internal] [std] riemann_sum.iterations #1 in:
+                        let `[internal] [std] riemann_sum.N #1` = [hoisted] [internal] [std] riemann_sum.N #1 in:
                           block:
-                            let `[internal] [std] riemann_sum.stuck #1` = [hoisted] [internal] [std] riemann_sum.stuck #1 in:
+                            let `[internal] [std] riemann_sum.t #1` = [hoisted] [internal] [std] riemann_sum.t #1 in:
                               block:
-                                let `[internal] [std] riemann_sum.N #1` = [hoisted] [internal] [std] riemann_sum.N #1 in:
+                                let `[internal] [std] riemann_sum.dt #1` = [hoisted] [internal] [std] riemann_sum.dt #1 in:
                                   block:
-                                    let `[internal] [std] riemann_sum.t #1` = [hoisted] [internal] [std] riemann_sum.t #1 in:
+                                    let `[internal] [std] riemann_sum.γt #1` = [hoisted] [internal] [std] riemann_sum.γt #1 in:
                                       block:
-                                        let `[internal] [std] riemann_sum.dt #1` = [hoisted] [internal] [std] riemann_sum.dt #1 in:
+                                        let `[internal] [std] riemann_sum.next_γt #1` = [hoisted] [internal] [std] riemann_sum.next_γt #1 in:
                                           block:
-                                            let `[internal] [std] riemann_sum.γt #1` = [hoisted] [internal] [std] riemann_sum.γt #1 in:
+                                            let `[internal] [std] winding_number.z0 #0` = z in:
                                               block:
-                                                let `[internal] [std] riemann_sum.next_γt #1` = [hoisted] [internal] [std] riemann_sum.next_γt #1 in:
-                                                  block:
-                                                    let `[internal] [std] winding_number.z0 #0` = z in:
-                                                      block:
-                                                        let `[internal] fresh #38` = 0 in:
-                                                          let `[internal] fresh #39` = [internal] [std] riemann_sum.N #1 in:
-                                                            block:
-                                                              if (True and ([internal] fresh #38 < [internal] fresh #39)) then:
-                                                                do-while (True and ([internal] fresh #38 < [internal] fresh #39)):
-                                                                  block:
-                                                                    block:
-                                                                      set `[internal] [std] riemann_sum #1` := ([internal] [std] riemann_sum #1 + (let [internal] [std] riemann_sum #1.z @8:4 = [internal] [std] riemann_sum.γt #1 in (1:R:C / ([internal] [std] riemann_sum #1.z @8:4 - [internal] [std] winding_number.z0 #0)) * ([internal] [std] riemann_sum.next_γt #1 - [internal] [std] riemann_sum.γt #1)))
-                                                                      set `[internal] [std] riemann_sum.t #1` := ([internal] [std] riemann_sum.t #1 + [internal] [std] riemann_sum.dt #1)
-                                                                      let `[internal] tuple #4` = [internal] [std] riemann_sum.next_γt #1 in:
-                                                                        block:
-                                                                          let `[internal] tuple #5` = let [internal] path.t #0 = [internal] [std] riemann_sum.t #1 in (((1:R + (2:R * cos(((2:R * 3.141592653589793) * [internal] path.t #0)))):C * (2.718281828459045:C ^ (((2:R * 3.141592653589793):C * 0.0 :+ 1.0) * [internal] path.t #0:C))) - 1:R:C) in:
-                                                                            block:
-                                                                              set `[internal] [std] riemann_sum.γt #1` := [internal] tuple #4
-                                                                              set `[internal] [std] riemann_sum.next_γt #1` := [internal] tuple #5
-                                                                    set `[internal] fresh #38` := ([internal] fresh #38 + 1)
-                                                              else:
-                                                                no-op
-                                                              set `[internal] iteration count` := [internal] fresh #38
-                                                              set `[internal] stuck` := ([internal] fresh #38 = [internal] fresh #39)
-                                                        set `[internal] iteration count` := [internal] [std] riemann_sum.iterations #1
-                                                        set `[internal] stuck` := [internal] [std] riemann_sum.stuck #1
-                                                        set `[internal] [std] winding_number #0` := round((im([internal] [std] riemann_sum #1) / (2:R * 3.141592653589793)))
-                                                        let `n` = [internal] [std] winding_number #0 in:
+                                                let `[internal] fresh #36` = 0 in:
+                                                  let `[internal] fresh #37` = [internal] [std] riemann_sum.N #1 in:
+                                                    block:
+                                                      if (True and ([internal] fresh #36 < [internal] fresh #37)) then:
+                                                        do-while (True and ([internal] fresh #36 < [internal] fresh #37)):
                                                           block:
-                                                            if (n = 0) then:
-                                                              block:
-                                                                set `color` := Color 255 255 0
-                                                            else:
-                                                              if (n = 1) then:
+                                                            block:
+                                                              set `[internal] [std] riemann_sum #1` := ([internal] [std] riemann_sum #1 + (let [internal] [std] riemann_sum #1.z @8:4 = [internal] [std] riemann_sum.γt #1 in (1:R:C / ([internal] [std] riemann_sum #1.z @8:4 - [internal] [std] winding_number.z0 #0)) * ([internal] [std] riemann_sum.next_γt #1 - [internal] [std] riemann_sum.γt #1)))
+                                                              set `[internal] [std] riemann_sum.t #1` := ([internal] [std] riemann_sum.t #1 + [internal] [std] riemann_sum.dt #1)
+                                                              let `[internal] tuple #4` = [internal] [std] riemann_sum.next_γt #1 in:
                                                                 block:
-                                                                  set `color` := Color 0 180 0
-                                                              else:
-                                                                if (n = 2) then:
-                                                                  block:
-                                                                    set `color` := Color 0 0 255
-                                                                else:
-                                                                  block:
-                                                                    set `color` := Color 255 0 0
+                                                                  let `[internal] tuple #5` = let [internal] path.t #0 = [internal] [std] riemann_sum.t #1 in (((1:R + (2:R * cos(((2:R * 3.141592653589793) * [internal] path.t #0)))):C * (2.718281828459045:C ^ (((2:R * 3.141592653589793):C * 0.0 :+ 1.0) * [internal] path.t #0:C))) - 1:R:C) in:
+                                                                    block:
+                                                                      set `[internal] [std] riemann_sum.γt #1` := [internal] tuple #4
+                                                                      set `[internal] [std] riemann_sum.next_γt #1` := [internal] tuple #5
+                                                            set `[internal] fresh #36` := ([internal] fresh #36 + 1)
+                                                      else:
+                                                        no-op
+                                                      set `[internal] iteration count` := [internal] fresh #36
+                                                      set `[internal] stuck` := ([internal] fresh #36 = [internal] fresh #37)
+                                                set `[internal] [std] winding_number #0` := round((im([internal] [std] riemann_sum #1) / (2:R * 3.141592653589793)))
+                                                let `n` = [internal] [std] winding_number #0 in:
+                                                  block:
+                                                    if (n = 0) then:
+                                                      block:
+                                                        set `color` := Color 255 255 0
+                                                    else:
+                                                      if (n = 1) then:
+                                                        block:
+                                                          set `color` := Color 0 180 0
+                                                      else:
+                                                        if (n = 2) then:
+                                                          block:
+                                                            set `color` := Color 0 0 255
+                                                        else:
+                                                          block:
+                                                            set `color` := Color 255 0 0
 
 
 --- tool overlay
