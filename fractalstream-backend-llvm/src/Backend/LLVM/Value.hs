@@ -28,6 +28,7 @@ import LLVM.AST.Operand (Operand(ConstantOperand))
 import LLVM.AST.Name (Name)
 import qualified LLVM.AST as AST
 import qualified LLVM.AST.Global as G
+import qualified LLVM.AST.FunctionAttribute as FA
 import qualified LLVM.AST.Linkage as L
 import qualified LLVM.AST.Visibility as V
 import qualified LLVM.AST.AddrSpace as AS
@@ -1000,35 +1001,56 @@ intPow base expo = mdo
   fraction <- select isMinusOne minusOnePower (C.int32 0) >>= select isOne (C.int32 1)
   select negative fraction power
 
+-- | Declare an external function that only computes its result from its
+-- arguments (a math function), so that LLVM may delete, merge, or hoist
+-- calls to it like any other arithmetic. llvm-hs's 'extern' declares
+-- functions with no attributes, and even replaces the ones LLVM gives its
+-- own intrinsics (@llvm.exp.f64@ and so on), so without these LLVM must
+-- assume each call writes memory: a computation whose value is never
+-- used still ran, if it called a math function. (Like clang with
+-- -fno-math-errno: nothing here reads errno.)
+pureExtern :: MonadModuleBuilder m => Name -> [AST.Type] -> AST.Type -> m Operand
+pureExtern nm argtys retty = do
+  emitDefn $ AST.GlobalDefinition $ case G.functionDefaults of
+    f@G.Function{} -> f
+      { G.name               = nm
+      , G.linkage            = L.External
+      , G.parameters         = ([G.Parameter ty (AST.mkName "") [] | ty <- argtys], False)
+      , G.returnType         = retty
+      , G.functionAttributes = map Right [FA.ReadNone, FA.NoUnwind, FA.WillReturn]
+      }
+    other -> other
+  pure $ ConstantOperand $ AC.GlobalReference (AST.ptr (AST.FunctionType retty argtys False)) nm
+
 getGetExtern :: (MonadModuleBuilder m, MonadIRBuilder m, MonadError String m)
              => m (String -> Operand)
 getGetExtern = do
   es <- mapM (\(name, getter) -> (name,) <$> getter) $
-    [ ("absi", extern "llvm.abs.i32" [AST.i32, AST.i1] AST.i32)
-    , ("trunc", extern "llvm.trunc.f64" [AST.double] AST.double)
-    , ("floor", extern "llvm.floor.f64" [AST.double] AST.double)
-    , ("round", extern "llvm.round.f64" [AST.double] AST.double)
-    , ("fptosi_sat", extern "llvm.fptosi.sat.i32.f64" [AST.double] AST.i32)
-    , ("ceil", extern "llvm.ceil.f64" [AST.double] AST.double)
-    , ("log", extern "llvm.log.f64" [AST.double] AST.double)
-    , ("exp", extern "llvm.exp.f64" [AST.double] AST.double)
-    , ("pow", extern "llvm.pow.f64" [AST.double, AST.double] AST.double)
-    , ("cos", extern "llvm.cos.f64" [AST.double] AST.double)
-    , ("sin", extern "llvm.sin.f64" [AST.double] AST.double)
-    , ("tan", extern "tan" [AST.double] AST.double)
-    , ("acos", extern "acos" [AST.double] AST.double)
-    , ("asin", extern "asin" [AST.double] AST.double)
-    , ("atan", extern "atan" [AST.double] AST.double)
-    , ("atan2", extern "atan2" [AST.double, AST.double] AST.double)
-    , ("hypot", extern "hypot" [AST.double, AST.double] AST.double)
-    , ("sqrt", extern "llvm.sqrt.f64" [AST.double] AST.double)
-    , ("fabs", extern "llvm.fabs.f64" [AST.double] AST.double)
-    , ("cosh", extern "cosh" [AST.double] AST.double)
-    , ("sinh", extern "sinh" [AST.double] AST.double)
-    , ("tanh", extern "tanh" [AST.double] AST.double)
-    , ("acosh", extern "acosh" [AST.double] AST.double)
-    , ("asinh", extern "asinh" [AST.double] AST.double)
-    , ("atanh", extern "atanh" [AST.double] AST.double)
+    [ ("absi", pureExtern "llvm.abs.i32" [AST.i32, AST.i1] AST.i32)
+    , ("trunc", pureExtern "llvm.trunc.f64" [AST.double] AST.double)
+    , ("floor", pureExtern "llvm.floor.f64" [AST.double] AST.double)
+    , ("round", pureExtern "llvm.round.f64" [AST.double] AST.double)
+    , ("fptosi_sat", pureExtern "llvm.fptosi.sat.i32.f64" [AST.double] AST.i32)
+    , ("ceil", pureExtern "llvm.ceil.f64" [AST.double] AST.double)
+    , ("log", pureExtern "llvm.log.f64" [AST.double] AST.double)
+    , ("exp", pureExtern "llvm.exp.f64" [AST.double] AST.double)
+    , ("pow", pureExtern "llvm.pow.f64" [AST.double, AST.double] AST.double)
+    , ("cos", pureExtern "llvm.cos.f64" [AST.double] AST.double)
+    , ("sin", pureExtern "llvm.sin.f64" [AST.double] AST.double)
+    , ("tan", pureExtern "tan" [AST.double] AST.double)
+    , ("acos", pureExtern "acos" [AST.double] AST.double)
+    , ("asin", pureExtern "asin" [AST.double] AST.double)
+    , ("atan", pureExtern "atan" [AST.double] AST.double)
+    , ("atan2", pureExtern "atan2" [AST.double, AST.double] AST.double)
+    , ("hypot", pureExtern "hypot" [AST.double, AST.double] AST.double)
+    , ("sqrt", pureExtern "llvm.sqrt.f64" [AST.double] AST.double)
+    , ("fabs", pureExtern "llvm.fabs.f64" [AST.double] AST.double)
+    , ("cosh", pureExtern "cosh" [AST.double] AST.double)
+    , ("sinh", pureExtern "sinh" [AST.double] AST.double)
+    , ("tanh", pureExtern "tanh" [AST.double] AST.double)
+    , ("acosh", pureExtern "acosh" [AST.double] AST.double)
+    , ("asinh", pureExtern "asinh" [AST.double] AST.double)
+    , ("atanh", pureExtern "atanh" [AST.double] AST.double)
     , ("strlen", extern "strlen" [AST.ptr AST.i8] AST.i64)
     , ("memcpy", extern "llvm.memcpy.p0i8.p0i8.i64"
                    [AST.ptr AST.i8, AST.ptr AST.i8, AST.i64, AST.i1] AST.void)
