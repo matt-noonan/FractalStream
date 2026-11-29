@@ -354,16 +354,20 @@ common = unlines
   , "  return cexp(cmul(p, clog(z)));"
   , "}"
   -- (|z| < r and l < |z|: squared, as the CPU compares them, when the
-  -- squares can't overflow; else |z|, scaled)
+  -- squares can't overflow, and the bound's square isn't too small for
+  -- f32, whose subnormals the GPU flushes to 0: r = 1e-20 would make
+  -- |z|^2 < 0, never true. Else |z|, scaled. A part of z too small to
+  -- square doesn't matter: |z|^2 is far below any bound's square then)
   , "fn small(x: R) -> bool { return abs(rf(x)) < 1e18; }"
+  , "fn squarable(x: R) -> bool { let a = abs(rf(x)); return a < 1e18 && a > 1e-18; }"
   , "fn cabslt(z: C, r: R) -> bool {"
-  , "  if (small(z.re) && small(z.im) && small(r)) {"
+  , "  if (small(z.re) && small(z.im) && squarable(r)) {"
   , "    return rlt(radd(rmul(z.re, z.re), rmul(z.im, z.im)), rmul(rabs(r), r));"
   , "  }"
   , "  return rlt(cabs(z), r);"
   , "}"
   , "fn cabsgt(z: C, l: R) -> bool {"
-  , "  if (small(z.re) && small(z.im) && small(l)) {"
+  , "  if (small(z.re) && small(z.im) && squarable(l)) {"
   , "    return rlt(rmul(rabs(l), l), radd(rmul(z.re, z.re), rmul(z.im, z.im)));"
   , "  }"
   , "  return rlt(l, cabs(z));"
