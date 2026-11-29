@@ -323,7 +323,7 @@ import FractalStream.Library (LibrarySection(..), LibraryEntry(..), librarySecti
 
 import Control.Concurrent (forkIO, killThread, threadDelay, ThreadId)
 import Control.Concurrent.MVar
-import Control.Exception (Exception, SomeException, SomeAsyncException, try, catch, displayException, fromException, throwIO, finally)
+import Control.Exception (Exception, SomeException, SomeAsyncException, try, catch, displayException, fromException, throwIO, finally, mask_)
 import Data.Aeson ((.=))
 import qualified Data.Aeson as Aeson
 import qualified Data.ByteString as BS
@@ -450,6 +450,8 @@ data ViewerState = ViewerState
   , vsLock :: MVar ()
     -- ^ held while its tool's handler runs: one at a time, as on the
     -- desktop (where they all run on the GUI thread)
+  , vsPosting :: MVar ()
+    -- ^ held while its drawings are posted (see 'postDrawingsWhen')
   , vsCovered :: IORef (Maybe (Int, Int, Int, Int))
     -- ^ where the page shows the last picture, for the next render (see
     --   'setView'): Nothing, once anything else (new parameters) asks for
@@ -892,13 +894,14 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
     signal <- if shownAtFirst then newMVar () else newEmptyMVar
     tool <- newIORef Nothing
     lock <- newMVar ()
+    posting <- newMVar ()
     draw <- newEmptyMVar
     toolRefresh <- newIORef False
     running <- newIORef Nothing
     covered <- newIORef Nothing
     renders <- newIORef 0
     pictureIso <- newIORef Nothing
-    let vs = ViewerState k viewer signal tool draw toolRefresh running lock covered renders pictureIso smooth history
+    let vs = ViewerState k viewer signal tool draw toolRefresh running lock posting covered renders pictureIso smooth history
     tid <- forkIO (renderLoop vs)
     drawTid <- forkIO (drawingLoop vs)
     unwatch <- onParameterChanges viewer $ do
@@ -1130,7 +1133,7 @@ drawingLoop vs = forever $ do
     withProgress vs Nothing (\flag -> cssPixelDims (vsViewer vs) >>= vRefreshOverlay (vsViewer vs) flag)
   toolToo <- atomicModifyIORef' (vsToolRefresh vs) (False,)
   when toolToo (void (fire vs Refresh))
-  postDrawings vs
+  postDrawingsForView vs
 
 setField :: JSString -> JSString -> IO ()
 setField name text = guarded $ readIORef sessionRef >>= \case
@@ -2066,15 +2069,29 @@ setToolField k name text = withViewerState k $ \vs -> readIORef (vsTool vs) >>= 
   when (isRight result) $ void (fire vs Refresh)
   postDrawings vs)
 
--- | Post the viewer's drawings, if they've changed (or always, on the
--- sphere, where they turn with the globe).
+-- | Post the viewer's drawings, if they've changed.
 postDrawings :: ViewerState -> IO ()
-postDrawings ViewerState{..} = do
+postDrawings vs = postDrawingsWhen vs (vDrawCmdsChanged (vsViewer vs))
+
+-- | Post the viewer's drawings, as its view may have changed: if they've
+-- changed, or where they move with the view (on the sphere or in the
+-- disk; or with a lattice, whose tiles the view shows have copies of
+-- them). Only for that: working them out again takes long enough that
+-- doing it on each tick of a tool's timer leaves no time for the rest.
+postDrawingsForView :: ViewerState -> IO ()
+postDrawingsForView vs@ViewerState{..} = postDrawingsWhen vs $ do
   changed <- vDrawCmdsChanged vsViewer
-  -- (on the sphere or in the disk, drawings move with the view; with a
-  -- lattice, their copies are in the tiles the view shows)
   curved <- (\kind -> kind /= PlaneView || isJust (vLattice vsViewer)) <$> getDynamic (vView vsViewer)
-  when (changed || curved) $ do
+  pure (changed || curved)
+
+-- | Post the viewer's drawings, if the test says to. One at a time, so that
+-- the last posted are for the latest view; and not interrupted once it's
+-- begun (a timer's thread is killed when its tool is deselected), since
+-- taking the drawings marks them as unchanged.
+postDrawingsWhen :: ViewerState -> IO Bool -> IO ()
+postDrawingsWhen ViewerState{..} test = mask_ $ withMVar vsPosting $ \_ -> do
+  wanted <- test
+  when wanted $ do
     layers <- vDrawCmds vsViewer
     proj <- viewProjection (vOriginalView vsViewer) (vView vsViewer) (vGlobe vsViewer) (vIsometry vsViewer)
     -- (with a group, in each tile on the screen)
