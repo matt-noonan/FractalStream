@@ -1344,8 +1344,10 @@ defaultToolRunnerFactory = ToolRunnerFactory $ do
 
       emit :: Int -> DrawCommand -> IO ()
       emit n cmd' = do
-        modifyMVar_ dcChanged  (pure . const True)
+        -- (in this order: whoever takes the drawings in between hasn't
+        -- this one, but will be told they've changed)
         modifyMVar_ layersMVar (pure . Map.alter (consDrawCmd cmd') n)
+        modifyMVar_ dcChanged  (pure . const True)
 
       mkSink :: Int -> DrawSink
       mkSink n = DrawSink
