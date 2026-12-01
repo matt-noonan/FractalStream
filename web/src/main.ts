@@ -7,6 +7,7 @@
 import type { Request, Message, Layout, FieldLayout, Patch, ViewerInfo, SavedViews, SavedViewer,
               Shape, Handled, EventKind, Navigation, AutocolorGroup, AutocolorEdit } from "./protocol.js";
 import { drawLayers } from "./drawing.js";
+import { warp, moves } from "./warp.js";
 import { ScriptEditor } from "./editor.js";
 import { pickFile, pickTableFile, droppedFile, chooseDestination, type Opened, type FileHandle } from "./files.js";
 import { Desk, menuButton, type MenuItem } from "./windows.js";
@@ -1272,7 +1273,7 @@ interface View { cx: number; cy: number; px: number; py: number }
 
 /** A picture of a view, and where (in the model) it shows all of what's
     there, if anywhere. */
-interface Picture { view: View; image: HTMLCanvasElement; covers: { x0: number; x1: number; y0: number; y1: number } | null }
+interface Picture { id: number; view: View; image: HTMLCanvasElement; covers: { x0: number; x1: number; y0: number; y1: number } | null }
 
 /** A render going on: its number (see Patch), view, image (the patches
     so far, until the latest ones are flushed onto it, from `data`), and
@@ -1285,6 +1286,9 @@ interface Pending {
   data: ImageData;
   dirty: [number, number, number, number] | null;
 }
+
+/** How many times each picture's been drawn on (see warp). */
+const versions = new WeakMap<HTMLCanvasElement, number>();
 
 const sameView = (a: View, b: View) => {
   const close = (x: number, y: number) => Math.abs(x - y) <= 1e-12 * Math.max(Math.abs(x), Math.abs(y), 1e-300);
@@ -1307,6 +1311,11 @@ class ViewerView {
   private frame: Picture | null = null;
   /** The render going on, as it's drawn (see Patch). */
   private pending: Pending | null = null;
+  /** How to move the pictures to the view there is now (see "moved"). */
+  private movedBy: Extract<Message, { type: "moved" }> | null = null;
+  /** When the last turn (or move of the hyperbolic plane) was sent, if it's
+      not been answered. */
+  private turnSent = 0;
   /** The latest render the engine's posted anything of. */
   private latest = 0;
   private target: View | null = null;
@@ -1709,7 +1718,7 @@ class ViewerView {
     const p = this.pending!;
     this.flush(p);
     const W = p.image.width, H = p.image.height, v = p.view;
-    this.frame = { view: v, image: p.image,
+    this.frame = { id: p.id, view: v, image: p.image,
                    covers: { x0: v.cx - (W / 2) * v.px, x1: v.cx + (W / 2) * v.px,
                              y0: v.cy - (H / 2) * v.py, y1: v.cy + (H / 2) * v.py } };
     this.pending = null;
@@ -1723,7 +1732,30 @@ class ViewerView {
     if (!p.dirty) return;
     const [x0, y0, x1, y1] = p.dirty;
     p.context.putImageData(p.data, 0, 0, x0, y0, x1 - x0, y1 - y0);
+    versions.set(p.image, (versions.get(p.image) ?? 0) + 1);
     p.dirty = null;
+  }
+
+  /** Draw a picture where its points are in the view there is now: moved,
+      on the sphere or in the hyperbolic plane, if the view has. */
+  private drawMoved(ctx: CanvasRenderingContext2D, p: { id: number; view: View; image: HTMLCanvasElement },
+                    t: View, W: number, H: number, part: boolean) {
+    const by = this.movedBy;
+    const since = !by || p.id > by.latest;
+    const map = since ? undefined : by.maps.find((m) => m.id === p.id)?.map;
+    // (where it would go isn't known: not where it was)
+    if (!since && !map) return;
+    if (by && map && moves(map)
+        && warp(ctx, by.kind, map, by.shading, p.image, versions.get(p.image) ?? 0, p.view, t, W, H, part)) return;
+    this.drawPicture(ctx, p.view, p.image, t, W, H);
+  }
+
+  /** The view's moved (see "moved"): so do the pictures. */
+  movePictures(m: Extract<Message, { type: "moved" }>) {
+    this.movedBy = m;
+    this.turnSent = 0;
+    this.redraw();
+    this.request();
   }
 
   /** Draw a picture (of a view) onto a canvas (of a view, and a size). */
@@ -1755,10 +1787,10 @@ class ViewerView {
       const ctx = this.context;
       ctx.fillStyle = "#808080";
       ctx.fillRect(0, 0, W, H);
-      if (this.frame) this.drawPicture(ctx, this.frame.view, this.frame.image, t, W, H);
+      if (this.frame) this.drawMoved(ctx, this.frame, t, W, H, false);
       if (this.pending) {
         this.flush(this.pending);
-        this.drawPicture(ctx, this.pending.view, this.pending.image, t, W, H);
+        this.drawMoved(ctx, this.pending, t, W, H, true);
       }
       const toPx = ([x, y]: [number, number]): [number, number] => [(x - t.cx) / t.px + W / 2, (t.cy - y) / t.py + H / 2];
       if (this.layers.length) drawLayers(ctx, this.layers, toPx, [t.px, t.py], this.density);
@@ -1802,28 +1834,29 @@ class ViewerView {
   private sendRequest() {
     const t = this.target;
     if (!t || !this.sent) return;
+    // (turning the globe, or moving the hyperbolic plane, at once: the
+    // engine says how to move the picture, and renders when it can)
+    // (one at a time, as it answers, so it doesn't fall behind)
+    if (!(this.turnSent && performance.now() - this.turnSent < 500)
+        && this.turn && (this.turn.from[0] !== this.turn.to[0] || this.turn.from[1] !== this.turn.to[1])) {
+      const { from, to } = this.turn;
+      this.turn.from = to;
+      this.turnSent = performance.now();
+      send({ type: this.info.disk ? "diskDrag" : "rotate", viewer: this.info.id,
+             fx: from[0], fy: from[1], tx: to[0], ty: to[1] });
+    }
     if (this.waiting && performance.now() - this.waiting.since < 2000) return;
     const width = this.canvas.width, height = this.canvas.height;
-    const turned = this.turn && (this.turn.from[0] !== this.turn.to[0] || this.turn.from[1] !== this.turn.to[1]);
     const moved = !sameView(t, this.sent.view) || this.sent.width !== width || this.sent.height !== height;
-    if (!turned && !moved) {
+    if (!moved) {
       // (a gesture's end, once its view's been asked for and answered)
       if (this.recordWanted) { this.recordWanted = false; send({ type: "record", viewer: this.info.id }); }
       return;
     }
     this.waiting = { since: performance.now(), after: this.latest };
-    // (turning the globe first, then any change of zoom or size)
-    if (turned) {
-      const { from, to } = this.turn!;
-      this.turn!.from = to;
-      send({ type: this.info.disk ? "diskDrag" : "rotate", viewer: this.info.id,
-             fx: from[0], fy: from[1], tx: to[0], ty: to[1] });
-    }
-    if (moved) {
-      this.sent = { view: { ...t }, width, height };
-      send({ type: "view", viewer: this.info.id, cx: t.cx, cy: t.cy, pixelSize: t.px, width, height,
-             covered: this.covered(t, width, height) });
-    }
+    this.sent = { view: { ...t }, width, height };
+    send({ type: "view", viewer: this.info.id, cx: t.cx, cy: t.cy, pixelSize: t.px, width, height,
+           covered: this.covered(t, width, height) });
   }
 
   /** Where (in pixels of a view, of a size) the picture shows all of what
@@ -1942,15 +1975,14 @@ class ViewerView {
       return;
     }
     if (this.info.sphere && this.turn) {
-      // (the globe turns: the old frame can't show that, so it stays until
-      // the new one comes)
+      // (the globe turns, and the picture with it, as the engine says: see
+      // `movePictures`)
       this.turn.to = this.onScreen(p);
       this.request();
       return;
     }
     if (this.info.disk && this.turn) {
-      // (the view of the hyperbolic plane moves: as on the sphere, the old
-      // frame stays until the new one comes)
+      // (the view of the hyperbolic plane moves: as on the sphere)
       this.turn.to = this.toPlane(p);
       this.request();
       return;
@@ -2101,12 +2133,13 @@ class ViewerView {
   }
 
   /** The engine moved the view (going back, say): it's the target now,
-      and what the engine's rendering. On the sphere, or turning to or
-      from it, the last picture can't be moved to fit, so it goes. */
+      and what the engine's rendering. Turning to another kind of view (the
+      disk to the half-plane, say), the last picture can't be moved to
+      fit, so it goes; nor can a path drawn on the globe. */
   moved(m: { cx: number; cy: number; px: number; py: number; sphere: boolean; disk: boolean; halfPlane: boolean }) {
     // (in the disk, the view of the hyperbolic plane may have moved too)
     if (m.sphere || this.info.sphere || m.disk) {
-      this.frame = null;
+      if (m.sphere !== this.info.sphere || m.halfPlane !== this.info.halfPlane) this.frame = null;
       // (a path drawn on the globe, or on the plane before it, can't follow)
       this.path = null;
     }
@@ -2294,6 +2327,7 @@ engine.addEventListener("message", (e: MessageEvent<Message>) => {
       break;
     case "pointer": viewers.get(m.viewer)?.showPointer(m.text); break;
     case "view": viewers.get(m.viewer)?.moved(m); break;
+    case "moved": viewers.get(m.viewer)?.movePictures(m); break;
     case "visible": setShown(m.viewer, m.on); break;
     case "where": viewers.get(m.viewer)?.jumpFrom(m); break;
     case "aspect": viewers.get(m.viewer)?.aspectAnswered(m.error); break;

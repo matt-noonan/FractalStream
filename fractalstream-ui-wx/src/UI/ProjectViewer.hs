@@ -35,6 +35,8 @@ import UI.Tile
 import UI.Magnify (onPinch)
 import UI.Cursors
 import Task.Block (subBlockSize)
+import Actor.Viewer.Reprojection (Place(..), reprojection, reprojectPoint)
+import Task.Pace (RenderCause(..), RenderProgress(..), mayReplace)
 import UI.Layout
 import UI.Widgets
 import UI.WxProperties
@@ -912,7 +914,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
     -------------------------------------------------------
 
     -- (until the viewer's first render: one drawing nothing)
-    lastRenderAction <- newMVar (Renderer [(Cpu, pure (Right (BlockFunction (const Nothing) (\_ -> pure (Right mempty)) True)))])
+    lastRenderAction <- newMVar (Renderer [(Cpu, pure (Right (BlockFunction (const Nothing) (\_ -> pure (Right mempty)) True Nothing)))])
 
     let getRenderAction = viewerRenderer theViewer >>= \case
           Left err -> do
@@ -1167,19 +1169,23 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                     | moved -> drawCenteredBitmapAt (round ox, round oy) bmp dc viewRect (w, h)
                     | otherwise -> drawCenteredBitmapAt (0, 0) bmp dc viewRect (w, h)
 
+                -- The drawings go with the picture: in the view wanted, if
+                -- it's been moved to it; else in its own. (On a globe being
+                -- turned, say, the new view's picture comes a little later.)
+                let shownMdl = if sameKind then mdl else savedMdl
                 box <- viewBox
                 -- (with a group, the drawings in each other tile on the
                 -- screen too; see 'Actor.Viewer.overlayProjections')
-                paintTileCopies mdl box dc
+                paintTileCopies shownMdl box dc
                 get currentTool value >>= \case
-                  Left NavTool | isNothing (modelGlobe mdl) -> paintToolLayerWithDragBox (modelProjection mdl) (screenToViewD mdl) box (modelPixelDim mdl) vDrawCmds lastClick draggedTo dc r viewRect
+                  Left NavTool | isNothing (modelGlobe shownMdl) -> paintToolLayerWithDragBox (modelProjection shownMdl) (screenToViewD shownMdl) box (modelPixelDim shownMdl) vDrawCmds lastClick draggedTo dc r viewRect
                   Left MoviePathTool -> do
-                    paintToolLayer (modelProjection mdl) (screenToViewD mdl) box (modelPixelDim mdl) vDrawCmds dc
+                    paintToolLayer (modelProjection shownMdl) (screenToViewD shownMdl) box (modelPixelDim shownMdl) vDrawCmds dc
                     -- (on the sphere, the parts of the path on the visible side)
-                    pts <- fmap catMaybes . mapM (traverse (screenToView mdl) . projectToScreen (modelProjection mdl))
+                    pts <- fmap catMaybes . mapM (traverse (screenToView shownMdl) . projectToScreen (modelProjection shownMdl))
                              . reverse =<< readIORef moviePath
                     paintMoviePath dc pts
-                  _  -> paintToolLayer (modelProjection mdl) (screenToViewD mdl) box (modelPixelDim mdl) vDrawCmds dc
+                  _  -> paintToolLayer (modelProjection shownMdl) (screenToViewD shownMdl) box (modelPixelDim shownMdl) vDrawCmds dc
 
               Just (startTime, oldModel, oldImage) -> do
                 -- Animated paint. Zoom and blend smoothly between
@@ -1718,11 +1724,9 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
 
     -- Add a timer which will check for re-rendering requests from off the
     -- main UI thread (new parameters), ~60Hz. They're coalesced, as a
-    -- globe drag's steps are: a new render replaces the current one once
-    -- it has finished, or once every part of it shows something and it
-    -- has had a tenth of a second, or after half a second regardless (so
-    -- a slow script doesn't fall far behind a parameter being dragged).
-    -- Until then, the latest request waits.
+    -- globe drag's steps are: the latest request waits until it may
+    -- replace the current render ('mayReplace'), so that a slow script
+    -- doesn't fall far behind a parameter being dragged.
     _ <- wxTimer host [ interval := 16
                    , enabled := True
                    , on command := do
@@ -1740,8 +1744,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                          covered <- tileCovered curTile
                          started <- readIORef lastViewRender
                          now <- getCurrentTime
-                         let elapsed = diffUTCTime now started
-                         when (finished || (covered && elapsed >= 0.1) || elapsed >= 0.5) $ do
+                         when (mayReplace coveredFor NewParameters (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
                            void (tryTakeMVar offThreadRefresh)
                            -- (what the render being replaced has drawn, first)
                            captureRender
@@ -1759,7 +1762,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                          finished <- tileFinished =<< get currentTile value
                          started <- readIORef lastViewRender
                          now <- getCurrentTime
-                         when (finished || diffUTCTime now started >= 0.1) $ do
+                         when (mayReplace coveredFor NewView (RenderProgress finished False (realToFrac (diffUTCTime now started)))) $ do
                            writeIORef pendingGlobe Nothing
                            m <- get model value
                            jumpViewWith UnanimatedChange m { modelShape = sh }
@@ -1788,7 +1791,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                          finished <- tileFinished =<< get currentTile value
                          started <- readIORef lastViewRender
                          now <- getCurrentTime
-                         when (finished || diffUTCTime now started >= 0.1) $ do
+                         when (mayReplace coveredFor NewView (RenderProgress finished False (realToFrac (diffUTCTime now started)))) $ do
                            writeIORef pendingView Nothing
                            jumpViewWith UnanimatedChange m
                    ]
@@ -2376,6 +2379,11 @@ interpolateModel t m1 m2 = m2
     logInterp2  (p1,p2) (q1,q2) = (logInterp p1 q1, logInterp p2 q2)
     logInterpolate f = logInterp2 (f m1) (f m2)
 
+-- | How long a render of new parameters that shows something everywhere
+-- has before another replaces it ('mayReplace'), so it's seen refined.
+coveredFor :: Double
+coveredFor = 0.1
+
 -- | What a new render shows until it's drawn: the old render's image,
 -- moved to where its points are in the new view, so that a render that
 -- hasn't got far (while a parameter is dragged, or the globe turned)
@@ -2390,8 +2398,7 @@ interpolateModel t m1 m2 = m2
 reprojectedSeed :: Double -> Tile -> Model -> Model -> (Int, Int) -> Maybe (Ptr Word8 -> Ptr Word8 -> IO (Int -> Int -> Bool))
 reprojectedSeed shading oldTile old new (w, h)
   | tileRect oldTile /= (w, h) = Nothing
-  | shapeKind (modelShape old) /= shapeKind (modelShape new) = Nothing
-  | otherwise = Just $ \dest finals -> withSynchedTileBuffer oldTile $ \src -> do
+  | otherwise = reprojection old new <&> \reproj -> \dest finals -> withSynchedTileBuffer oldTile $ \src -> do
       -- (piece by piece, to tell which pieces it all came from the old image)
       let n = subBlockSize
           pieces = [ (bx, by) | by <- [0 .. (h - 1) `div` n], bx <- [0 .. (w - 1) `div` n] ]
@@ -2399,23 +2406,12 @@ reprojectedSeed shading oldTile old new (w, h)
         missed <- fmap or . forM [ (i, j) | j <- [by * n .. min h ((by + 1) * n) - 1]
                                            , i <- [bx * n .. min w ((bx + 1) * n) - 1] ] $ \(i, j) -> do
           let screen = pixelToScreen new (i, j)
-              -- (on the globe, the old picture's rim is blended into the
-              -- background, so it's never taken from: points nearer the
-              -- rim than 'globeSampleRadius', or that the old picture
-              -- didn't show at all, take the color at the nearest place
-              -- within it, and the latter still need drawing)
-              globeFrom = do
-                f <- globeMap
-                let (sx, sy) = screen
-                guard (sx * sx + sy * sy <= 1)
-                let (ox, oy, seen) = f sx sy
-                (, seen) <$> screenToPixel old (ox, oy)
-              from = case (modelShape old, modelShape new) of
-                (GlobeShape _, GlobeShape _) -> globeFrom >>= \(ij, seen) -> if seen then Just ij else Nothing
-                (HyperbolicShape model dd vo, HyperbolicShape _ _ vn) -> do
-                  p <- screenToModelH model dd vn screen
-                  modelToScreenH model dd vo p >>= screenToPixel old
-                _ -> screenToPixel old screen
+              -- (a point the old picture didn't show, but has a nearest
+              -- place to, still needs drawing: see 'Place')
+              place = uncurry (reprojectPoint reproj) screen
+              from = case place of
+                At ox oy -> screenToPixel old (ox, oy)
+                _ -> Nothing
               d = 3 * (j * w + i)
           -- (on the sphere, the old pixel's color is relit for where it
           -- is now: the globe's shading is a factor that depends on the
@@ -2437,7 +2433,7 @@ reprojectedSeed shading oldTile old new (w, h)
               -- (on the globe, a point the old picture didn't show: until
               -- it's drawn, the color at the nearest place on the old
               -- globe's rim, rather than grey)
-              | Just ((i', j'), _) <- globeFrom -> do
+              | Nearest ox oy <- place, Just (i', j') <- screenToPixel old (ox, oy) -> do
                   let f q = globeLight shading q
                       relight' = f screen / max 1e-6 (f (pixelSample old (w, h) (i', j')))
                   forM_ [0, 1, 2] $ \k ->
@@ -2454,17 +2450,7 @@ reprojectedSeed shading oldTile old new (w, h)
       let missing = Set.fromList uncovered
       pure (\bx by -> (bx, by) `Set.notMember` missing)
   where
-    shapeKind :: ModelShape -> Int
-    shapeKind = \case { FlatShape -> 0; GlobeShape _ -> 1
-                      ; HyperbolicShape _ DiskDisplay _ -> 2; HyperbolicShape _ HalfPlaneDisplay _ -> 3 }
     pixelToScreen m = pixelSample m (w, h)
-    -- (a few pixels inside the rim, for a globe filling a window)
-    globeSampleRadius = 0.985
-    -- (on the globe, the new view's screen to the old one's, worked out
-    -- once for all the pixels)
-    globeMap = case (modelShape old, modelShape new) of
-      (GlobeShape ro, GlobeShape rn) -> Just (globeReprojection ro rn globeSampleRadius)
-      _ -> Nothing
     -- the pixel sampled nearest a point of a view's screen plane, if it's
     -- in the window
     screenToPixel m (x, y) =

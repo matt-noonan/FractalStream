@@ -160,7 +160,7 @@ renderTile smooth seed renderer started stale (width, height) (center, (px, py))
         _ -> pure (\_ _ -> False)
       concurrency <- subtract 1 <$> renderConcurrency
       done <- renderProgressivelyInto Progressive
-        { prPieceSize = subBlockSize, prConcurrency = concurrency, prScale = 1
+        { prPieceSize = subBlockSize, prConcurrency = concurrency, prPaced = False, prScale = 1
         , prSmooth = smooth, prShown = shown, prStale = stale
         , prStarted = const (pure ()), prCovered = void (tryPutMVar covered ())
         , prDrawn = const (void (tryPutMVar redraw ())), prBackend = started }

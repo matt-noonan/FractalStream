@@ -43,6 +43,7 @@ import Foreign.Marshal.Array (withArray)
 import Foreign.Storable (peekByteOff)
 import GHC.Float (float2Double)
 import Language.Table (Table(..))
+import Task.Pace (Pace, newPace)
 import Foreign.Ptr (Ptr, castPtr)
 import Control.Concurrent.MVar (newMVar, modifyMVar)
 
@@ -81,12 +82,15 @@ gpuViewerCompilers ps getDevice = [ (backendOf p, compiler p) | p <- ps ]
           | p == Double64 && not (gdF64 dev) ->
               pure (Left (Decline ("this GPU" ++ (if null (gdName dev) then "" else " (" ++ gdName dev ++ ")")
                                    ++ " has no doubles (wgpu's SHADER_F64: Vulkan and DirectX 12 may, Metal and the web don't)")))
-          | otherwise -> gdCompile dev source <&> \case
-              Left err -> Left (Decline ("the GPU couldn't compile it: " ++ err))
-              Right kernel -> Right (CompiledViewer (bind p (usesAutocolor source) colors kernel))
+          | otherwise -> gdCompile dev source >>= \case
+              Left err -> pure (Left (Decline ("the GPU couldn't compile it: " ++ err)))
+              Right kernel -> do
+                -- (how fast it draws this viewer, from one render to the next)
+                pace <- newPace
+                pure (Right (CompiledViewer (bind p (usesAutocolor source) colors pace kernel)))
 
-    bind :: Precision -> Bool -> AutocolorLookup -> GpuKernel -> Context HaskellValue env -> IO BlockFunction
-    bind p withColors colors kernel args = do
+    bind :: Precision -> Bool -> AutocolorLookup -> Pace -> GpuKernel -> Context HaskellValue env -> IO BlockFunction
+    bind p withColors colors pace kernel args = do
       let (ws, tables) = packArgs p args
       -- (a binding can't be empty)
       gpuArgs <- gkBind kernel (if null ws then [0] else ws)
@@ -94,6 +98,7 @@ gpuViewerCompilers ps getDevice = [ (backendOf p, compiler p) | p <- ps ]
       pure BlockFunction
         { bfView = const Nothing
         , bfCoarse = False
+        , bfPace = Just pace
         , bfBlock = \ViewerArgs{..} -> do
             let params = blockParams p (vaWidth, vaHeight) vaSubsamples vaOffset vaPoint vaStep vaPixel
                 run ac = withArray params $ \paramsp ->
