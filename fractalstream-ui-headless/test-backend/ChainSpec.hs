@@ -96,7 +96,7 @@ onTheCpu v smooth = do
 
 progressively :: Bool -> Viewer -> IO (Either String (Maybe RenderedBuffer))
 progressively smooth = renderProgressively Progressive
-  { prPieceSize = 24, prConcurrency = 3, prScale = 1, prSmooth = smooth
+  { prPieceSize = 24, prConcurrency = 3, prPaced = False, prScale = 1, prSmooth = smooth
   , prShown = \_ _ -> False, prStale = pure False, prStarted = \_ -> pure ()
   , prCovered = pure (), prDrawn = \_ -> pure (), prBackend = \_ -> pure () }
 

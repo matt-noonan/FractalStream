@@ -85,6 +85,7 @@ library
                        Actor.Viewer.Group
                        Actor.Viewer.Lattice
                        Actor.Viewer.ViewModel
+                       Actor.Viewer.Reprojection
                        Actor.Viewer.Preview
                        Actor.Movie
                        Actor.Metadata
@@ -103,6 +104,7 @@ library
 
                        Task.Concurrent
                        Task.Block
+                       Task.Pace
 
                        Language.Code
                        Language.Code.Simulator
@@ -220,6 +222,7 @@ test-suite spec
     ghc-options:      -threaded -with-rtsopts=-N4
   build-depends:      base >=4.8 && <5
                     , fractalstream-core
+                    , async
                     , hspec
                     , first-class-families
                     , raw-strings-qq
@@ -263,6 +266,8 @@ test-suite spec
                     , Actor.ColorizerSpec
                     , Actor.AutocolorSpec
                     , Task.ConcurrentSpec
+                    , Task.PaceSpec
+                    , Actor.ReprojectionSpec
                     , Actor.GoldenSpec
                     , Actor.OverlaySpec
                     , FractalStream.SettingsSpec

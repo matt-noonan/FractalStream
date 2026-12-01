@@ -130,7 +130,7 @@ spec = describe "a viewer's image, cut into blocks" $ do
           expected <- renderViewerBuffer smooth v >>= either fail pure >>= bytes
           drawn <- newIORef (0 :: Int)
           got <- renderProgressively Progressive
-            { prPieceSize = size, prConcurrency = 3, prScale = 1, prSmooth = smooth
+            { prPieceSize = size, prConcurrency = 3, prPaced = False, prScale = 1, prSmooth = smooth
             , prShown = \c r -> shown /= "nothing" && even (c + r)
             , prStale = pure False, prStarted = \_ -> pure (), prCovered = pure ()
             , prDrawn = \_ -> modifyIORef' drawn (+ 1), prBackend = \_ -> pure () } v
@@ -152,7 +152,7 @@ spec = describe "a viewer's image, cut into blocks" $ do
       covered <- newIORef False
       renderer <- viewerRenderer v >>= either fail pure
       _ <- renderProgressivelyInto Progressive
-        { prPieceSize = 16, prConcurrency = 1, prScale = 1, prSmooth = False, prShown = \_ _ -> False
+        { prPieceSize = 16, prConcurrency = 1, prPaced = False, prScale = 1, prSmooth = False, prShown = \_ _ -> False
         , prStale = readIORef covered, prStarted = \_ -> pure (), prCovered = writeIORef covered True
         , prDrawn = \_ -> pure (), prBackend = \_ -> pure () }
         ImageTarget { itWidth = w, itHeight = h, itCenter = (-0.75, 0), itPixelSize = 0.03, itAspect = 1
@@ -166,7 +166,7 @@ spec = describe "a viewer's image, cut into blocks" $ do
     it "stops, once it's stale" $ withViewerOf mandelbrot $ \v -> do
       drawn <- newIORef (0 :: Int)
       got <- renderProgressively Progressive
-        { prPieceSize = 16, prConcurrency = 1, prScale = 1, prSmooth = False, prShown = \_ _ -> False
+        { prPieceSize = 16, prConcurrency = 1, prPaced = False, prScale = 1, prSmooth = False, prShown = \_ _ -> False
         , prStale = (> 3) <$> readIORef drawn, prStarted = \_ -> pure (), prCovered = pure ()
         , prDrawn = \_ -> modifyIORef' drawn (+ 1), prBackend = \_ -> pure () } v
       either fail (maybe (pure ()) (const (expectationFailure "it wasn't abandoned"))) got

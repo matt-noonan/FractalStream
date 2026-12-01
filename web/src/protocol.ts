@@ -354,6 +354,11 @@ export type Message =
   | { type: "ancient"; name: string }
   | { type: "pointer"; viewer: number; text: string }
   /** The engine moved a viewer's view (a pixel's size in the canvas's pixels). */
+  /** On the sphere, or in the hyperbolic plane, the view's moved, and how
+      to move the pictures to it (by their renders' numbers: see warp.ts).
+      A later render than the latest is of this view, or a newer. */
+  | { type: "moved"; viewer: number; kind: "sphere" | "disk" | "halfPlane"; shading: number; latest: number;
+      maps: { id: number; map: number[] }[] }
   | { type: "view"; viewer: number; cx: number; cy: number; px: number; py: number; sphere: boolean; disk: boolean; halfPlane: boolean }
   /** A viewer's `show_if=` came to hold (`on`), or stopped holding. */
   | { type: "visible"; viewer: number; on: boolean }

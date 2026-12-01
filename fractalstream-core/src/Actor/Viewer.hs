@@ -89,6 +89,7 @@ import Language.Value.Builtins ( internalIterations, internalStuck, internalIter
 import Data.IORef (newIORef, readIORef, writeIORef)
 import Control.Exception (SomeException, try)
 import Data.List (isInfixOf)
+import GHC.Clock (getMonotonicTime)
 import qualified Data.Set as Set
 import Language.Environment
 import Language.Typecheck (TC(..), ppError)
@@ -98,6 +99,7 @@ import Language.Draw
 import Language.Code.Parser
 import Control.Concurrent.MVar
 import Task.Concurrent (forPool_, renderConcurrency)
+import Task.Pace
 import Task.Block (progressivePlan)
 import Language.Parser.SourceRange
 import Language.Value.Evaluator
@@ -490,6 +492,10 @@ data Progressive = Progressive
     -- ^ the pieces' size (each square, but at the right and bottom edges)
   , prConcurrency :: Int
     -- ^ how many pieces to render at once
+  , prPaced :: Bool
+    -- ^ with a backend that has a pace ('bfPace', the GPU's): sizes the
+    --   pieces by it, and has only so many going at once, so that a render
+    --   that's dropped soon stops
   , prScale :: Double
     -- ^ how many of the viewer's pixels make one of the screen's (as for
     --   'renderViewerBufferAt')
@@ -586,7 +592,7 @@ renderProgressivelyInto pr target renderer = do
 -- the rest are skipped).
 renderPassesInto :: Progressive -> ImageTarget -> BlockFunction
                  -> IO (Either Decline (Maybe ViewerIssues))
-renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bfCoarse } = do
+renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bfCoarse, bfPace } = do
   issuesVar <- newMVar mempty
   abandoned <- newIORef False
   gaveUp <- newMVar Nothing
@@ -659,15 +665,24 @@ renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bf
                       final <- isFinal u v
                       unless final $ copyBytes (outPtr `plusPtr` (3 * (v * w + u))) (small `plusPtr` (3 * (j * cw + i))) 3
   -- (a backend without coarse passes, the GPU's, draws in bigger pieces,
-  -- each of 4 x 4 of the usual ones: fewer, so each costs less to start;
-  -- one is shown if all of its usual ones are)
-  let k = if bfCoarse then 1 else 4
+  -- each of 4 x 4 of the usual ones, if its pace doesn't say fewer: so each
+  -- costs less to start; one is shown if all of its usual ones are)
+  pace <- if prPaced then maybe (pure Nothing) readPace bfPace else pure Nothing
+  let paced = prPaced && isJust bfPace
+      k | bfCoarse = 1
+        | paced = pieceFactor pace prPieceSize (if prSmooth then 4 else 1)
+        | otherwise = 4
       size = k * prPieceSize
       shown c r = and [ prShown (k * c + i) (k * r + j) | i <- [0 .. k - 1], j <- [0 .. k - 1] ]
   plan <- progressivePlan bfCoarse size (if prSmooth then 1 else 0) w h shown
   firstsLeft <- newMVar (length [ () | (True, _, _, _) <- plan ])
   when (null [ () | (True, _, _, _) <- plan ]) prCovered
+  gate <- newGate (if paced then samplesAhead pace <|> Just (4 * size * size) else Nothing)
+  began <- getMonotonicTime
+  samplesDrawn <- newMVar (0 :: Int)
   forPool_ prConcurrency plan $ \(isFirst, rate, (x, pw), (y, ph)) -> do
+   let samples = pw * ph * (if rate > 0 then 4 else 1)
+   throughGate gate samples $ do
     -- (once it's stale, the rest is skipped: the pieces being rendered
     -- still finish)
     stop <- readIORef abandoned >>= \case
@@ -678,10 +693,15 @@ renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bf
     unless stop $ do
       let (x0, y0) = (size * x, size * y)
       piece rate (x0, pw) (y0, ph)
+      modifyMVar_ samplesDrawn (pure . (+ samples))
       prDrawn (ImagePiece x0 y0 pw ph)
       when isFirst $ do
         remaining <- modifyMVar firstsLeft (\n -> pure (n - 1, n - 1))
         when (remaining == 0) prCovered
+  forM_ bfPace $ \p -> do
+    ended <- getMonotonicTime
+    samples <- readMVar samplesDrawn
+    notePace p samples (ended - began)
   readMVar gaveUp >>= \case
     Just why -> pure (Left why)
     Nothing -> readIORef abandoned >>= \case
@@ -861,6 +881,8 @@ data BlockFunction = BlockFunction
   , bfCoarse :: Bool
     -- ^ whether a progressive render starts with coarse passes (the
     --   CPU's do; the GPU's start at full resolution)
+  , bfPace :: Maybe Pace
+    -- ^ how fast it draws this viewer, if it keeps track (the GPU's do)
   }
 
 -- | What a backend compiles a viewer to: given the configuration's
@@ -873,7 +895,7 @@ newtype CompiledViewer env =
 cpuViewer :: ViewerFunction env -> CompiledViewer env
 cpuViewer (ViewerFunction bind) = CompiledViewer $ \args -> do
   fn <- bind args
-  pure BlockFunction { bfView = const Nothing, bfBlock = fmap Right . fn, bfCoarse = True }
+  pure BlockFunction { bfView = const Nothing, bfBlock = fmap Right . fn, bfCoarse = True, bfPace = Nothing }
 
 -- | A viewer compiled (on demand, once) by each of the platform's
 -- backends ('bViewerCompilers'), or why that backend declined it.
@@ -1187,7 +1209,7 @@ hoistedViewerFunction exec env prefix (CompiledViewer bind) = do
                 pokeElemOff vaBuffer (3 * k + 2) 0xff
               let memory = "memory" `isInfixOf` show err
               pure (Right ViewerIssues { viOutOfMemory = memory, viBadIndex = not memory })
-        pure BlockFunction { bfView = const Nothing, bfBlock = magenta, bfCoarse = True }
+        pure BlockFunction { bfView = const Nothing, bfBlock = magenta, bfCoarse = True, bfPace = Nothing }
 
 cloneViewer :: Viewer -> IO Viewer
 cloneViewer v = do

@@ -276,7 +276,7 @@ import Language.Legacy.Translate (Translation(..), translateLegacyScript)
 import Actor.Layout
 import Actor.UI (UI(..))
 import Actor.Viewer (Viewer(..), RenderedBuffer(..), renderProgressively, Progressive(..), ImagePiece(..), onParameterChanges, viewProjection,
-                     overlayProjections, reducedView,
+                     overlayProjections, reducedView, viewReductionFor,
                      pointerText)
 import Actor.Event (ViewKind(..), hyperbolicDisplay, hyperbolicModel, Event(..), Point, planePoint, ToolDispatcher, EventArgument_, HandlerRun(..), HandlerCancelled(..),
                     CancelFlag, newCancelFlag, cancelRun)
@@ -346,6 +346,8 @@ import GHC.Clock (getMonotonicTime)
 import qualified Data.Set as Set
 import Foreign.Marshal.Array (withArrayLen)
 import Task.Concurrent (renderConcurrency)
+import Actor.Viewer.Reprojection (reprojection, reprojectionEntries, Pictures, noPictures, pictureBegun, pictureDone, mapPictures, pictureViews)
+import Task.Pace (RenderCause(..), RenderProgress(..), mayReplace)
 
 ------------------------------------------------------------------------
 -- Talking to the page
@@ -438,10 +440,21 @@ data ViewerState = ViewerState
   { vsId :: Int
   , vsViewer :: Viewer
   , vsSignal :: MVar ()
+  , vsCause :: IORef RenderCause
+    -- ^ why the render that's asked for is wanted (if one is)
+  , vsPictures :: IORef (Pictures Model)
+    -- ^ the latest renders and the views they're of (the last done, and any
+    --   since): the page's pictures, which it moves as the view does (see
+    --   'postMoved')
+  , vsMovingView :: IORef Bool
+    -- ^ whether it's its view that's being changed (which its code reads
+    --   too, so that looks like new parameters)
   , vsTool :: IORef (Maybe ActiveTool)
   , vsDraw :: MVar ()
     -- ^ asks its drawing loop to refresh its overlay (and its tool, if
     --   'vsToolRefresh'), and post its drawings
+  , vsOverlayRefresh :: IORef Bool
+    -- ^ whether its drawing loop's asked to refresh its overlay, too
   , vsToolRefresh :: IORef Bool
   , vsRun :: IORef (Maybe (CancelFlag, Bool, IORef Bool))
     -- ^ the running handler's cancel flag, whether it's the overlay's, and
@@ -901,15 +914,20 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
     covered <- newIORef Nothing
     renders <- newIORef 0
     pictureIso <- newIORef Nothing
-    let vs = ViewerState k viewer signal tool draw toolRefresh running lock posting covered renders pictureIso smooth history
+    cause <- newIORef NewView
+    moving <- newIORef False
+    pictures <- newIORef noPictures
+    overlayRefresh <- newIORef False
+    let vs = ViewerState k viewer signal cause pictures moving tool draw overlayRefresh toolRefresh running lock posting covered renders pictureIso smooth history
     tid <- forkIO (renderLoop vs)
     drawTid <- forkIO (drawingLoop vs)
     unwatch <- onParameterChanges viewer $ do
       writeIORef covered Nothing
-      requestRender signal
+      viewOnly <- readIORef moving
+      requestRender vs (if viewOnly then NewView else NewParameters)
     -- (as the desktop app does, the overlay's refreshed when any
     -- configuration value changes, whether or not the viewer re-renders)
-    unlisten <- vListenOverlay viewer (void (tryPutMVar draw ()))
+    unlisten <- vListenOverlay viewer (writeIORef overlayRefresh True >> void (tryPutMVar draw ()))
     -- (the page hides the window while the viewer's `show if:` doesn't
     -- hold, and shows it again when it does)
     unshow <- watchDynamic (vVisible viewer) $ \shown ->
@@ -1009,8 +1027,58 @@ closeProject = guarded $ do
   close
   setUnsaved False
 
-requestRender :: MVar () -> IO ()
-requestRender signal = void (tryPutMVar signal ())
+requestRender :: ViewerState -> RenderCause -> IO ()
+requestRender vs cause = do
+  -- (parameters count for more than the view: see 'RenderCause')
+  atomicModifyIORef' (vsCause vs) (\c -> (max c cause, ()))
+  void (tryPutMVar (vsSignal vs) ())
+
+-- | Change a viewer's view, and ask for a render of it.
+movingView :: ViewerState -> IO () -> IO ()
+movingView vs act = do
+  writeIORef (vsMovingView vs) True
+  act `finally` writeIORef (vsMovingView vs) False
+  postMoved vs
+  requestRender vs NewView
+
+-- | On the sphere or in the hyperbolic plane, tell the page how to move
+-- each of its pictures to the view there is now, until that's drawn:
+--
+-- > { "type": "moved", "viewer", "kind": "sphere" | "disk" | "halfPlane", "shading", "latest": <the latest render>, "maps": [ { "id": <a render>, "map": [ 8 numbers ] } ] }
+--
+-- (see "Actor.Viewer.Reprojection": a map from the new view's screen plane
+-- to the render's; a later render than the latest is of this view, or a
+-- newer). And move the drawings, which are drawn where the view has them.
+postMoved :: ViewerState -> IO ()
+postMoved vs = do
+  now <- viewerModel (vsViewer vs)
+  pictures <- pictureViews <$> readIORef (vsPictures vs)
+  latest <- readIORef (vsRenders vs)
+  shading <- getDynamic sphereShading
+  forM_ (kindOf now) $ \kind -> do
+    post $ Aeson.object
+      [ "type" .= ("moved" :: Text.Text), "viewer" .= vsId vs, "kind" .= kind, "shading" .= shading, "latest" .= latest
+      , "maps" .= [ Aeson.object [ "id" .= i, "map" .= reprojectionEntries r ]
+                  | (i, old) <- pictures, Just r <- [reprojection old now] ] ]
+    void (tryPutMVar (vsDraw vs) ())
+  where
+    kindOf m = case modelShape m of
+      FlatShape -> Nothing
+      GlobeShape _ -> Just ("sphere" :: Text.Text)
+      HyperbolicShape _ DiskDisplay _ -> Just "disk"
+      HyperbolicShape _ HalfPlaneDisplay _ -> Just "halfPlane"
+
+-- | Give a viewer a view of the hyperbolic plane: with a group, reduced
+-- (see 'Actor.Viewer.Group.viewReduction'), its pictures' views by the same
+-- element (they show the same, and it's from those that they're moved).
+setIsometry :: ViewerState -> Isometry -> IO ()
+setIsometry vs iso = do
+  reduce <- viewReductionFor (vsViewer vs) iso
+  let reduced m = case modelShape m of
+        HyperbolicShape hm d u -> m { modelShape = HyperbolicShape hm d (reduce u) }
+        _ -> m
+  atomicModifyIORef' (vsPictures vs) (\ps -> (mapPictures reduced ps, ()))
+  setValue (vIsometry (vsViewer vs)) (reduce iso)
 
 -- | The size of the pieces a viewer's image is rendered in, in its pixels
 -- (the canvas's): larger than the desktop's ('Task.Block.subBlockSize'),
@@ -1032,6 +1100,7 @@ renderHold = 0.1
 renderLoop :: ViewerState -> IO ()
 renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = forever $ do
   takeMVar signal
+  atomicModifyIORef' (vsCause vs) (const (NewView, ()))
   -- (while a movie's recorded, the viewers wait: its script changes the
   -- values every frame, and the values are put back afterwards)
   let whileRecording = readIORef recordingRef >>= \r -> when r (threadDelay 50000 >> whileRecording)
@@ -1049,6 +1118,9 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
               | otherwise = covered0
   renderId <- atomicModifyIORef' (vsRenders vs) (\n -> (n + 1, n + 1))
   Dimensions (w, h) <- getDynamic (vSize viewer)
+  -- (its picture, for the page to move)
+  model <- viewerModel viewer
+  atomicModifyIORef' (vsPictures vs) (\ps -> (pictureBegun renderId model ps, ()))
   concurrency <- renderConcurrency
   started <- getMonotonicTime
   drawn <- newIORef Set.empty
@@ -1081,24 +1153,24 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
           Just t -> now - t >= patchInterval
         when due $ writeIORef lastPatch (Just now) >> patch image False)
       -- Whether the render's no longer wanted: another's been asked for
-      -- (new parameters, say, as a tool's dragged), and this one's shown
-      -- something. It's never dropped before every piece has its first,
-      -- coarse pass; and if it's shown nothing yet (it's still within the
-      -- hold), what it has shows as it's dropped. Else, while renders take
-      -- longer than a drag's steps, nothing would ever show.
-      stale = readIORef coveredYet >>= \case
-        False -> pure False
-        True -> isEmptyMVar signal >>= \case
-          True -> pure False
-          False -> do
+      -- (by a drag, say), and may replace it ('mayReplace'). If it's shown
+      -- nothing yet, what it has shows as it's dropped. (So, as a tool's
+      -- dragged, each render's first pass shows, and the next begins.)
+      stale = isEmptyMVar signal >>= \case
+        True -> pure False
+        False -> do
+          cause <- readIORef (vsCause vs)
+          soFar <- readIORef coveredYet
+          now <- getMonotonicTime
+          let replace = mayReplace 0 cause (RenderProgress False soFar (now - started))
+          when replace $ do
             posted <- isJust <$> readIORef lastPatch
             unless posted $ readIORef imageRef >>= mapM_ (\image -> do
-              now <- getMonotonicTime
               writeIORef lastPatch (Just now)
               patch image False)
-            pure True
+          pure replace
   try (renderProgressively Progressive
-        { prPieceSize = webPieceSize, prConcurrency = concurrency, prScale = density
+        { prPieceSize = webPieceSize, prConcurrency = concurrency, prPaced = True, prScale = density
         , prSmooth = smooth, prShown = shown
         , prStale = stale
         , prStarted = writeIORef imageRef . Just, prCovered = writeIORef coveredYet True
@@ -1114,6 +1186,8 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
     Right (Right Nothing) -> pure ()
     Right (Right (Just image)) -> do
       patch image True
+      -- (the page's pictures, from now on, are this and any later ones)
+      atomicModifyIORef' (vsPictures vs) (\ps -> (pictureDone renderId ps, ()))
       -- (what the script ran into, if anything: magenta pixels, said why)
       forM_ (describeRenderIssues (rbReport image) (rbIssues image)) $ \message -> post $ Aeson.object
         [ "type" .= ("viewerIssues" :: Text.Text), "viewer" .= k, "message" .= message ]
@@ -1121,19 +1195,26 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
       -- (the overlay and the tool, for this view, as the desktop app
       -- refreshes them with each render)
       writeIORef (vsToolRefresh vs) True
+      writeIORef (vsOverlayRefresh vs) True
       void (tryPutMVar (vsDraw vs) ())
 
--- | Refresh a viewer's overlay, and its tool after a frame, and post its
--- drawings, whenever asked (once for however many asks came while it was
+-- | Refresh a viewer's overlay, and its tool after a frame (if that's
+-- asked), and post its drawings, whenever asked (once for however many asks came while it was
 -- busy: a slow handler doesn't fall behind).
 drawingLoop :: ViewerState -> IO ()
 drawingLoop vs = forever $ do
   takeMVar (vsDraw vs)
-  withMVar (vsLock vs) $ \_ ->
+  overlayToo <- atomicModifyIORef' (vsOverlayRefresh vs) (False,)
+  when overlayToo $ withMVar (vsLock vs) $ \_ ->
     withProgress vs Nothing (\flag -> cssPixelDims (vsViewer vs) >>= vRefreshOverlay (vsViewer vs) flag)
   toolToo <- atomicModifyIORef' (vsToolRefresh vs) (False,)
   when toolToo (void (fire vs Refresh))
+  began <- getMonotonicTime
   postDrawingsForView vs
+  -- (laying the drawings out can take long, with a group's many tiles; as
+  -- the view's moved, over and over, that leaves the rest most of the time)
+  ended <- getMonotonicTime
+  unless (overlayToo || toolToo) $ threadDelay (min 500000 (round (3e6 * (ended - began))))
 
 setField :: JSString -> JSString -> IO ()
 setField name text = guarded $ readIORef sessionRef >>= \case
@@ -1151,9 +1232,6 @@ setField name text = guarded $ readIORef sessionRef >>= \case
       , "error" .= either Just (const Nothing) result
       ] ++ [ "color" .= c | Just c <- [color] ]
 
-withViewer :: Int -> ((Viewer, MVar ()) -> IO ()) -> IO ()
-withViewer k act = withViewerState k (\vs -> act (vsViewer vs, vsSignal vs))
-
 withViewerState :: Int -> (ViewerState -> IO ()) -> IO ()
 withViewerState k act = guarded $ readIORef sessionRef >>= \case
   Nothing -> pure ()
@@ -1162,17 +1240,17 @@ withViewerState k act = guarded $ readIORef sessionRef >>= \case
 setView :: Int -> Double -> Double -> Double -> Int -> Int -> Int -> Int -> Int -> Int -> IO ()
 setView k cx cy pixelSize w h cl ct cr cb = withViewerState k $ \vs -> do
   let viewer = vsViewer vs
-  setValue (vSize viewer) (Dimensions (max 1 w, max 1 h))
-  -- (on the sphere, the globe fills the window, whatever the page says)
-  getDynamic (vView viewer) >>= \case
-    SphereView -> pure ()
-    _ -> do
-      setValue (vCenter viewer) (cx, cy)
-      setValue (vPixelSize viewer) pixelSize
-  -- (where the page still shows the last picture, after anything the
-  -- changes above set off)
-  writeIORef (vsCovered vs) (if cr > cl && cb > ct then Just (cl, ct, cr, cb) else Nothing)
-  requestRender (vsSignal vs)
+  movingView vs $ do
+    setValue (vSize viewer) (Dimensions (max 1 w, max 1 h))
+    -- (on the sphere, the globe fills the window, whatever the page says)
+    getDynamic (vView viewer) >>= \case
+      SphereView -> pure ()
+      _ -> do
+        setValue (vCenter viewer) (cx, cy)
+        setValue (vPixelSize viewer) pixelSize
+    -- (where the page still shows the last picture, after anything the
+    -- changes above set off)
+    writeIORef (vsCovered vs) (if cr > cl && cb > ct then Just (cl, ct, cr, cb) else Nothing)
 
 setDensity :: Double -> IO ()
 setDensity d = guarded (writeIORef densityRef (max 1 d))
@@ -1190,7 +1268,7 @@ setSphereShading s = guarded $ do
     -- their pictures, which are shaded differently now)
     readIORef sessionRef >>= mapM_ (\Session{..} -> forM_ sViewers $ \vs -> do
       sphere <- (== SphereView) <$> getDynamic (vView (vsViewer vs))
-      when sphere $ writeIORef (vsCovered vs) Nothing >> requestRender (vsSignal vs))
+      when sphere $ writeIORef (vsCovered vs) Nothing >> requestRender vs NewParameters)
 
 setRendering :: JSString -> IO ()
 setRendering names = guarded $ do
@@ -1199,7 +1277,7 @@ setRendering names = guarded $ do
   when (order /= before) $ do
     setValue backendPreference order
     readIORef sessionRef >>= mapM_ (\Session{..} -> forM_ sViewers $ \vs ->
-      writeIORef (vsCovered vs) Nothing >> requestRender (vsSignal vs))
+      writeIORef (vsCovered vs) Nothing >> requestRender vs NewParameters)
   where
     splitOn c str = case break (== c) str of
       (a, []) -> [a]
@@ -1211,12 +1289,12 @@ setViewerBackend k name = withViewerState k $ \vs -> do
   before <- getDynamic (vBackendOverride (vsViewer vs))
   when (override /= before) $ do
     setValue (vBackendOverride (vsViewer vs)) override
-    writeIORef (vsCovered vs) Nothing >> requestRender (vsSignal vs)
+    writeIORef (vsCovered vs) Nothing >> requestRender vs NewParameters
 
 setViewerSmoothing :: Int -> Bool -> IO ()
 setViewerSmoothing k on = withViewerState k $ \vs -> do
   before <- atomicModifyIORef' (vsSmooth vs) (on,)
-  when (before /= on) $ writeIORef (vsCovered vs) Nothing >> requestRender (vsSignal vs)
+  when (before /= on) $ writeIORef (vsCovered vs) Nothing >> requestRender vs NewParameters
 
 -- | Whether a viewer with a lattice or a group shows all of its tiles
 -- ("Show fundamental domain", unchecked), or only its fundamental domain.
@@ -1261,9 +1339,10 @@ setViewerModel v (Model c (px, py) shape) = do
 -- | Go to a view (rendering it), and tell the page.
 goTo :: ViewerState -> Model -> IO ()
 goTo vs m = do
-  setViewerModel (vsViewer vs) m
-  writeIORef (vsCovered vs) Nothing
-  requestRender (vsSignal vs)
+  movingView vs $ do
+    setViewerModel (vsViewer vs) m
+    forM_ (modelIsometry m) (setIsometry vs)
+    writeIORef (vsCovered vs) Nothing
   let Model (cx, cy) (px, py) _ = m
   post $ Aeson.object [ "type" .= ("view" :: Text.Text), "viewer" .= vsId vs, "cx" .= cx, "cy" .= cy
                       , "px" .= px, "py" .= py, "sphere" .= isJust (modelGlobe m)
@@ -1799,18 +1878,18 @@ diskDrag :: Int -> Double -> Double -> Double -> Double -> IO ()
 diskDrag k fx fy tx ty = withViewerState k $ \vs -> do
   iso <- getDynamic (vIsometry (vsViewer vs))
   display <- fromMaybe DiskDisplay . hyperbolicDisplay <$> getDynamic (vView (vsViewer vs))
-  setValue (vIsometry (vsViewer vs)) =<< reducedView (vsViewer vs) (dragOnDisplay display iso (fx, fy) (tx, ty))
-  -- (the last picture shows none of it where it is now)
-  writeIORef (vsCovered vs) Nothing
-  requestRender (vsSignal vs)
+  movingView vs $ do
+    setIsometry vs (dragOnDisplay display iso (fx, fy) (tx, ty))
+    -- (the last picture shows none of it where it is now)
+    writeIORef (vsCovered vs) Nothing
 
 rotate :: Int -> Double -> Double -> Double -> Double -> IO ()
 rotate k fx fy tx ty = withViewerState k $ \vs -> do
   g <- getDynamic (vGlobe (vsViewer vs))
-  setValue (vGlobe (vsViewer vs)) (trackballGlobe g (fx, fy) (tx, ty))
-  -- (the globe's turned: the last picture shows none of it where it is now)
-  writeIORef (vsCovered vs) Nothing
-  requestRender (vsSignal vs)
+  movingView vs $ do
+    setValue (vGlobe (vsViewer vs)) (trackballGlobe g (fx, fy) (tx, ty))
+    -- (the globe's turned: the last picture shows none of it where it is now)
+    writeIORef (vsCovered vs) Nothing
 
 -- | Zoom a sphere viewer's globe by a factor (less than 1 zooms in),
 -- keeping the point under a screen point (in the sphere's radii) where it
@@ -1818,14 +1897,13 @@ rotate k fx fy tx ty = withViewerState k $ \vs -> do
 zoomGlobe :: Int -> Double -> Double -> Double -> IO ()
 zoomGlobe k sx sy factor = withViewerState k $ \vs -> do
   g <- getDynamic (vGlobe (vsViewer vs))
-  setValue (vGlobe (vsViewer vs)) (zoomGlobeAbout g (sx, sy) factor)
-  writeIORef (vsCovered vs) Nothing
-  requestRender (vsSignal vs)
+  movingView vs $ do
+    setValue (vGlobe (vsViewer vs)) (zoomGlobeAbout g (sx, sy) factor)
+    writeIORef (vsCovered vs) Nothing
 
 resize :: Int -> Int -> Int -> IO ()
-resize k w h = withViewer k $ \(viewer, signal) -> do
-  setValue (vSize viewer) (Dimensions (max 1 w, max 1 h))
-  requestRender signal
+resize k w h = withViewerState k $ \vs ->
+  movingView vs (setValue (vSize (vsViewer vs)) (Dimensions (max 1 w, max 1 h)))
 
 ------------------------------------------------------------------------
 -- Tools

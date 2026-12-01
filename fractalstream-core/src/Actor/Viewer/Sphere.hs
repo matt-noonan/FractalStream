@@ -61,6 +61,7 @@ module Actor.Viewer.Sphere
   , sphereToScreen
   , sphereToScreenWithin
   , globeReprojection
+  , applyGlobeReprojection
   , sphereToPlane
   , planeToSphere
   , screenToPlane
@@ -378,9 +379,13 @@ sphereToScreenWithin rmax g p =
 -- to every pixel, so the views are composed once, and each point worked
 -- out in plain numbers.
 globeReprojection :: Globe -> Globe -> Double -> (Double -> Double -> (Double, Double, Bool))
-globeReprojection old new rmax =
-  let Globe (ar :+ ai) (br :+ bi) (cr :+ ci) (dr :+ di) = inverseGlobe old `composeGlobe` new
-  in \ !x !y ->
+globeReprojection old new = applyGlobeReprojection (inverseGlobe old `composeGlobe` new)
+{-# INLINE globeReprojection #-}
+
+-- | 'globeReprojection', given the old view's inverse composed with the new.
+applyGlobeReprojection :: Globe -> Double -> (Double -> Double -> (Double, Double, Bool))
+applyGlobeReprojection (Globe (ar :+ ai) (br :+ bi) (cr :+ ci) (dr :+ di)) rmax =
+  \ !x !y ->
     let !s = sqrt (max 0 (1 - x * x - y * y))
         !v = 1 + s
         -- (A, B) = N (x + iy, v)
@@ -401,7 +406,7 @@ globeReprojection old new rmax =
     in if seen && r2 <= rmax * rmax then (ox, oy, True)
        else let !r = sqrt r2
             in if r == 0 then (rmax, 0, seen) else (rmax * ox / r, rmax * oy / r, seen)
-{-# INLINE globeReprojection #-}
+{-# INLINE applyGlobeReprojection #-}
 
 -- | Where a point of the sphere is on the screen, if it's on the
 -- visible side.
