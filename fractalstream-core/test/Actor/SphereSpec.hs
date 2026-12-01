@@ -131,6 +131,17 @@ spec = do
                 | g1 <- take 4 globes, g2 <- drop 4 globes
                 , (x, y) <- [(0, 0), (0.3, -0.2), (-0.7, 0.6), (0.99, 0)] ]
 
+    it "draws a short arc in fewer pieces, unless the view stretches it" $ do
+      let flat = globeFacing (0.4, -0.3)
+      map (arcPieces flat) [0, 0.001, pi / 2, pi] `shouldBe` [1, 1, 32, 64]
+      arcPieces (withGlobeZoom 1e-3 flat) 0.1 `shouldBe` 64
+      -- (and it's drawn with no bigger gaps on the screen than a long one's)
+      sequence_ [ maximum (0 : [ sqrt ((x1 - x2)^(2 :: Int) + (y1 - y2)^(2 :: Int))
+                               | run <- lineOnScreen (GlobeProjection g) (0.2 :+ 0.1, 1) (q, 1)
+                               , ((x1, y1), (x2, y2)) <- zip run (drop 1 run) ])
+                    `shouldSatisfy` (< 1.01 * pi / 64)
+                | g <- [noGlobe, flat], q <- [0.2 :+ 0.101, 0.3 :+ 0.1, 5 :+ 2] ]
+
     it "interpolates between views, ending at each" $
       sequence_ [ do screenToPlane (slerpGlobe g1 g2 0) (0.2, 0.1) `shouldSatisfy` closeTo (screenToPlane g1 (0.2, 0.1))
                      screenToPlane (slerpGlobe g1 g2 1) (0.2, 0.1) `shouldSatisfy` closeTo (screenToPlane g2 (0.2, 0.1))

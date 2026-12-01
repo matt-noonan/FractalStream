@@ -81,6 +81,7 @@ module Actor.Viewer.Sphere
   , homToScreen
   , visibleRunsH
   , greatArc
+  , arcPieces
   , sphereCircle
   , hyperbolicCircle
   , lineOnScreen
@@ -270,9 +271,15 @@ vecToHom (x, y, z)
 -- | The point of the sphere with these homogeneous coordinates.
 homToVec :: (Complex Double, Complex Double) -> Vec3
 homToVec (a, b) =
-  let n = magnitude a ^ (2 :: Int) + magnitude b ^ (2 :: Int)
+  let (na, nb) = (normSq a, normSq b)
+      n = na + nb
       p = a * conjugate b
-  in (2 * realPart p / n, 2 * imagPart p / n, (magnitude b ^ (2 :: Int) - magnitude a ^ (2 :: Int)) / n)
+  in (2 * realPart p / n, 2 * imagPart p / n, (nb - na) / n)
+
+-- | A complex number's absolute value, squared. ('magnitude', which takes
+-- care not to overflow, is slow.)
+normSq :: Complex Double -> Double
+normSq (x :+ y) = x * x + y * y
 
 -- | The view facing the point @z@, unzoomed.
 globeFacing :: (Double, Double) -> Globe
@@ -590,11 +597,13 @@ type HPoint = (Complex Double, Complex Double)
 homPlane :: HPoint -> (Double, Double)
 homPlane (a, b) = let x :+ y = a / b in (x, y)
 
--- | A homogeneous point scaled so that its larger coordinate is 1 (so
--- that working with it can't overflow).
+-- | A homogeneous point scaled so that the largest of its coordinates'
+-- parts is ±1 (so that working with it can't overflow). (It's done for
+-- every point that's drawn, and 'magnitude' and complex division are slow.)
 scaleHom :: HPoint -> HPoint
-scaleHom (a, b) = let m = max (magnitude a) (magnitude b)
-                  in if m == 0 || isInfinite m then (a, b) else (a / (m :+ 0), b / (m :+ 0))
+scaleHom (a@(ar :+ ai), b@(br :+ bi)) =
+  let m = max (max (abs ar) (abs ai)) (max (abs br) (abs bi))
+  in if m == 0 || isInfinite m then (a, b) else ((ar / m) :+ (ai / m), (br / m) :+ (bi / m))
 
 -- | Where a drawing's point is on the screen plane, if it's visible: on the
 -- globe, through the view's Möbius map, exact however near ∞.
@@ -670,8 +679,31 @@ lineOnScreen :: Projection -> HPoint -> HPoint -> [[(Double, Double)]]
 lineOnScreen proj p q = case proj of
   FlatProjection -> visibleRuns proj [homPlane p, homPlane q]
   ShiftedProjection _ -> visibleRuns proj [homPlane p, homPlane q]
-  GlobeProjection _ -> visibleRunsH proj (greatArc 64 p q)
+  -- (one piece is just its ends: most of a tool's curve, if it's made of
+  -- short lines)
+  GlobeProjection g -> visibleRunsH proj $ case arcPieces g (arcLength p q) of
+    1 -> [p, q]
+    n -> greatArc n p q
   HyperbolicProjection model _ _ -> visibleRuns proj (geodesicPoints model 64 (homPlane p) (homPlane q))
+
+-- | How long that arc is, in radians.
+arcLength :: HPoint -> HPoint -> Double
+arcLength p q =
+  let (a, b) = scaleHom p
+      (c, d) = scaleHom q
+  in 2 * asin (min 1 (sqrt (normSq (a * d - b * c) / ((normSq a + normSq b) * (normSq c + normSq d)))))
+
+-- | How many pieces to draw an arc of a length (in radians) in, on a view's
+-- globe: 64 for one that could be half way around it there, and fewer for
+-- a shorter one. (A tool's curve can be thousands of short lines.) A view
+-- stretches the sphere by at most the square of its matrix's norm: so not
+-- at all, unless it's zoomed.
+arcPieces :: Globe -> Double -> Int
+arcPieces (Globe a b c d) theta = max 1 (min 64 (ceiling (min 64 (64 / pi * theta * stretch) - 1e-6)))
+  where
+    f = normSq a + normSq b + normSq c + normSq d
+    -- (the singular values are s and 1/s, and f is the sum of their squares)
+    stretch = (f + sqrt (max 0 (f * f - 4))) / 2
 
 -- | A tool's circle about a point, with a radius in the viewer's own
 -- metric (Euclidean in the plane, chordal on the sphere, hyperbolic in the
