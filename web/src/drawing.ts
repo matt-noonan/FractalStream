@@ -32,9 +32,10 @@ const finite = ([x, y]: Px) => Number.isFinite(x) && Number.isFinite(y);
 
 /** Draw a viewer's layers. `scale` is canvas pixels per CSS pixel (pens,
     dots and text are sized in CSS pixels, as on the desktop); `pixelSize`
-    is a canvas pixel's width and height in the screen plane. */
+    is a canvas pixel's width and height in the screen plane; `points`,
+    where runs' and polygons' points are. */
 export function drawLayers(ctx: CanvasRenderingContext2D, layers: Shape[][], toPx: ToPx,
-                           pixelSize: [number, number], scale: number) {
+                           pixelSize: [number, number], scale: number, points = new Float64Array()) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const image: Box = { x0: 0, y0: 0, x1: W, y1: H };
   const near = grow(NEAR_DISTANCE, image);
@@ -76,6 +77,11 @@ export function drawLayers(ctx: CanvasRenderingContext2D, layers: Shape[][], toP
     ctx.fill();
     ctx.stroke();
   };
+  const runAt = (at: number): Px[] => {
+    const run: Px[] = [];
+    for (let i = at + 1, end = i + 2 * points[at]; i < end; i += 2) run.push(toPx([points[i], points[i + 1]]));
+    return run;
+  };
   const nearPoint = (p: Px) => finite(p) && inBox(near, p);
 
   for (const layer of layers) {
@@ -106,11 +112,18 @@ export function drawLayers(ctx: CanvasRenderingContext2D, layers: Shape[][], toP
           break;
         }
         case "runs":
-          for (const run of s.runs) strokePolyline(run.map(toPx));
+          // (one path: a curve can be thousands of short lines)
+          ctx.beginPath();
+          for (let r = 0, at = s.at; r < s.n; r++) {
+            const run = runAt(at);
+            at += 1 + 2 * run.length;
+            tracePolyline(run);
+          }
+          ctx.stroke();
           break;
         case "polygon":
           ctx.fillStyle = s.f;
-          fillPolygon(s.pts.map(toPx));
+          fillPolygon(runAt(s.at));
           break;
         case "rect": {
           const [x1, y1] = toPx(s.a), [x2, y2] = toPx(s.b);

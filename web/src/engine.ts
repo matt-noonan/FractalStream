@@ -48,6 +48,9 @@ g.fractalstreamAutocolor = await WebAssembly.compile(await fetchBytes("autocolor
 
 // What the engine posts.
 g.fractalstreamPost = (json: string) => send(JSON.parse(json));
+// (a viewer's drawings, with the numbers they refer to)
+g.fractalstreamPostDrawing = (json: string, points: Float64Array) =>
+  send({ ...JSON.parse(json), points }, [points.buffer as ArrayBuffer]);
 // (as RGBA, ready for an ImageData: done here, off the page's thread)
 // A patch of a viewer's render (see Patch): the rectangles' pixels, read
 // out of the engine's image (RGB, `width` pixels a row) as RGBA, one

@@ -274,8 +274,10 @@ export type Shape =
   | { k: "marker"; c: [number, number]; px: number; f: string | null; s: string }
   | { k: "rect"; a: [number, number]; b: [number, number]; f: string | null; s: string }
   | { k: "text"; p: [number, number]; t: string; s: string }
-  | { k: "runs"; runs: [number, number][][]; s: string }
-  | { k: "polygon"; pts: [number, number][]; f: string; s: string };
+  // (these two's points are in the drawing's `points`, from `at`: each run
+  // is its number of points, then their x and y)
+  | { k: "runs"; at: number; n: number; s: string }
+  | { k: "polygon"; at: number; f: string; s: string };
 
 /** Where a script's error is (no place, if it hasn't one), and what it is. */
 export interface ScriptError {
@@ -407,7 +409,7 @@ export type Message =
   | { type: "tool"; viewer: number; name: string | null; panel: Layout; handles: Handled[] }
   /** A tool's handler failed (and the viewer navigates again). */
   | { type: "toolError"; viewer: number; message: string }
-  | { type: "drawing"; viewer: number; layers: Shape[][] }
+  | { type: "drawing"; viewer: number; layers: Shape[][]; points: Float64Array }
   | { type: "eventDone"; viewer: number }
   /** A viewer's handler has been running for a while (and until runDone). */
   | { type: "running"; viewer: number; what: "tool" | "overlay"; name: string | null }

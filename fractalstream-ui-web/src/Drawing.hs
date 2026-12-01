@@ -22,18 +22,23 @@ Shapes:
 > { "k": "circle", "c": [x, y], "r": radius (in model units), "f": fill or null, "s": stroke }
 > { "k": "rect", "a": [x, y], "b": [x, y], "f": fill or null, "s": stroke }
 > { "k": "text", "p": [x, y], "t": text, "s": stroke }
-> { "k": "runs", "runs": [ [ [x, y], ... ], ... ], "s": stroke }      (the sphere)
-> { "k": "polygon", "pts": [ [x, y], ... ], "f": fill, "s": stroke }  (the sphere)
+> { "k": "runs", "at": place, "n": runs, "s": stroke }        (the sphere)
+> { "k": "polygon", "at": place, "f": fill, "s": stroke }     (the sphere)
 
-with colors as #rrggbb. A shape at a point that isn't finite is left out
+with colors as #rrggbb. The last two's points aren't in the JSON, which
+takes much longer to make of them than working them out does, but all
+together in a list of numbers, where each run (or a polygon's outline) is
+its number of points, then each one's x and y: a shape's are from its place
+there. Lines drawn one after another, in one color, are one shape's runs. A shape at a point that isn't finite is left out
 (as the overlay skips it).
 -}
 module Drawing
-  ( drawingJSON
+  ( drawingData
   ) where
 
 import Actor.Viewer.Sphere (Projection(..), HPoint, homPlane, homToScreen, lineOnScreen, circleOnScreen, flatShift)
 import Data.Color (Color, colorToRGB, white)
+import Data.List (mapAccumL)
 import Data.Maybe (fromMaybe)
 import Language.Draw
 
@@ -44,15 +49,46 @@ import Text.Printf (printf)
 
 -- | A viewer's drawings, one list per layer: drawn with each projection
 -- (a grouped viewer's are repeated in each tile on the screen: see
--- 'Actor.Viewer.overlayProjections').
-drawingJSON :: [Projection] -> [[DrawCommand]] -> Aeson.Value
-drawingJSON projs layers = Aeson.toJSON [ concat [ drawingLayer p l | p <- projs ] | l <- layers ]
+-- 'Actor.Viewer.overlayProjections'). As JSON, and the numbers it refers to.
+drawingData :: [Projection] -> [[DrawCommand]] -> (Aeson.Value, [Double])
+drawingData projs layers = (Aeson.toJSON (map (map fst) placed), concat [ ns | l <- placed, (_, ns) <- l ])
+  where
+    (_, placed) = mapAccumL (mapAccumL place) (0 :: Int)
+                    [ joinLines (concat [ drawingLayer p l | p <- projs ]) | l <- layers ]
+    place at = \case
+      Plain v -> (at, (v, []))
+      Runs _ stroke rs ->
+        let ns = concatMap runNumbers rs
+        in (at + length ns, (Aeson.object [ "k" .= ("runs" :: Text.Text), "at" .= at, "n" .= length rs, "s" .= stroke ], ns))
+      Polygon fill stroke r ->
+        let ns = runNumbers r
+        in (at + length ns, (Aeson.object [ "k" .= ("polygon" :: Text.Text), "at" .= at, "f" .= fill, "s" .= stroke ], ns))
+    runNumbers r = fromIntegral (length r) : concat [ [x, y] | (x, y) <- r ]
 
-drawingLayer :: Projection -> [DrawCommand] -> [Aeson.Value]
+-- | A shape: as JSON; or runs of points (whether they're of lines), or a
+-- polygon, whose points go apart.
+data DrawnShape
+  = Plain Aeson.Value
+  | Runs Bool Text.Text [[(Double, Double)]]
+  | Polygon Text.Text Text.Text [(Double, Double)]
+
+-- | Lines drawn one after another, in one color, as one shape.
+joinLines :: [DrawnShape] -> [DrawnShape]
+joinLines = \case
+  Runs True stroke rs : rest ->
+    let (more, others) = lines' rest
+        lines' = \case
+          Runs True s rs' : xs | s == stroke -> let (m, o) = lines' xs in (rs' : m, o)
+          xs -> ([], xs)
+    in Runs True stroke (concat (rs : more)) : joinLines others
+  x : rest -> x : joinLines rest
+  [] -> []
+
+drawingLayer :: Projection -> [DrawCommand] -> [DrawnShape]
 drawingLayer proj = layer (hex white) (hex white)
   where
     -- (the colors as JSON has them: worked out once each, not for each shape)
-    layer :: Text.Text -> Text.Text -> [DrawCommand] -> [Aeson.Value]
+    layer :: Text.Text -> Text.Text -> [DrawCommand] -> [DrawnShape]
     layer _ _ [] = []
     layer stroke fill (cmd : cmds) = case cmd of
       SetStroke _ c -> layer (hex c) fill cmds
@@ -60,14 +96,14 @@ drawingLayer proj = layer (hex white) (hex white)
       Clear _ -> layer stroke fill cmds
       _ -> shape stroke fill cmd ++ layer stroke fill cmds
 
-    shape :: Text.Text -> Text.Text -> DrawCommand -> [Aeson.Value]
+    shape :: Text.Text -> Text.Text -> DrawCommand -> [DrawnShape]
     shape stroke fill = \case
       DrawPoint _ p -> [ obj "point" [ "p" .= q, "s" .= stroke ] | Just q <- [at p] ]
       -- (the viewer's geodesic: see 'lineOnScreen')
       DrawLine _ a b -> case proj of
         _ | Just _ <- flatShift proj -> [ obj "line" [ "a" .= plane a, "b" .= plane b, "s" .= stroke ]
                           | finite (plane a), finite (plane b) ]
-        _ -> runs stroke (lineOnScreen proj a b)
+        _ -> runs True stroke (lineOnScreen proj a b)
       -- (a marker: a circle on the screen, its radius in pixels)
       DrawCircle _ filled ScreenPixels r c ->
         [ obj "marker" [ "c" .= q, "px" .= r, "f" .= fillOf filled, "s" .= stroke ] | Just q <- [at c], finite (r, r) ]
@@ -78,8 +114,8 @@ drawingLayer proj = layer (hex white) (hex white)
           | finite (plane c), finite (r, r) ]
         _ -> case circleOnScreen proj c r of
           (rs, True) | filled, [run] <- clean rs ->
-            [ obj "polygon" [ "pts" .= run, "f" .= fill, "s" .= stroke ] ]
-          (rs, _) -> runs stroke rs
+            [ Polygon fill stroke run ]
+          (rs, _) -> runs False stroke rs
       -- (only on the plane: a sphere's or a hyperbolic plane's tool can't
       -- draw rectangles)
       DrawRect _ filled a b -> case proj of
@@ -105,12 +141,12 @@ drawingLayer proj = layer (hex white) (hex white)
 
     clean = filter (\r -> length r >= 2) . map (filter finite)
 
-    runs stroke rs = case clean rs of
+    runs ofLines stroke rs = case clean rs of
       [] -> []
-      rs' -> [ obj "runs" [ "runs" .= rs', "s" .= stroke ] ]
+      rs' -> [ Runs ofLines stroke rs' ]
 
-    obj :: Text.Text -> [(Aeson.Key, Aeson.Value)] -> Aeson.Value
-    obj k fields = Aeson.object (("k" .= k) : fields)
+    obj :: Text.Text -> [(Aeson.Key, Aeson.Value)] -> DrawnShape
+    obj k fields = Plain $ Aeson.object (("k" .= k) : fields)
 
 finite :: (Double, Double) -> Bool
 finite (x, y) = not (isNaN x || isInfinite x || isNaN y || isInfinite y)
