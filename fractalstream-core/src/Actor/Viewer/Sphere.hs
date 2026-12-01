@@ -384,7 +384,8 @@ globeReprojection old new = applyGlobeReprojection (inverseGlobe old `composeGlo
 
 -- | 'globeReprojection', given the old view's inverse composed with the new.
 -- With how much smaller (or larger) the picture there was, at least, in the
--- direction it was smallest.
+-- direction it was smallest; for a point that wasn't shown there, 0 if
+-- it's only too near the rim, or -1 if it was on the far side.
 applyGlobeReprojection :: Globe -> Double -> (Double -> Double -> (Double, Double, Bool, Double))
 applyGlobeReprojection (Globe (ar :+ ai) (br :+ bi) (cr :+ ci) (dr :+ di)) rmax =
   \ !x !y ->
@@ -410,7 +411,8 @@ applyGlobeReprojection (Globe (ar :+ ai) (br :+ bi) (cr :+ ci) (dr :+ di)) rmax 
         !scale = 2 * v / n * (if oz >= s then 1 else oz / s)
     in if seen && r2 <= rmax * rmax then (ox, oy, True, scale)
        else let !r = sqrt r2
-            in if r == 0 then (rmax, 0, False, 0) else (rmax * ox / r, rmax * oy / r, False, 0)
+                !none = if seen then 0 else -1
+            in if r == 0 then (rmax, 0, False, none) else (rmax * ox / r, rmax * oy / r, False, none)
 {-# INLINE applyGlobeReprojection #-}
 
 -- | Where a point of the sphere is on the screen, if it's on the

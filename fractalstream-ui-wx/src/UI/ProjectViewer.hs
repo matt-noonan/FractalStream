@@ -2475,9 +2475,9 @@ reprojectedSeed shading gapFill oldTile old new (w, h)
             Just q -> keep q
             -- (off the globe, the background, which is all there is to draw)
             Nothing
-              -- (on the globe, a point the old picture didn't show: until
-              -- it's drawn, the color at the nearest place on the old
-              -- globe's rim, rather than grey)
+              -- (until it's drawn: what there is of it, magnified; or by
+              -- the globe's rim, a place a few pixels away; and grey, where
+              -- nothing's known)
               | Just (ox, oy) <- standIn place, Just (i', j') <- screenToPixel old (ox, oy) -> do
                   let f q = globeLight shading q
                       relight' = f screen / max 1e-6 (f (pixelSample old (w, h) (i', j')))
@@ -2486,7 +2486,10 @@ reprojectedSeed shading gapFill oldTile old new (w, h)
                       pokeByteOff dest (d + k) (fromIntegral (min 255 (round (fromIntegral b * relight') :: Int)) :: Word8)
                   pure True
               | showsModel new screen -> do
-                  pokeUndrawn dest d
+                  -- (on the globe, as off it: less glaring)
+                  case modelShape new of
+                    GlobeShape _ -> pokeColor' dest d sphereBackground
+                    _ -> pokeUndrawn dest d
                   pure True
               | otherwise -> do
                   pokeBackground dest finals d
@@ -2505,7 +2508,7 @@ reprojectedSeed shading gapFill oldTile old new (w, h)
       | otherwise = do
           m <- maybe (pure 0) (\p -> withForeignPtr p (\mp -> peekByteOff @Word8 mp (j * w + i))) (tileMarks t)
           pure (if m > 1 then fromIntegral m / 255 else if isCovered then coarseQuality else 0)
-    standIn = \case { At x y _ -> Just (x, y); Nearest x y -> Just (x, y); OffTheModel -> Nothing }
+    standIn = \case { At x y _ -> Just (x, y); Nearest x y -> Just (x, y); NotShown -> Nothing; OffTheModel -> Nothing }
     withFill act = case gapFill of
       Just (t, m) | tileRect t == (w, h), Just r <- reprojection m new -> withSynchedTileBuffer t (\q -> act (Just (q, t, m, r)))
       _ -> act Nothing
@@ -2604,6 +2607,14 @@ pokeUndrawn dest d = forM_ [0, 1, 2] $ \k -> pokeByteOff dest (d + k) (128 :: Wo
 -- | Grey, where a render hasn't drawn yet.
 paintUndrawn :: DC d -> Rect -> IO ()
 paintUndrawn dc r = drawRect dc r [ brush := brushSolid (rgb (128 :: Word8) 128 128), pen := penTransparent ]
+
+-- | Put a color at a pixel's offset in an RGB8 buffer.
+pokeColor' :: Ptr Word8 -> Int -> Color -> IO ()
+pokeColor' dest d c = do
+  let (r, g, b) = colorToRGB c
+  pokeByteOff dest d r
+  pokeByteOff dest (d + 1) g
+  pokeByteOff dest (d + 2) b
 
 -- | Put the color off the globe at a pixel's offset in an RGB8 buffer,
 -- marking the pixel as final in the seed's mask (a byte per pixel), so

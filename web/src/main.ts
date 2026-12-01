@@ -1868,8 +1868,7 @@ class ViewerView {
       if (f) this.drawMoved(ctx, f, t, W, H, false);
       if (p?.coarse) this.drawMoved(ctx, { id: p.id, view: p.view, image: p.coarse.image }, t, W, H, true, coarseQuality);
       if (fill) this.drawMoved(ctx, fill, t, W, H, true, fill.qualities);
-      // (the last picture done, where it showed something, over those; where
-      // it didn't, what it's smeared to is under them)
+      // (the last picture done, where it showed something, over those)
       if (f && (p?.coarse || fill) && f.parameters === (p ?? fill)!.parameters) this.drawMoved(ctx, f, t, W, H, true);
       if (p) this.drawMoved(ctx, p, t, W, H, true);
       const toPx = ([x, y]: [number, number]): [number, number] => [(x - t.cx) / t.px + W / 2, (t.cy - y) / t.py + H / 2];
