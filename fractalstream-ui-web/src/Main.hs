@@ -311,7 +311,7 @@ import Actor.Tool (Tool(..), ToolInfo(..))
 import Actor.Configuration (Configuration(..))
 import Actor.Ensemble (buildToolContext, buildEnsembleWithColorizers, carryOverProjectState)
 import Language.Environment (SomeContext(..), Context(..))
-import Drawing (drawingJSON)
+import Drawing (drawingData)
 import Editor (analysisJSON, symbolsJSON, errorJSON)
 import Data.Color (colorToRGB)
 import Text.Printf (printf)
@@ -355,6 +355,12 @@ import Task.Pace (RenderCause(..), RenderProgress(..), mayReplace)
 foreign import javascript unsafe "globalThis.fractalstreamPost($1)"
   postRaw :: JSString -> IO ()
 
+-- | A viewer's drawings: the message, and the numbers it refers to (see
+-- "Drawing"; copied out at once).
+foreign import javascript unsafe
+  "globalThis.fractalstreamPostDrawing($1, new Float64Array(__exports.memory.buffer, ($2 >>> 0), $3).slice())"
+  postDrawing :: JSString -> Ptr Double -> Int -> IO ()
+
 -- | A patch of a viewer's render: the viewer, the render's number, its
 -- image's width and height and view (center, and a pixel's width and
 -- height), the image's RGB pixels (read from, for the rectangles), the
@@ -390,7 +396,10 @@ foreign import javascript unsafe "new Uint8Array(__exports.memory.buffer, ($2 >>
   copyBytes :: JSVal -> Ptr Word8 -> IO ()
 
 post :: Aeson.Value -> IO ()
-post = postRaw . toJSString . Text.unpack . Text.decodeUtf8 . LBS.toStrict . Aeson.encode
+post = postRaw . jsonString
+
+jsonString :: Aeson.Value -> JSString
+jsonString = toJSString . Text.unpack . Text.decodeUtf8 . LBS.toStrict . Aeson.encode
 
 postError :: String -> IO ()
 postError msg = post (Aeson.object [ "type" .= ("error" :: Text.Text), "message" .= msg ])
@@ -1212,9 +1221,9 @@ drawingLoop vs = forever $ do
   began <- getMonotonicTime
   postDrawingsForView vs
   -- (laying the drawings out can take long, with a group's many tiles; as
-  -- the view's moved, over and over, that leaves the rest most of the time)
+  -- the view's moved, over and over, that leaves the rest half the time)
   ended <- getMonotonicTime
-  unless (overlayToo || toolToo) $ threadDelay (min 500000 (round (3e6 * (ended - began))))
+  unless (overlayToo || toolToo) $ threadDelay (min 500000 (round (1e6 * (ended - began))))
 
 setField :: JSString -> JSString -> IO ()
 setField name text = guarded $ readIORef sessionRef >>= \case
@@ -2177,8 +2186,9 @@ postDrawingsWhen ViewerState{..} test = mask_ $ withMVar vsPosting $ \_ -> do
     center <- getDynamic (vCenter vsViewer)
     px <- getDynamic (vPixelSize vsViewer)
     projs <- overlayProjections vsViewer proj center px size
-    post $ Aeson.object
-      [ "type" .= ("drawing" :: Text.Text), "viewer" .= vsId, "layers" .= drawingJSON projs layers ]
+    let (json, numbers) = drawingData projs layers
+        message = Aeson.object [ "type" .= ("drawing" :: Text.Text), "viewer" .= vsId, "layers" .= json ]
+    withArrayLen numbers $ \n p -> postDrawing (jsonString message) p n
 
 ------------------------------------------------------------------------
 -- The script editor

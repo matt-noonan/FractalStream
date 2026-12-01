@@ -1373,6 +1373,7 @@ class ViewerView {
   toolPanel: HTMLElement | null = null;
   /** What its tools have drawn, in screen-plane coordinates. */
   private layers: Shape[][] = [];
+  private layerPoints = new Float64Array();
   /** The pointer, from when the button went down: where (in canvas
       pixels), and whether it's moved far enough to be a drag. */
   private press: { start: { x: number; y: number }; dragging: boolean } | null = null;
@@ -1529,10 +1530,10 @@ class ViewerView {
     this.toolChosen = false;
   }
 
-  get drawing() { return this.layers; }
 
-  showDrawing(layers: Shape[][]) {
+  showDrawing(layers = this.layers, points = this.layerPoints) {
     this.layers = layers;
+    this.layerPoints = points;
     this.redraw();
   }
 
@@ -1793,7 +1794,7 @@ class ViewerView {
         this.drawMoved(ctx, this.pending, t, W, H, true);
       }
       const toPx = ([x, y]: [number, number]): [number, number] => [(x - t.cx) / t.px + W / 2, (t.cy - y) / t.py + H / 2];
-      if (this.layers.length) drawLayers(ctx, this.layers, toPx, [t.px, t.py], this.density);
+      if (this.layers.length) drawLayers(ctx, this.layers, toPx, [t.px, t.py], this.density, this.layerPoints);
       if (this.path && this.path.length > 1) {
         // (as the desktop draws it: white, with a dark edge, to show on anything)
         ctx.save();
@@ -2362,7 +2363,7 @@ engine.addEventListener("message", (e: MessageEvent<Message>) => {
     case "fieldText": fieldText(m.key, m.text, m.color); break;
     case "tool": viewers.get(m.viewer)?.toolSelected(m.name, m.panel, m.handles); break;
     case "toolError": say(m.message, true); console.error(m.message); break;
-    case "drawing": viewers.get(m.viewer)?.showDrawing(m.layers); break;
+    case "drawing": viewers.get(m.viewer)?.showDrawing(m.layers, m.points); break;
     case "eventDone": viewers.get(m.viewer)?.eventDone(); break;
     case "running": viewers.get(m.viewer)?.showRunning(m.what, m.name); break;
     case "runDone": viewers.get(m.viewer)?.runDone(); break;
@@ -2377,4 +2378,4 @@ engine.addEventListener("message", (e: MessageEvent<Message>) => {
 });
 engine.addEventListener("error", (e) => { setOpening(false); say(`The engine failed: ${e.message}`, true); });
 // (drawings' text is in the core's font: redraw once it's loaded)
-document.fonts.load(`13px "DejaVu Sans"`).then(() => viewers.forEach((v) => v.showDrawing(v.drawing)));
+document.fonts.load(`13px "DejaVu Sans"`).then(() => viewers.forEach((v) => v.showDrawing()));
