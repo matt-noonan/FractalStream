@@ -28,7 +28,6 @@ uniform sampler2D qualities;  // how good each place is, if it varies
 uniform float quality;        // else (or 0, if it does)
 uniform bool asQuality;       // draw how good it is, not the picture
 out vec4 color;
-const vec4 background = vec4(vec3(48.0 / 255.0), 1.0);
 vec2 cmul(vec2 u, vec2 v) { return vec2(u.x * v.x - u.y * v.y, u.x * v.y + u.y * v.x); }
 // (see globeLight, in Actor.Viewer.Sphere)
 float light(vec2 p) {
@@ -38,9 +37,9 @@ float light(vec2 p) {
 }
 void main() {
   vec2 s = to.xy + (gl_FragCoord.xy - size / 2.0) * to.zw;
-  vec4 off = part ? vec4(0.0) : background;
-  // (where nothing's known: on the globe, as off it)
-  vec4 undrawn = part ? vec4(0.0) : kind == 0 ? background : vec4(vec3(128.0 / 255.0), 1.0);
+  vec4 off = vec4(0.0);
+  // (where nothing's known: what's under it shows)
+  vec4 undrawn = vec4(0.0);
   bool on = kind == 3 || (kind == 2 ? s.y > 0.0 : dot(s, s) < 1.0);
   if (!on) { color = off; return; }
   vec2 o;

@@ -90,6 +90,7 @@ module Actor.Viewer.Sphere
     -- * Defaults
   , defaultSpherePixelSize
   , sphereBackground
+  , unknownGlobe
     -- * A viewer's code, on the sphere
   , sphereViewName
   , globeMobiusNames
@@ -729,6 +730,14 @@ circleOnScreen proj c r =
         GlobeProjection _ -> map (homToScreen proj) (sphereCircle 96 c r)
         HyperbolicProjection model _ _ -> map (projectToScreen proj) (hyperbolicCircle model 96 (homPlane c) r)
   in (splitRuns pts, all (maybe False (const True)) pts)
+
+-- | The color, at a point of the screen, of a globe that's not been drawn
+-- yet: light grey, shaded as it'll be ('globeLight').
+unknownGlobe :: Double -> (Double, Double) -> Color
+unknownGlobe shading p = let g = round (unknownGrey * globeLight shading p) in rgbToColor (g, g, g)
+
+unknownGrey :: Double
+unknownGrey = 200
 
 -- | The size of a pixel (in units of the sphere's radius) that a sphere
 -- viewer starts with, unless its script says: the globe fills most of

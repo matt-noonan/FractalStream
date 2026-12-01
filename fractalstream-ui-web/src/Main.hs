@@ -344,7 +344,7 @@ import qualified Data.Set as Set
 import Foreign.Marshal.Array (withArrayLen)
 import Task.Concurrent (renderConcurrency)
 import Actor.Viewer.Reprojection (reprojection, reprojectionEntries, Pictures, noPictures, pictureBegun, pictureDone, mapPictures, pictureViews, pictureDoneView, coarseQuality, Qualities(..), qualitiesOf, movedQualities, betterOf, goodOver)
-import Task.Pace (RenderCause(..), RenderProgress(..), mayReplace)
+import Task.Pace (RenderCause(..), RenderProgress(..), Patience(..), mayReplace)
 
 ------------------------------------------------------------------------
 -- Talking to the page
@@ -1179,7 +1179,7 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
           cause <- readIORef (vsCause vs)
           soFar <- readIORef coveredYet
           now <- getMonotonicTime
-          let replace = mayReplace 0 cause (RenderProgress False soFar (now - started))
+          let replace = mayReplace (Patience 0.1 0) cause (RenderProgress False soFar (now - started))
           when replace $ do
             posted <- isJust <$> readIORef lastPatch
             unless posted $ readIORef imageRef >>= mapM_ (\image -> do

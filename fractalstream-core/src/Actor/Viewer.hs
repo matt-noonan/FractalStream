@@ -734,10 +734,19 @@ renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bf
       -- a while before everything showed something without it)
       skip = if prScale >= 1.5 then 8 else 4 :: Int
       coarse = isJust bfPace && not bfCoarse && maybe True (slowToCover (w * h)) pace
-               && not (all (uncurry prShown) usual)
+               && not (null unshown)
       coarseSize = 128 * skip
-      coarseUnits = [ Work 1 (Just skip) 0 (x, min coarseSize (w - x)) (y, min coarseSize (h - y))
-                    | coarse, y <- [0, coarseSize .. h - 1], x <- [0, coarseSize .. w - 1] ]
+      -- (each cut down to the part that isn't shown yet)
+      coarseUnits = [ Work 1 (Just skip) 0 (x0, x1 - x0) (y0, y1 - y0)
+                    | coarse, y <- [0, coarseSize .. h - 1], x <- [0, coarseSize .. w - 1]
+                    , let missing = [ (c * prPieceSize, r * prPieceSize) | (c, r) <- unshown
+                                    , c * prPieceSize >= x, c * prPieceSize < x + coarseSize
+                                    , r * prPieceSize >= y, r * prPieceSize < y + coarseSize ]
+                    , not (null missing)
+                    , let (x0, y0) = (minimum (map fst missing), minimum (map snd missing))
+                          x1 = min w (maximum (map fst missing) + prPieceSize)
+                          y1 = min h (maximum (map snd missing) + prPieceSize) ]
+      unshown = [ q | q <- usual, not (uncurry prShown q) ]
   plan <- progressivePlan bfCoarse size (if prSmooth then 1 else 0) w h shown
   let fine = [ Work (if isFirst && not coarse then 1 else 0) Nothing rate (size * x, pw) (size * y, ph)
              | (isFirst, rate, (x, pw), (y, ph)) <- plan ]
