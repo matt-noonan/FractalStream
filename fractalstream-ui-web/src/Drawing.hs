@@ -49,47 +49,48 @@ drawingJSON :: [Projection] -> [[DrawCommand]] -> Aeson.Value
 drawingJSON projs layers = Aeson.toJSON [ concat [ drawingLayer p l | p <- projs ] | l <- layers ]
 
 drawingLayer :: Projection -> [DrawCommand] -> [Aeson.Value]
-drawingLayer proj = layer white white
+drawingLayer proj = layer (hex white) (hex white)
   where
-    layer :: Color -> Color -> [DrawCommand] -> [Aeson.Value]
+    -- (the colors as JSON has them: worked out once each, not for each shape)
+    layer :: Text.Text -> Text.Text -> [DrawCommand] -> [Aeson.Value]
     layer _ _ [] = []
     layer stroke fill (cmd : cmds) = case cmd of
-      SetStroke _ c -> layer c fill cmds
-      SetFill _ c -> layer stroke c cmds
+      SetStroke _ c -> layer (hex c) fill cmds
+      SetFill _ c -> layer stroke (hex c) cmds
       Clear _ -> layer stroke fill cmds
       _ -> shape stroke fill cmd ++ layer stroke fill cmds
 
-    shape :: Color -> Color -> DrawCommand -> [Aeson.Value]
+    shape :: Text.Text -> Text.Text -> DrawCommand -> [Aeson.Value]
     shape stroke fill = \case
-      DrawPoint _ p -> [ obj "point" [ "p" .= q, "s" .= hex stroke ] | Just q <- [at p] ]
+      DrawPoint _ p -> [ obj "point" [ "p" .= q, "s" .= stroke ] | Just q <- [at p] ]
       -- (the viewer's geodesic: see 'lineOnScreen')
       DrawLine _ a b -> case proj of
-        _ | Just _ <- flatShift proj -> [ obj "line" [ "a" .= plane a, "b" .= plane b, "s" .= hex stroke ]
+        _ | Just _ <- flatShift proj -> [ obj "line" [ "a" .= plane a, "b" .= plane b, "s" .= stroke ]
                           | finite (plane a), finite (plane b) ]
         _ -> runs stroke (lineOnScreen proj a b)
       -- (a marker: a circle on the screen, its radius in pixels)
       DrawCircle _ filled ScreenPixels r c ->
-        [ obj "marker" [ "c" .= q, "px" .= r, "f" .= fillOf filled, "s" .= hex stroke ] | Just q <- [at c], finite (r, r) ]
+        [ obj "marker" [ "c" .= q, "px" .= r, "f" .= fillOf filled, "s" .= stroke ] | Just q <- [at c], finite (r, r) ]
       -- (its radius in the viewer's own metric: see 'circleOnScreen')
       DrawCircle _ filled ModelUnits r c -> case proj of
         _ | Just _ <- flatShift proj ->
-          [ obj "circle" [ "c" .= plane c, "r" .= r, "f" .= fillOf filled, "s" .= hex stroke ]
+          [ obj "circle" [ "c" .= plane c, "r" .= r, "f" .= fillOf filled, "s" .= stroke ]
           | finite (plane c), finite (r, r) ]
         _ -> case circleOnScreen proj c r of
           (rs, True) | filled, [run] <- clean rs ->
-            [ obj "polygon" [ "pts" .= run, "f" .= hex fill, "s" .= hex stroke ] ]
+            [ obj "polygon" [ "pts" .= run, "f" .= fill, "s" .= stroke ] ]
           (rs, _) -> runs stroke rs
       -- (only on the plane: a sphere's or a hyperbolic plane's tool can't
       -- draw rectangles)
       DrawRect _ filled a b -> case proj of
         _ | Just _ <- flatShift proj ->
-          [ obj "rect" [ "a" .= plane a, "b" .= plane b, "f" .= fillOf filled, "s" .= hex stroke ]
+          [ obj "rect" [ "a" .= plane a, "b" .= plane b, "f" .= fillOf filled, "s" .= stroke ]
           | finite (plane a), finite (plane b) ]
         _ -> []
-      Write _ t p -> [ obj "text" [ "p" .= q, "t" .= t, "s" .= hex stroke ] | Just q <- [at p] ]
+      Write _ t p -> [ obj "text" [ "p" .= q, "t" .= t, "s" .= stroke ] | Just q <- [at p] ]
       _ -> []
       where
-        fillOf filled = if filled then Just (hex fill) else Nothing
+        fillOf filled = if filled then Just (fill) else Nothing
         -- (a point of the plane, moved by the copy's lattice translation,
         -- for a lattice viewer's copies in other tiles)
         plane p = let (x, y) = homPlane p
@@ -106,7 +107,7 @@ drawingLayer proj = layer white white
 
     runs stroke rs = case clean rs of
       [] -> []
-      rs' -> [ obj "runs" [ "runs" .= rs', "s" .= hex stroke ] ]
+      rs' -> [ obj "runs" [ "runs" .= rs', "s" .= stroke ] ]
 
     obj :: Text.Text -> [(Aeson.Key, Aeson.Value)] -> Aeson.Value
     obj k fields = Aeson.object (("k" .= k) : fields)
@@ -114,5 +115,5 @@ drawingLayer proj = layer white white
 finite :: (Double, Double) -> Bool
 finite (x, y) = not (isNaN x || isInfinite x || isNaN y || isInfinite y)
 
-hex :: Color -> String
-hex c = let (r, g, b) = colorToRGB c in printf "#%02x%02x%02x" r g b
+hex :: Color -> Text.Text
+hex c = let (r, g, b) = colorToRGB c in Text.pack $ printf "#%02x%02x%02x" r g b
