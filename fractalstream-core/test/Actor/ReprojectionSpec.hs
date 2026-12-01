@@ -20,7 +20,7 @@ spec = describe "moving a picture" $ do
     let (g1, g2) = (globeFacing (0.3, -1), trackballGlobe (globeFacing (0.3, -1)) (0, 0) (0.2, 0.1))
     r <- maybe (fail "no map") pure (reprojection (view (GlobeShape g1)) (view (GlobeShape g2)))
     forM_ points $ \p -> case uncurry (reprojectPoint r) p of
-      At x y -> (screenToPlane g1 (x, y), screenToPlane g2 p) `shouldSatisfy` \case
+      At x y _ -> (screenToPlane g1 (x, y), screenToPlane g2 p) `shouldSatisfy` \case
         (Just a, Just b) -> close2 a b
         _ -> False
       Nearest x y -> sqrt (x * x + y * y) `shouldSatisfy` (\d -> abs (d - globeSampleRadius) < 1e-9)
@@ -34,7 +34,7 @@ spec = describe "moving a picture" $ do
       r <- maybe (fail "no map") pure $
         reprojection (view (HyperbolicShape model display v1)) (view (HyperbolicShape model display v2))
       forM_ (filter (onDisplay display) points) $ \p -> case uncurry (reprojectPoint r) p of
-        At x y -> (screenToModelH model display v1 (x, y), screenToModelH model display v2 p) `shouldSatisfy` \case
+        At x y _ -> (screenToModelH model display v1 (x, y), screenToModelH model display v2 p) `shouldSatisfy` \case
           (Just a, Just b) -> close2 a b
           _ -> False
         _ -> expectationFailure "not shown"
@@ -45,9 +45,30 @@ spec = describe "moving a picture" $ do
         afterDrops = foldl begin (pictureDone 2 (foldl begin noPictures [1, 2])) [3 .. 50 :: Int]
     lookup 2 (pictureViews afterDrops) `shouldBe` Just "2"
     lookup 50 (pictureViews afterDrops) `shouldBe` Just "50"
-    length (pictureViews afterDrops) `shouldSatisfy` (<= 5)
+    length (pictureViews afterDrops) `shouldSatisfy` (<= 13)
     pictureViews (pictureDone 49 afterDrops) `shouldBe` [(50, "50"), (49, "49")]
     lookup 2 (pictureViews (mapPictures (++ "!") afterDrops)) `shouldBe` Just "2!"
+
+  it "says how much smaller things were in the old view" $ do
+    let turned = trackballGlobe noGlobe (0, 0) (0.8, 0)
+        scaleFrom old new p = reprojection (view (GlobeShape old)) (view (GlobeShape new)) >>= \r ->
+          case uncurry (reprojectPoint r) p of { At x y s -> Just (x, y, s); _ -> Nothing }
+    -- (turned from near the rim to the middle: foreshortened there)
+    case scaleFrom turned noGlobe (-0.8, 0) of
+      Just (_, _, s) -> s `shouldSatisfy` (<= 1 + 1e-9)
+      Nothing -> pure ()
+    case scaleFrom noGlobe (trackballGlobe noGlobe (0.8, 0) (0, 0)) (0, 0) of
+      Just (x, y, s) -> do
+        x `shouldSatisfy` (\v -> abs (v - 0.8) < 1e-9)
+        y `shouldSatisfy` (\v -> abs v < 1e-9)
+        s `shouldSatisfy` (\v -> abs (v - 0.6) < 1e-9)
+      Nothing -> expectationFailure "not shown"
+    let v2 = dragOnDisplay DiskDisplay identityIsometry (0.1, 0) (0.6, 0)
+    case reprojection (view (HyperbolicShape DiskModel DiskDisplay identityIsometry)) (view (HyperbolicShape DiskModel DiskDisplay v2)) of
+      Just r | At x _ s <- reprojectPoint r 0.3 0, At x' _ _ <- reprojectPoint r 0.300001 0 ->
+        s `shouldSatisfy` (\v -> abs (v - (x' - x) / 1e-6) < 1e-4)
+      _ -> expectationFailure "no map"
+    map worthKeeping [1, 0.25, 0.1] `shouldBe` [True, True, False]
 
   it "isn't done between different kinds of view" $ do
     reprojection (view FlatShape) (view (GlobeShape noGlobe)) `shouldBe` Nothing

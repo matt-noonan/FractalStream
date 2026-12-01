@@ -8,7 +8,9 @@ module UI.Tile ( Tile()
                , tileFinished
                , tileComplete
                , tileCovered
+               , tileShowsAll
                , tileRect
+               , tileMarks
                , ifModified
                , ifElseModified
                , withSynchedTileBuffer
@@ -51,6 +53,9 @@ data Tile = Tile
     , coveredTile      :: MVar ()
       -- ^ Full once every part of the tile shows something (the seed's
       --   picture, or the render's first pass).
+    , tileMarks        :: Maybe (ForeignPtr Word8)
+      -- ^ The quality of each pixel, if it was seeded (see
+      --   'Actor.Viewer.itFinals').
     , completeTile     :: IORef Bool
       -- ^ Whether its render was done (not stopped for a newer one).
     }
@@ -78,6 +83,11 @@ withSynchedTileBuffer tile action = synchedWith (tileBuffer tile) (`withForeignP
 -- tile that has finished is covered.)
 tileCovered :: Tile -> IO Bool
 tileCovered tile = (||) <$> (not <$> isEmptyMVar (coveredTile tile)) <*> tileFinished tile
+
+-- | Whether every part of the tile shows something, its render's done that
+-- far ('tileCovered', but not just since it was stopped).
+tileShowsAll :: Tile -> IO Bool
+tileShowsAll tile = not <$> isEmptyMVar (coveredTile tile)
 
 -- | Unpack the width and height of a tile.
 tileRect :: Tile -> (Int, Int)
@@ -177,5 +187,6 @@ renderTile smooth seed renderer started stale (width, height) (center, (px, py))
                 , tileWorker = worker
                 , shouldRedrawTile = redraw
                 , coveredTile = covered
+                , tileMarks = finals
                 , completeTile = complete
                 }

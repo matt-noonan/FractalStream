@@ -15,7 +15,10 @@ module Actor.Viewer.Reprojection
   , reprojection
   , reprojectPoint
   , reprojectionEntries
+  , shownIn
   , globeSampleRadius
+  , coarseQuality
+  , worthKeeping
     -- * Which pictures there are to move
   , Pictures
   , noPictures
@@ -23,6 +26,7 @@ module Actor.Viewer.Reprojection
   , pictureDone
   , mapPictures
   , pictureViews
+  , pictureDoneView
   ) where
 
 import Actor.Viewer.Disk
@@ -43,8 +47,11 @@ data Reprojection
 
 -- | Where a point of the new view's screen plane was in the old view.
 data Place
-  = At !Double !Double      -- ^ there, on the old screen plane
-  | Nearest !Double !Double -- ^ not shown: the nearest place that was
+  = At !Double !Double !Double
+    -- ^ there, on the old screen plane; and how much smaller things were
+    --   there (less than 1) or larger, where they were smallest
+  | Nearest !Double !Double -- ^ not shown (or too near the globe's rim to
+                            --   take it from): the nearest place that was
                             --   (until it's drawn, its color's a stand-in)
   | OffTheModel             -- ^ it shows nothing (off the globe, say)
   deriving (Eq, Show)
@@ -61,7 +68,7 @@ noPictures = Pictures Nothing []
 -- | A render's begun. (While a view's dragged, they can be dropped one
 -- after another, for as long as it is: the last one done stays.)
 pictureBegun :: Int -> a -> Pictures a -> Pictures a
-pictureBegun i a (Pictures done begun) = Pictures done (take 4 ((i, a) : begun))
+pictureBegun i a (Pictures done begun) = Pictures done (take 12 ((i, a) : begun))
 
 -- | A render's done: it's the picture from now on, under any begun since.
 pictureDone :: Int -> Pictures a -> Pictures a
@@ -71,6 +78,10 @@ pictureDone i ps@(Pictures done begun) = case lookup i begun of
 
 mapPictures :: (a -> a) -> Pictures a -> Pictures a
 mapPictures f (Pictures done begun) = Pictures (fmap (fmap f) done) (map (fmap f) begun)
+
+-- | The last one done's view.
+pictureDoneView :: Pictures a -> Maybe a
+pictureDoneView (Pictures done _) = fmap snd done
 
 pictureViews :: Pictures a -> [(Int, a)]
 pictureViews (Pictures done begun) = begun ++ maybe [] pure done
@@ -93,16 +104,41 @@ globeSampleRadius = 0.985
 
 reprojectPoint :: Reprojection -> Double -> Double -> Place
 reprojectPoint = \case
-  OnThePlane -> At
+  OnThePlane -> \x y -> At x y 1
   OnTheGlobe g ->
     let f = applyGlobeReprojection g globeSampleRadius
     in \x y -> if x * x + y * y > 1 then OffTheModel else case f x y of
-      (ox, oy, True) -> At ox oy
-      (ox, oy, False) -> Nearest ox oy
-  InTheHyperbolicPlane display m -> \x y ->
+      (ox, oy, True, scale) -> At ox oy scale
+      (ox, oy, False, _) -> Nearest ox oy
+  InTheHyperbolicPlane display m@(Mobius _ _ c d) -> \x y ->
     if not (onDisplay display (x, y)) then OffTheModel
-    else let u :+ v = applyMobius m (x :+ y) in At u v
+    else let u :+ v = applyMobius m (x :+ y)
+             e :+ f = c * (x :+ y) + d
+         in At u v (1 / (e * e + f * f))
 {-# INLINE reprojectPoint #-}
+
+-- | A picture's quality, where it's a coarse pass's (1, at full resolution:
+-- and less, the more it's magnified).
+coarseQuality :: Double
+coarseQuality = 0.25
+
+-- | Whether a picture of a quality, taken from there (at a scale: see
+-- 'Place'), is about as good as a coarse pass, or better.
+worthKeeping :: Double -> Bool
+worthKeeping q = q * 1.5 >= coarseQuality
+
+-- | Whether an old view's picture, of a quality, in a window this size,
+-- showed a new view's screen point well enough to take it from there (or
+-- there's nothing to show); given whether it has anything at a pixel.
+shownIn :: (Int, Int) -> Double -> (Double -> Double -> Bool) -> Model -> Model -> Reprojection -> (Double, Double) -> Bool
+shownIn (w, h) quality hasAt old new r (x, y) = case reprojectPoint r x y of
+  OffTheModel -> True
+  Nearest _ _ -> False
+  At u v scale ->
+    let (cx, cy) = modelCenter old
+        (px, py) = modelPixelDim old
+    in worthKeeping (quality * scale * fst (modelPixelDim new) / px) && abs (u - cx) <= fromIntegral w / 2 * px && abs (v - cy) <= fromIntegral h / 2 * py
+         && hasAt ((u - cx) / px + fromIntegral w / 2) ((cy - v) / py + fromIntegral h / 2)
 
 -- | The map's matrix (a Möbius map's entries: real and imaginary parts of
 -- @a@, @b@, @c@, @d@), for the web's page; none on the plane.

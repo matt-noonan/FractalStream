@@ -35,7 +35,7 @@ import UI.Tile
 import UI.Magnify (onPinch)
 import UI.Cursors
 import Task.Block (subBlockSize)
-import Actor.Viewer.Reprojection (Place(..), reprojection, reprojectPoint)
+import Actor.Viewer.Reprojection (Place(..), reprojection, reprojectPoint, worthKeeping, coarseQuality)
 import Task.Pace (RenderCause(..), RenderProgress(..), mayReplace)
 import UI.Layout
 import UI.Widgets
@@ -73,6 +73,7 @@ import Language.Code.Parser (CommonDefs)
 import Language.Value.Evaluator (HaskellValue)
 
 import Data.DynamicValue hiding (clone)
+import Foreign.ForeignPtr (withForeignPtr)
 import Foreign.Ptr (Ptr)
 import Foreign.Storable (peekByteOff, pokeByteOff)
 
@@ -969,6 +970,10 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
     -- stopped partway (whose coarse and finished pieces would be carried
     -- along together). Forgotten when the parameters change.
     lastCompleteTile <- newIORef (Nothing :: Maybe (Tile, Model))
+    -- The last tile since then that showed something everywhere before it
+    -- was replaced: what a new view's render starts from where the last one
+    -- done showed nothing, so that what's been drawn there stays.
+    lastFillTile <- newIORef (Nothing :: Maybe (Tile, Model))
     -- When the current render started, until it's worth showing (see
     -- 'captureRender'): every render, as the web app's, so a quick one
     -- comes whole, with no coarse passes shown.
@@ -1009,14 +1014,14 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
           -- (with a group, the new view reduced, so that its numbers stay
           -- small however far it's moved; the old one by the same element,
           -- so the move between them, and its animation, are the same)
-          (oldModel, newModel@(Model newCenter (newPixelSize, newPixelHeight) newShape)) <-
+          (oldModel, newModel@(Model newCenter (newPixelSize, newPixelHeight) newShape), reduceAlike) <-
             (get model value >>= \old0 -> case modelShape newModel0 of
               HyperbolicShape _ _ v -> viewReductionFor theViewer v <&> \r ->
                 let fix m = case modelShape m of
                       HyperbolicShape hm d u -> m { modelShape = HyperbolicShape hm d (r u) }
                       _ -> m
-                in (fix old0, fix newModel0)
-              _ -> pure (old0, newModel0))
+                in (fix old0, fix newModel0, fix)
+              _ -> pure (old0, newModel0, id))
           Size { sizeW = w, sizeH = h } <- get f clientSize
           set model [ value := newModel ]
           setValue' vCenter    newCenter
@@ -1031,8 +1036,18 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
           oldTile <- get currentTile value
           -- (the last tile that was done, to start from: see 'lastCompleteTile')
           oldComplete <- tileComplete oldTile
-          when oldComplete $ writeIORef lastCompleteTile (Just (oldTile, oldModel))
-          when (how == ParameterChange) $ writeIORef lastCompleteTile Nothing
+          oldCovered <- tileShowsAll oldTile
+          forM_ [lastCompleteTile, lastFillTile] $ \ref -> modifyIORef' ref (fmap (fmap reduceAlike))
+          if oldComplete then writeIORef lastCompleteTile (Just (oldTile, oldModel)) >> writeIORef lastFillTile Nothing
+            else when oldCovered $ writeIORef lastFillTile (Just (oldTile, oldModel))
+          when (how == ParameterChange) $ do
+            writeIORef lastCompleteTile Nothing
+            writeIORef lastFillTile Nothing
+          -- (if none's been done, the old tile's what it starts from: that's
+          -- not a gap's, too)
+          let seededFromOld = not oldComplete
+          lastDone <- readIORef lastCompleteTile
+          gapFill <- if seededFromOld && isNothing lastDone then pure Nothing else readIORef lastFillTile
           (seedTile, seedModel) <- if oldComplete then pure (oldTile, oldModel)
                                    else fromMaybe (oldTile, oldModel) <$> readIORef lastCompleteTile
           cancelTile oldTile
@@ -1049,7 +1064,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
           -- step, keeps the image as it is.)
           shading <- getDynamic sphereShading
           let seed | how == ParameterChange = backgroundSeed newModel (w, h)
-                   | otherwise = reprojectedSeed shading seedTile seedModel newModel (w, h)
+                   | otherwise = reprojectedSeed shading gapFill seedTile seedModel newModel (w, h)
                                    <|> backgroundSeed newModel (w, h)
           newViewerTile <- renderTile' renderId renderIssues renderReport smoothing renderAction seed (w, h) model
           set currentTile [ value := newViewerTile ]
@@ -1674,12 +1689,13 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
 
 
     -- Take what the current render has drawn so far, if it's drawn more
-    -- since last time, as the image to show. A render of new parameters
-    -- isn't taken until it's worth showing: once it has finished (a quick
-    -- script's, straight away), or after a tenth of a second (then as it
-    -- is: a medium script's coarse passes, refining, or a slow one's
-    -- pieces arriving over grey). Until then the last image stays up,
-    -- rather than a burst of grey or a flash of a coarse pass.
+    -- since last time, as the image to show. A render isn't taken until it's
+    -- worth showing: once it has finished (a quick script's, straight away),
+    -- or shows something everywhere and has had a tenth of a second (then as
+    -- it is: a slower script's coarse passes, refining), or has had three
+    -- tenths. Until then the last image stays up, rather than a burst of
+    -- grey, a flash of a coarse pass, or the smeared edges of a picture
+    -- that's been turned.
     lastCapture <- newIORef =<< getCurrentTime
     let captureRender = do
           curTile <- get currentTile value
@@ -1687,8 +1703,9 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
             Nothing -> pure False
             Just started -> do
               finished <- tileFinished curTile
+              covered <- tileShowsAll curTile
               now <- getCurrentTime
-              let held' = not finished && diffUTCTime now started < 0.1
+              let held' = not (mayReplace coveredFor NewView (RenderProgress finished covered (realToFrac (diffUTCTime now started))))
               unless held' (writeIORef parameterRenderHeld Nothing)
               pure held'
           unless held $ ifModified curTile $ do
@@ -1759,10 +1776,14 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                    , on command := readIORef pendingGlobe >>= \case
                        Nothing -> pure ()
                        Just sh -> do
-                         finished <- tileFinished =<< get currentTile value
+                         curTile <- get currentTile value
+                         finished <- tileFinished curTile
+                         covered <- tileCovered curTile
                          started <- readIORef lastViewRender
                          now <- getCurrentTime
-                         when (mayReplace coveredFor NewView (RenderProgress finished False (realToFrac (diffUTCTime now started)))) $ do
+                         when (mayReplace coveredFor NewView (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
+                           -- (what the render being replaced has drawn, first)
+                           captureRender
                            writeIORef pendingGlobe Nothing
                            m <- get model value
                            jumpViewWith UnanimatedChange m { modelShape = sh }
@@ -1788,10 +1809,14 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                    , on command := readIORef pendingView >>= \case
                        Nothing -> pure ()
                        Just m -> do
-                         finished <- tileFinished =<< get currentTile value
+                         curTile <- get currentTile value
+                         finished <- tileFinished curTile
+                         covered <- tileCovered curTile
                          started <- readIORef lastViewRender
                          now <- getCurrentTime
-                         when (mayReplace coveredFor NewView (RenderProgress finished False (realToFrac (diffUTCTime now started)))) $ do
+                         when (mayReplace coveredFor NewView (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
+                           -- (what the render being replaced has drawn, first)
+                           captureRender
                            writeIORef pendingView Nothing
                            jumpViewWith UnanimatedChange m
                    ]
@@ -2395,10 +2420,12 @@ coveredFor = 0.1
 -- the sphere, if it was on the old globe's visible side. Anything else
 -- starts grey; so does everything, when the window's size or the kind
 -- of view has changed.
-reprojectedSeed :: Double -> Tile -> Model -> Model -> (Int, Int) -> Maybe (Ptr Word8 -> Ptr Word8 -> IO (Int -> Int -> Bool))
-reprojectedSeed shading oldTile old new (w, h)
+reprojectedSeed :: Double -> Maybe (Tile, Model) -> Tile -> Model -> Model -> (Int, Int) -> Maybe (Ptr Word8 -> Ptr Word8 -> IO (Int -> Int -> Bool))
+reprojectedSeed shading gapFill oldTile old new (w, h)
   | tileRect oldTile /= (w, h) = Nothing
-  | otherwise = reprojection old new <&> \reproj -> \dest finals -> withSynchedTileBuffer oldTile $ \src -> do
+  | otherwise = reprojection old new <&> \reproj -> \dest finals -> withFill $ \fillSrc -> withSynchedTileBuffer oldTile $ \src -> do
+      oldDone <- tileComplete oldTile
+      oldCovered <- tileShowsAll oldTile
       -- (piece by piece, to tell which pieces it all came from the old image)
       let n = subBlockSize
           pieces = [ (bx, by) | by <- [0 .. (h - 1) `div` n], bx <- [0 .. (w - 1) `div` n] ]
@@ -2409,31 +2436,49 @@ reprojectedSeed shading oldTile old new (w, h)
               -- (a point the old picture didn't show, but has a nearest
               -- place to, still needs drawing: see 'Place')
               place = uncurry (reprojectPoint reproj) screen
-              from = case place of
-                At ox oy -> screenToPixel old (ox, oy)
-                _ -> Nothing
+              magnified m = fst (modelPixelDim new) / fst (modelPixelDim m)
+              shownWell = case place of
+                At ox oy scale | Just ij <- screenToPixel old (ox, oy) -> do
+                  q0 <- qualityAt oldTile oldDone oldCovered ij
+                  let q = scale * magnified old * q0
+                  pure (if worthKeeping q then Just (src, old, ij, q) else Nothing)
+                _ -> pure Nothing
               d = 3 * (j * w + i)
+              -- (what the old picture didn't show, the render dropped since
+              -- may have, and well enough)
+              filled = case fillSrc of
+                Just (f, fillTile, fillModel, fillReproj)
+                  | At ox oy scale <- uncurry (reprojectPoint fillReproj) screen
+                  , Just ij <- screenToPixel fillModel (ox, oy) -> do
+                      q0 <- qualityAt fillTile False True ij
+                      let q = scale * magnified fillModel * q0
+                      pure (if worthKeeping q then Just (f, fillModel, ij, q) else Nothing)
+                _ -> pure Nothing
+              lit m (i', j') = case modelShape new of
+                GlobeShape _ ->
+                  let f p = globeLight shading p
+                  in f screen / max 1e-6 (f (pixelSample m (w, h) (i', j')))
+                _ -> 1
+              keep (from', m, ij@(i', j'), q) = do
+                let k' = lit m ij
+                forM_ [0, 1, 2] $ \k ->
+                  peekByteOff from' (3 * (j' * w + i') + k) >>= \(b :: Word8) ->
+                    pokeByteOff dest (d + k)
+                      (if k' == 1 then b else fromIntegral (min 255 (round (fromIntegral b * k') :: Int)) :: Word8)
+                pokeByteOff finals (d `div` 3) (fromIntegral (max 2 (min 255 (round (255 * q) :: Int))) :: Word8)
+                pure False
           -- (on the sphere, the old pixel's color is relit for where it
           -- is now: the globe's shading is a factor that depends on the
           -- place on the screen, see 'Actor.Viewer.Sphere.onTheSphere')
-          let relight = case modelShape new of
-                GlobeShape _ | Just (i', j') <- from ->
-                  let f p = globeLight shading p
-                  in f screen / max 1e-6 (f (pixelSample old (w, h) (i', j')))
-                _ -> 1
-          case from of
-            Just (i', j') -> do
-              forM_ [0, 1, 2] $ \k ->
-                peekByteOff src (3 * (j' * w + i') + k) >>= \(b :: Word8) ->
-                  pokeByteOff dest (d + k)
-                    (if relight == 1 then b else fromIntegral (min 255 (round (fromIntegral b * relight) :: Int)) :: Word8)
-              pure False
+          better <- shownWell >>= maybe filled (pure . Just)
+          case better of
+            Just q -> keep q
             -- (off the globe, the background, which is all there is to draw)
             Nothing
               -- (on the globe, a point the old picture didn't show: until
               -- it's drawn, the color at the nearest place on the old
               -- globe's rim, rather than grey)
-              | Nearest ox oy <- place, Just (i', j') <- screenToPixel old (ox, oy) -> do
+              | Just (ox, oy) <- standIn place, Just (i', j') <- screenToPixel old (ox, oy) -> do
                   let f q = globeLight shading q
                       relight' = f screen / max 1e-6 (f (pixelSample old (w, h) (i', j')))
                   forM_ [0, 1, 2] $ \k ->
@@ -2451,6 +2496,19 @@ reprojectedSeed shading oldTile old new (w, h)
       pure (\bx by -> (bx, by) `Set.notMember` missing)
   where
     pixelToScreen m = pixelSample m (w, h)
+    -- (how good a tile's picture is at a pixel: all of it, if it's done;
+    -- else as its passes left it, those without a mark being coarse, if it's
+    -- covered, or not drawn)
+    qualityAt :: Tile -> Bool -> Bool -> (Int, Int) -> IO Double
+    qualityAt t done isCovered (i, j)
+      | done = pure 1
+      | otherwise = do
+          m <- maybe (pure 0) (\p -> withForeignPtr p (\mp -> peekByteOff @Word8 mp (j * w + i))) (tileMarks t)
+          pure (if m > 1 then fromIntegral m / 255 else if isCovered then coarseQuality else 0)
+    standIn = \case { At x y _ -> Just (x, y); Nearest x y -> Just (x, y); OffTheModel -> Nothing }
+    withFill act = case gapFill of
+      Just (t, m) | tileRect t == (w, h), Just r <- reprojection m new -> withSynchedTileBuffer t (\q -> act (Just (q, t, m, r)))
+      _ -> act Nothing
     -- the pixel sampled nearest a point of a view's screen plane, if it's
     -- in the window
     screenToPixel m (x, y) =

@@ -13,6 +13,8 @@
 -- done, just as 'renderViewerBuffer' renders the image, to the byte.
 module BlocksSpec (spec) where
 
+import Task.Pace (newPace, notePace)
+import Control.Concurrent (threadDelay)
 import Test.Hspec
 
 import Actor.Ensemble (buildEnsembleFromScript, runEnsemble)
@@ -25,7 +27,7 @@ import Foreign.ForeignPtr (mallocForeignPtrBytes)
 import Foreign.Storable (pokeByteOff)
 import Data.Word (Word8)
 import Actor.Layout (Dimensions(..))
-import Data.DynamicValue (setValue)
+import Data.DynamicValue (getDynamic, setValue)
 import Foreign.ForeignPtr (withForeignPtr)
 import Backends (withBackend)
 import FractalStream.Backends (BackendId(..))
@@ -137,6 +139,92 @@ spec = describe "a viewer's image, cut into blocks" $ do
           image <- either fail (maybe (fail "abandoned") pure) got
           bytes image >>= sameImage 150 size expected
           readIORef drawn >>= (`shouldSatisfy` (> 0))
+
+    -- (a backend that says how fast it is, as the GPU's do: here, the
+    -- platform's CPU backend, in disguise)
+    forM_ [(Nothing, "not timed yet"), (Just 1e-9, "fast"), (Just 1e-3, "slow")] $ \(pace, how) ->
+      forM_ [(smooth, paced, density) | smooth <- [False, True], paced <- [False, True], density <- [1, 2]] $ \(smooth, paced, density) ->
+        it ("is too, with a backend that keeps its pace (" ++ how ++ "), " ++ (if paced then "paced, " else "")
+            ++ (if smooth then "smoothed, " else "") ++ "at density " ++ show density) $ withViewerOf mandelbrot $ \v -> do
+          setValue (vSize v) (Dimensions (150, 101))
+          expected <- renderViewerBuffer smooth v >>= either fail pure >>= bytes
+          p <- newPace
+          forM_ pace $ \s -> notePace p 1000000 (s * 1000000)
+          out <- mallocForeignPtrBytes (3 * 150 * 101)
+          Renderer tries <- viewerRenderer v >>= either fail pure
+          let gpu = Renderer [ (b, fmap (\bf -> bf { bfCoarse = False, bfPace = Just p }) <$> getBlocks) | (b, getBlocks) <- tries ]
+          center <- getDynamic (vCenter v)
+          px <- getDynamic (vPixelSize v)
+          coverings <- newIORef (0 :: Int)
+          drawn <- newIORef (0 :: Int)
+          atCover <- newIORef (0 :: Int)
+          let run shown = do
+                writeIORef coverings 0 >> writeIORef drawn 0
+                renderProgressivelyInto Progressive
+                  { prPieceSize = 16, prConcurrency = 3, prPaced = paced, prScale = density, prSmooth = smooth
+                  , prShown = shown, prStale = pure False, prStarted = \_ -> pure ()
+                  , prCovered = modifyIORef' coverings (+ 1) >> readIORef drawn >>= writeIORef atCover
+                  , prDrawn = \_ -> modifyIORef' drawn (+ 1), prBackend = \_ -> pure () }
+                  ImageTarget { itWidth = 150, itHeight = 101, itCenter = center, itPixelSize = px, itAspect = 1
+                              , itWith = withForeignPtr out, itFinals = Nothing } gpu
+              whole = withForeignPtr out (\q -> BS.packCStringLen (castPtr q, 3 * 150 * 101))
+          forM_ [\_ _ -> False, \c r -> even (c + r), \_ _ -> True] $ \shown -> do
+            _ <- run shown
+            whole >>= sameImage 150 16 expected
+            readIORef coverings >>= (`shouldBe` 1)
+
+    forM_ [False, True] $ \smooth ->
+      it ("gathers what's left into bigger pieces, once it's been going a while" ++ (if smooth then " (smoothed)" else "")) $
+        withViewerOf mandelbrot $ \v -> do
+          setValue (vSize v) (Dimensions (150, 101))
+          expected <- renderViewerBuffer smooth v >>= either fail pure >>= bytes
+          p <- newPace
+          -- (so that a piece is 16 pixels, or 32 once it's gathered)
+          notePace p 1000000 (if smooth then 25 else 100)
+          sizes <- newIORef []
+          center <- getDynamic (vCenter v)
+          px <- getDynamic (vPixelSize v)
+          out <- mallocForeignPtrBytes (3 * 150 * 101)
+          Renderer tries <- viewerRenderer v >>= either fail pure
+          let slowed bf = bf { bfCoarse = False, bfPace = Just p, bfBlock = \args -> do
+                atomicModifyIORef' sizes (\xs -> (fromIntegral (vaWidth args) : xs, ()))
+                threadDelay 15000
+                bfBlock bf args }
+          _ <- renderProgressivelyInto Progressive
+            { prPieceSize = 16, prConcurrency = 3, prPaced = True, prScale = 1, prSmooth = smooth
+            , prShown = \_ _ -> False, prStale = pure False, prStarted = \_ -> pure ()
+            , prCovered = pure (), prDrawn = \_ -> pure (), prBackend = \_ -> pure () }
+            ImageTarget { itWidth = 150, itHeight = 101, itCenter = center, itPixelSize = px, itAspect = 1
+                        , itWith = withForeignPtr out, itFinals = Nothing }
+            (Renderer [ (b, fmap slowed <$> getBlocks) | (b, getBlocks) <- tries ])
+          withForeignPtr out (\q -> BS.packCStringLen (castPtr q, 3 * 150 * 101)) >>= sameImage 150 16 expected
+          seen <- readIORef sizes
+          let unit = if smooth then 2 else 1 :: Int
+          seen `shouldSatisfy` elem (16 * unit)
+          seen `shouldSatisfy` elem (32 * unit)
+
+    it "draws a slow backend's coarse pass first, only where nothing's shown" $ withViewerOf mandelbrot $ \v -> do
+      setValue (vSize v) (Dimensions (96, 64))
+      p <- newPace
+      notePace p 1000 1
+      out <- mallocForeignPtrBytes (3 * 96 * 64)
+      withForeignPtr out $ \q -> forM_ [0 .. 3 * 96 * 64 - 1] $ \i -> pokeByteOff q i (7 :: Word8)
+      Renderer tries <- viewerRenderer v >>= either fail pure
+      covered <- newIORef False
+      _ <- renderProgressivelyInto Progressive
+        { prPieceSize = 16, prConcurrency = 1, prPaced = True, prScale = 1, prSmooth = False
+        , prShown = \c _ -> c < 3, prStale = readIORef covered, prStarted = \_ -> pure ()
+        , prCovered = writeIORef covered True, prDrawn = \_ -> pure (), prBackend = \_ -> pure () }
+        ImageTarget { itWidth = 96, itHeight = 64, itCenter = (-0.75, 0), itPixelSize = 0.03, itAspect = 1
+                    , itWith = withForeignPtr out, itFinals = Nothing }
+        (Renderer [ (b, fmap (\bf -> bf { bfCoarse = False, bfPace = Just p }) <$> getBlocks) | (b, getBlocks) <- tries ])
+      readIORef covered >>= (`shouldBe` True)
+      pixels <- withForeignPtr out $ \q -> BS.packCStringLen (castPtr q, 3 * 96 * 64)
+      let at x y = BS.index pixels (3 * (y * 96 + x))
+      [ at x y | y <- [0 .. 63], x <- [0 .. 47] ] `shouldSatisfy` all (== 7)
+      [ at x y | y <- [0 .. 63], x <- [48 .. 95] ] `shouldSatisfy` notElem 7
+      -- (squares of 4)
+      [ at x y == at (4 * (x `div` 4)) (4 * (y `div` 4)) | y <- [0 .. 63], x <- [48 .. 95] ] `shouldSatisfy` and
 
     it "leaves a target's final pixels alone in the coarse passes" $ withViewerOf mandelbrot $ \v -> do
       -- (a target whose left half is final, filled with a color the

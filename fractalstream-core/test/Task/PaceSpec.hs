@@ -13,8 +13,9 @@ spec = do
     let at elapsed = RenderProgress False False elapsed
     it "waits for nothing once it's finished" $ forM_ [NewView, NewParameters] $ \c ->
       mayReplace 0.1 c (RenderProgress True True 0) `shouldBe` True
-    it "of a view, waits a tenth of a second" $
-      map (mayReplace 0.1 NewView . at) [0.05, 0.1, 1] `shouldBe` [False, True, True]
+    it "of a view, waits a tenth of a second, and until it's covered, or three" $ do
+      map (mayReplace 0.1 NewView . at) [0.1, 0.2, 0.3] `shouldBe` [False, False, True]
+      map (\t -> mayReplace 0.1 NewView (RenderProgress False True t)) [0.05, 0.1] `shouldBe` [False, True]
     it "of parameters, waits until it's covered, or half a second" $ do
       map (mayReplace 0.1 NewParameters . at) [0.1, 0.4, 0.5] `shouldBe` [False, False, True]
       map (\t -> mayReplace 0.1 NewParameters (RenderProgress False True t)) [0.05, 0.1] `shouldBe` [False, True]
@@ -22,9 +23,9 @@ spec = do
 
   describe "a pace" $ do
     it "has bigger pieces the faster it draws" $
-      [ pieceFactor p 64 1 | p <- [Nothing, Just 1e-8, Just 1e-6, Just 1e-4] ] `shouldBe` [2, 4, 2, 1]
+      [ pieceFactor pieceTime p 64 1 | p <- [Nothing, Just 1e-8, Just 1e-6, Just 1e-4] ] `shouldBe` [2, 4, 2, 1]
     it "counts a smoothed piece's samples" $
-      [ pieceFactor (Just 4e-7) 64 n | n <- [1, 4] ] `shouldBe` [4, 2]
+      [ pieceFactor pieceTime (Just 4e-7) 64 n | n <- [1, 4] ] `shouldBe` [4, 2]
     it "sends less ahead the slower it draws" $
       samplesAhead (Just 1e-6) `shouldBe` Just 100000
     it "is the last renders'" $ do
