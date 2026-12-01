@@ -23,6 +23,9 @@ uniform int kind;      // 0 the sphere, 1 the disk, 2 the half-plane
 uniform float shading;
 uniform bool part;     // a render going on: only what it's drawn
 uniform sampler2D image;
+uniform sampler2D qualities;  // how good each place is, if it varies
+uniform float quality;        // else (or 0, if it does)
+uniform bool asQuality;       // draw how good it is, not the picture
 out vec4 color;
 const vec4 background = vec4(vec3(48.0 / 255.0), 1.0);
 vec2 cmul(vec2 u, vec2 v) { return vec2(u.x * v.x - u.y * v.y, u.x * v.y + u.y * v.x); }
@@ -39,7 +42,7 @@ void main() {
   bool on = kind == 2 ? s.y > 0.0 : dot(s, s) < 1.0;
   if (!on) { color = off; return; }
   vec2 o;
-  float relit = 1.0;
+  float relit = 1.0, scale;
   if (kind == 0) {
     // (see applyGlobeReprojection, in Actor.Viewer.Sphere)
     float v = 1.0 + sqrt(max(0.0, 1.0 - dot(s, s)));
@@ -49,17 +52,27 @@ void main() {
     const float rim = 0.985;
     float r = length(o);
     bool seen = nb >= na;
-    if (!seen && part) { color = vec4(0.0); return; }
+    if (part && (!seen || r > rim)) { color = vec4(0.0); return; }
     if (!seen || r > rim) o = r == 0.0 ? vec2(rim, 0.0) : o * (rim / r);
     relit = light(s) / max(1e-6, light(o));
+    float z = sqrt(max(0.0, 1.0 - dot(s, s))), oz = sqrt(max(0.0, 1.0 - r * r));
+    scale = 2.0 * v / (na + nb) * (oz >= z ? 1.0 : oz / z);
   } else {
     vec2 A = cmul(a, s) + b, B = cmul(c, s) + d;
     o = vec2(dot(A, B), A.y * B.x - A.x * B.y) / dot(B, B);
+    scale = 1.0 / dot(B, B);
   }
+  scale *= to.z / from.z;
   vec2 at = (o - from.xy) / from.zw;
   at = vec2(at.x / picture.x + 0.5, 0.5 - at.y / picture.y);
   if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) { color = undrawn; return; }
   vec4 t = texture(image, at);
+  if (part) {
+    // (see worthKeeping, in Actor.Viewer.Reprojection)
+    float q = (quality > 0.0 ? quality : texture(qualities, at).r) * scale;
+    if (q * 1.5 < 0.25 || (asQuality && t.a == 0.0)) { color = vec4(0.0); return; }
+    if (asQuality) { color = vec4(vec3(min(1.0, q)), 1.0); return; }
+  }
   color = vec4(min(t.rgb * relit, vec3(t.a)), t.a);
 }`;
 
@@ -74,7 +87,7 @@ let context: Context | null | undefined;
 /** The last few pictures used, as textures (the latest last), and which of
     their contents those are. */
 const textures = new Map<HTMLCanvasElement, { texture: WebGLTexture; version: number }>();
-const keep = 8;
+const keep = 16;
 
 function start(): Context | null {
   const canvas = document.createElement("canvas");
@@ -103,7 +116,8 @@ function start(): Context | null {
   return { canvas, gl, uniform: (name) => gl.getUniformLocation(program, name) };
 }
 
-function bind(gl: WebGL2RenderingContext, image: HTMLCanvasElement, version: number) {
+function bind(gl: WebGL2RenderingContext, image: HTMLCanvasElement, version: number, unit: number) {
+  gl.activeTexture(gl.TEXTURE0 + unit);
   let t = textures.get(image);
   textures.delete(image);
   if (!t) {
@@ -119,7 +133,7 @@ function bind(gl: WebGL2RenderingContext, image: HTMLCanvasElement, version: num
   if (t.version !== version) {
     t.version = version;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, unit ? gl.NEAREST : gl.LINEAR], [gl.TEXTURE_MAG_FILTER, unit ? gl.NEAREST : gl.LINEAR],
                           [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const)
       gl.texParameteri(gl.TEXTURE_2D, k, v);
   }
@@ -127,11 +141,13 @@ function bind(gl: WebGL2RenderingContext, image: HTMLCanvasElement, version: num
 
 /** Draw a picture (of a view; its contents' version) over a whole canvas
     (showing a view now), moved by a map. Only what it has drawn, if it's a
-    part of one. False if it can't be: there's no WebGL, or the view's so
+    part of one, and where it's good enough, going by its quality (see
+    coarseQuality, in Actor.Viewer.Reprojection), the same all over or (an
+    image) not; as that, if it's asked for. False if it can't be: there's no WebGL, or the view's so
     deep that its points are too close together for it. */
 export function warp(ctx: CanvasRenderingContext2D, kind: WarpKind, map: number[], shading: number,
                      image: HTMLCanvasElement, version: number, from: WarpView, to: WarpView,
-                     W: number, H: number, part: boolean): boolean {
+                     W: number, H: number, part: boolean, quality: number | HTMLCanvasElement = 1, asQuality = false): boolean {
   if (Math.min(from.px, from.py, to.px, to.py) < 2e-6) return false;
   if (context === undefined) context = start();
   if (!context || context.gl.isContextLost()) return false;
@@ -140,7 +156,12 @@ export function warp(ctx: CanvasRenderingContext2D, kind: WarpKind, map: number[
     canvas.width = Math.max(canvas.width, W);
     canvas.height = Math.max(canvas.height, H);
   }
-  bind(gl, image, version);
+  if (typeof quality !== "number") bind(gl, quality, 0, 1);
+  bind(gl, image, version, 0);
+  gl.uniform1i(uniform("image"), 0);
+  gl.uniform1i(uniform("qualities"), 1);
+  gl.uniform1f(uniform("quality"), typeof quality === "number" ? quality : 0);
+  gl.uniform1i(uniform("asQuality"), asQuality ? 1 : 0);
   gl.viewport(0, 0, W, H);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
@@ -157,6 +178,19 @@ export function warp(ctx: CanvasRenderingContext2D, kind: WarpKind, map: number[
   ctx.drawImage(canvas, 0, canvas.height - H, W, H, 0, 0, W, H);
   return true;
 }
+
+/** A map then another's inverse, as maps: with both from one view (the new
+    one), from the second's to the first's. */
+export function between(first: number[], second: number[]): number[] {
+  const [a, b, c, d] = [0, 2, 4, 6].map((k) => [first[k], first[k + 1]]);
+  const [e, f, g, h] = [0, 2, 4, 6].map((k) => [second[k], second[k + 1]]);
+  const mul = ([x, y]: number[], [u, v]: number[]) => [x * u - y * v, x * v + y * u];
+  const sub = ([x, y]: number[], [u, v]: number[]) => [x - u, y - v];
+  // (their determinants are 1: the inverse of (e f; g h) is (h -f; -g e))
+  return [sub(mul(a, h), mul(b, g)), sub(mul(b, e), mul(a, f)), sub(mul(c, h), mul(d, g)), sub(mul(d, e), mul(c, f))].flat();
+}
+
+export const unmoved = [1, 0, 0, 0, 0, 0, 1, 0];
 
 /** Whether a map moves nothing (the matrix is the identity, or minus it). */
 export function moves(map: number[]): boolean {

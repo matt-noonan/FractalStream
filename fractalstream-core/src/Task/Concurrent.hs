@@ -6,6 +6,7 @@ Description : Utilities for concurrent operations
 module Task.Concurrent
        ( forPool
        , forPool_
+       , forPoolFrom_
        , renderConcurrency
        , setRenderConcurrency
        , defaultRenderConcurrency
@@ -60,20 +61,18 @@ forPool nSimul xs action = do
 -- | forPool_ n is similar to forM_, except the actions
 --   are executed concurrently by a pool of n workers.
 forPool_ :: Int -> [a] -> (a -> IO ()) -> IO ()
-forPool_ nSimul xs action
-  | nSimul < 1 = forPool_ 1 xs action
-  | otherwise = do
-      todo <- newMVar xs
-      let loop = do
-            -- pop a work item
-            next <- modifyMVar todo $ \case
-              []      -> pure ([], Nothing)
-              (x:xs') -> pure (xs', Just x)
-            -- process the item and loop
-            case next of
-              Nothing -> pure ()
-              Just x  -> action x >> loop
-      forConcurrently_ [1..nSimul] (const loop)
+forPool_ nSimul xs action = do
+  todo <- newMVar xs
+  forPoolFrom_ nSimul (modifyMVar todo $ \case
+    []      -> pure ([], Nothing)
+    (x:xs') -> pure (xs', Just x)) action
+
+-- | 'forPool_', with the items taken as they're needed, until there are no
+-- more.
+forPoolFrom_ :: Int -> IO (Maybe a) -> (a -> IO ()) -> IO ()
+forPoolFrom_ nSimul next action =
+  let loop = next >>= mapM_ (\x -> action x >> loop)
+  in forConcurrently_ [1 .. max 1 nSimul] (const loop)
 
 -- | A resource on which actions may be performed
 --   by many threads concurrently, or serially

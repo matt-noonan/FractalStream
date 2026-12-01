@@ -122,7 +122,7 @@ spec = do
 
     it "moves a picture from one view to another as the views say" $
       sequence_ [ let f = globeReprojection g1 g2 0.985
-                      (ox, oy, seen) = f x y
+                      (ox, oy, seen, _) = f x y
                   in case screenToSphere g2 (x, y) of
                        Just p -> do
                          let ((ex, ey), eseen) = sphereToScreenWithin 0.985 g1 p

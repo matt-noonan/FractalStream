@@ -86,7 +86,7 @@ import Language.Code.InterpretIO (IORefTypeOfBinding)
 import Language.Value.Typing (strictTypeEnv, surfaceTypeMarker, markSphere)
 import Language.Value.Builtins ( internalIterations, internalStuck, internalIterationLimit
                                , internalEscapeRadius, internalVanishingRadius )
-import Data.IORef (newIORef, readIORef, writeIORef)
+import Data.IORef (newIORef, readIORef, writeIORef, atomicModifyIORef')
 import Control.Exception (SomeException, try)
 import Data.List (isInfixOf)
 import GHC.Clock (getMonotonicTime)
@@ -98,8 +98,12 @@ import Language.Code
 import Language.Draw
 import Language.Code.Parser
 import Control.Concurrent.MVar
-import Task.Concurrent (forPool_, renderConcurrency)
+import Task.Concurrent (forPool_, forPoolFrom_, renderConcurrency)
+import Data.Containers.ListUtils (nubOrd)
+import Data.Function (on)
+import Data.List (groupBy)
 import Task.Pace
+import Actor.Viewer.Reprojection (coarseQuality)
 import Task.Block (progressivePlan)
 import Language.Parser.SourceRange
 import Language.Value.Evaluator
@@ -481,8 +485,8 @@ imageGeometry s w h (cx, cy) pixelSize aspect =
   in ((cx - fromIntegral bigW * px / 2, cy + fromIntegral (h * s) * py / 2), (px, py))
 
 -- | A piece of a viewer's image: its first pixel's column and row, and
--- its width and height, in pixels.
-data ImagePiece = ImagePiece { ipX :: !Int, ipY :: !Int, ipWidth :: !Int, ipHeight :: !Int }
+-- its width and height, in pixels; and whether it's a coarse pass of it.
+data ImagePiece = ImagePiece { ipX :: !Int, ipY :: !Int, ipWidth :: !Int, ipHeight :: !Int, ipCoarse :: !Bool }
   deriving (Eq, Ord, Show)
 
 -- | How to render an image progressively ('renderProgressively',
@@ -527,8 +531,12 @@ data Progressive = Progressive
 -- image of a size, of a view (its center, a pixel's width, and its height
 -- over its width), in a buffer of RGB rows reached through 'itWith' (so a
 -- frontend can share it with whatever reads it), some of whose pixels may
--- be final already ('itFinals': nonzero, one byte a pixel, such as the
--- background off a globe), which coarse passes leave alone.
+-- show something already ('itFinals': a byte a pixel), which coarse passes
+-- leave alone: 1 if it's final (the background off a globe), more if it's
+-- worth keeping (the last picture's, moved): its quality, of 255 (see
+-- 'Actor.Viewer.Reprojection.worthKeeping'). The render's own passes'
+-- qualities go there too, but for the CPU's coarse ones (which are drawn
+-- over each other).
 data ImageTarget = ImageTarget
   { itWidth :: Int
   , itHeight :: Int
@@ -596,17 +604,27 @@ renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bf
   issuesVar <- newMVar mempty
   abandoned <- newIORef False
   gaveUp <- newMVar Nothing
-  -- (each piece's finest pass in the image so far: passes run a few at a
-  -- time, so a piece's coarse pass can finish after its full-resolution
-  -- one, which it mustn't then cover)
+  -- (the finest pass in the image so far of each piece of the usual size:
+  -- passes run a few at a time, so a coarse pass can finish after a
+  -- full-resolution one, which it mustn't then cover; and the GPU's pieces
+  -- are of several sizes)
   finest <- newMVar (Map.empty :: Map.Map (Int, Int) Int)
   let (w, h) = (itWidth, itHeight)
-      -- write a pass of the piece at (x0, y0) into the image, if nothing
-      -- finer is there already
-      commit (x0, y0) rate write = modifyMVar_ finest $ \m ->
-        if maybe True (< rate) (Map.lookup (x0, y0) m)
-          then Map.insert (x0, y0) rate m <$ write
-          else pure m
+      -- write a pass of a rectangle into the image, but for the pieces of
+      -- it (of the usual size) that aren't wanted, or that something finer
+      -- is in already; the pieces written
+      commit wanted (x0, pw) (y0, ph) rate write = modifyMVar finest $ \m -> do
+        let pieces = [ (x, min prPieceSize (x0 + pw - x), y, min prPieceSize (y0 + ph - y))
+                     | y <- [y0, y0 + prPieceSize .. y0 + ph - 1], x <- [x0, x0 + prPieceSize .. x0 + pw - 1] ]
+            due = [ q | q@(x, _, y, _) <- pieces, wanted (x `div` prPieceSize) (y `div` prPieceSize)
+                      , maybe True (< rate) (Map.lookup (x, y) m) ]
+        if length due == length pieces then write (x0, pw, y0, ph) else mapM_ write due
+        pure (foldl (\m' (x, _, y, _) -> Map.insert (x, y) rate m') m due, due)
+      -- (the quality of what's drawn in a rectangle: not over the background)
+      setMarks q (x0, pw, y0, ph) = forM_ itFinals $ \marks -> withForeignPtr marks $ \mp ->
+        forM_ [ v * w + u | v <- [y0 .. y0 + ph - 1], u <- [x0 .. x0 + pw - 1] ] $ \i ->
+          peekByteOff @Word8 mp i >>= \m -> unless (m == 1) (pokeByteOff mp i (q :: Word8))
+      commitAll xs ys rate write = () <$ commit (\_ _ -> True) xs ys rate write
       pixel = (itPixelSize * prScale, itPixelSize * prScale * itAspect)
       (origin1, (px, py)) = imageGeometry 1 w h itCenter itPixelSize itAspect
       (origin2, step2) = imageGeometry 2 w h itCenter itPixelSize itAspect
@@ -617,20 +635,25 @@ renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bf
                       , vaSubsamples = 1, vaBuffer = buf } >>= \case
           Right issues -> modifyMVar_ issuesVar (pure . (<> issues))
           Left why -> modifyMVar_ gaveUp (pure . (<|> Just why))
-      isFinal :: Int -> Int -> IO Bool
-      isFinal = case itFinals of
-        Nothing -> \_ _ -> pure False
-        Just m -> \u v -> withForeignPtr m (\mp -> (/= 0) <$> peekByteOff @Word8 mp (v * w + u))
+      -- (what a pixel is: see 'itFinals')
+      mark :: Int -> Int -> IO Word8
+      mark = case itFinals of
+        Nothing -> \_ _ -> pure 0
+        Just m -> \u v -> withForeignPtr m (\mp -> peekByteOff @Word8 mp (v * w + u))
+      isFinal u v = (== 1) <$> mark u v
+      isKept u v = (/= 0) <$> mark u v
       piece rate (x0, pw) (y0, ph)
         -- smoothed: the piece at twice the size, averaged down
         | rate > 0 = allocaBytes (3 * 4 * pw * ph) $ \big -> do
             call origin2 (2 * x0, 2 * y0) step2 (2 * pw, 2 * ph) big
-            commit (x0, y0) rate $ itWith $ \outPtr -> downsampleRows (2 * pw) pw ph w big (outPtr `plusPtr` (3 * (y0 * w + x0)))
+            commitAll (x0, pw) (y0, ph) rate $ \(x, cw, y, ch) -> setMarks 255 (x, cw, y, ch) >> itWith (\outPtr ->
+              downsampleRows (2 * pw) cw ch w (big `plusPtr` (3 * (2 * (x - x0) + 2 * pw * 2 * (y - y0))))
+                             (outPtr `plusPtr` (3 * (y * w + x))))
         -- at full resolution, a pixel a sample
         | rate == 0 = allocaBytes (3 * pw * ph) $ \small -> do
             call origin1 (x0, y0) (px, py) (pw, ph) small
-            commit (x0, y0) rate $ itWith $ \outPtr -> forM_ [0 .. ph - 1] $ \j ->
-              copyBytes (outPtr `plusPtr` (3 * ((y0 + j) * w + x0))) (small `plusPtr` (3 * pw * j)) (3 * pw)
+            commitAll (x0, pw) (y0, ph) rate $ \(x, cw, y, ch) -> setMarks 255 (x, cw, y, ch) >> itWith (\outPtr -> forM_ [0 .. ch - 1] $ \j ->
+              copyBytes (outPtr `plusPtr` (3 * ((y + j) * w + x))) (small `plusPtr` (3 * (pw * (y - y0 + j) + x - x0))) (3 * cw))
         -- coarse: a sample a skip x skip square
         | otherwise = do
             let skip = 2 ^ negate rate :: Int
@@ -640,7 +663,7 @@ renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bf
                    (px * fromIntegral skip, py * fromIntegral skip) (cw, ch) small
               case itFinals of
                 -- (each sample's color across its square, row by row)
-                Nothing -> allocaBytes (3 * pw) $ \line -> commit (x0, y0) rate $ itWith $ \outPtr ->
+                Nothing -> allocaBytes (3 * pw) $ \line -> commitAll (x0, pw) (y0, ph) rate $ \_ -> itWith $ \outPtr ->
                   forM_ [0 .. ch - 1] $ \j -> do
                     let row = small `plusPtr` (3 * cw * j)
                     forM_ [0 .. cw - 1] $ \i -> forM_ [0 .. skip - 1] $ \d ->
@@ -660,28 +683,84 @@ renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bf
                       case sortOn dist unfinal of
                         [] -> pure ()
                         (fu, fv) : _ -> call origin1 (fu, fv) (px, py) (1, 1) (small `plusPtr` (3 * (j * cw + i)))
-                  commit (x0, y0) rate $ itWith $ \outPtr -> forM_ [ (i, j) | j <- [0 .. ch - 1], i <- [0 .. cw - 1] ] $ \(i, j) ->
+                  commitAll (x0, pw) (y0, ph) rate $ \_ -> itWith $ \outPtr -> forM_ [ (i, j) | j <- [0 .. ch - 1], i <- [0 .. cw - 1] ] $ \(i, j) ->
                     forM_ [ (x0 + skip * i + du, y0 + skip * j + dv) | dv <- [0 .. skip - 1], du <- [0 .. skip - 1] ] $ \(u, v) -> do
-                      final <- isFinal u v
-                      unless final $ copyBytes (outPtr `plusPtr` (3 * (v * w + u))) (small `plusPtr` (3 * (j * cw + i))) 3
-  -- (a backend without coarse passes, the GPU's, draws in bigger pieces,
-  -- each of 4 x 4 of the usual ones, if its pace doesn't say fewer: so each
-  -- costs less to start; one is shown if all of its usual ones are)
-  pace <- if prPaced then maybe (pure Nothing) readPace bfPace else pure Nothing
+                      kept <- isKept u v
+                      unless kept $ copyBytes (outPtr `plusPtr` (3 * (v * w + u))) (small `plusPtr` (3 * (j * cw + i))) 3
+      -- The GPU's coarse pass: a sample a skip x skip square, over a
+      -- rectangle of any size, in the pieces of it that don't show anything
+      -- yet; the pieces it's in. (Around what's final, a square whose sample
+      -- is final takes a neighbor's color.)
+      coarsePass skip (x0, pw) (y0, ph) = do
+        let (cw, ch) = ((pw + skip - 1) `div` skip, (ph + skip - 1) `div` skip)
+            rate = negate skip
+        allocaBytes (3 * cw * ch) $ \small -> do
+          call origin1 (x0 `div` skip, y0 `div` skip)
+               (px * fromIntegral skip, py * fromIntegral skip) (cw, ch) small
+          let sample i j = small `plusPtr` (3 * (cw * j + i)) :: Ptr Word8
+          fmap (map (\(x, qw, y, qh) -> ImagePiece x y qw qh True)) $
+            commit (\c q -> not (prShown c q)) (x0, pw) (y0, ph) rate $ \(x, qw, y, qh) -> itWith $ \outPtr -> case itFinals of
+              Nothing -> allocaBytes (3 * qw) $ \line -> forM_ [(y - y0) `div` skip .. (y - y0 + qh - 1) `div` skip] $ \jj -> do
+                forM_ [0 .. qw - 1] $ \u -> copyBytes (line `plusPtr` (3 * u)) (sample ((x - x0 + u) `div` skip) jj) 3
+                forM_ [max y (y0 + jj * skip) .. min (y + qh) (y0 + (jj + 1) * skip) - 1] $ \v ->
+                  copyBytes (outPtr `plusPtr` (3 * (v * w + x))) line (3 * qw)
+              Just _ -> forM_ [ (u, v) | v <- [y .. y + qh - 1], u <- [x .. x + qw - 1] ] $ \(u, v) -> do
+                kept <- isKept u v
+                unless kept $ do
+                  let (si, sj) = ((u - x0) `div` skip, (v - y0) `div` skip)
+                      near = [ (a, b) | (da, db) <- [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)]
+                                      , let (a, b) = (si + da, sj + db), a >= 0, b >= 0, a < cw, b < ch
+                                      , x0 + a * skip < w, y0 + b * skip < h ]
+                      drawnAt (a, b) = not <$> isFinal (x0 + a * skip) (y0 + b * skip)
+                      firstOf = \case
+                        [] -> pure Nothing
+                        q : qs -> drawnAt q >>= \case { True -> pure (Just q); False -> firstOf qs }
+                  firstOf near >>= mapM_ (\(a, b) -> do
+                    copyBytes (outPtr `plusPtr` (3 * (v * w + u))) (sample a b) 3
+                    setMarks (round (255 * coarseQuality)) (u, 1, v, 1))
+  -- (a backend without its own coarse passes, the GPU's, draws in bigger
+  -- pieces, each of 4 x 4 of the usual ones, if its pace doesn't say fewer:
+  -- so each costs less to start; one is shown if all of its usual ones are)
+  pace <- maybe (pure Nothing) readPace bfPace
   let paced = prPaced && isJust bfPace
+      samplesAPixel = if prSmooth then 4 else 1
       k | bfCoarse = 1
-        | paced = pieceFactor pace prPieceSize (if prSmooth then 4 else 1)
+        | paced = pieceFactor pieceTime pace prPieceSize samplesAPixel
         | otherwise = 4
       size = k * prPieceSize
       shown c r = and [ prShown (k * c + i) (k * r + j) | i <- [0 .. k - 1], j <- [0 .. k - 1] ]
+      usual = [ (c, r) | r <- [0 .. (h - 1) `div` prPieceSize], c <- [0 .. (w - 1) `div` prPieceSize] ]
+      -- (one coarse pass, of squares the same size on any screen, if it'd be
+      -- a while before everything showed something without it)
+      skip = if prScale >= 1.5 then 8 else 4 :: Int
+      coarse = isJust bfPace && not bfCoarse && maybe True (slowToCover (w * h)) pace
+               && not (all (uncurry prShown) usual)
+      coarseSize = 128 * skip
+      coarseUnits = [ Work 1 (Just skip) 0 (x, min coarseSize (w - x)) (y, min coarseSize (h - y))
+                    | coarse, y <- [0, coarseSize .. h - 1], x <- [0, coarseSize .. w - 1] ]
   plan <- progressivePlan bfCoarse size (if prSmooth then 1 else 0) w h shown
-  firstsLeft <- newMVar (length [ () | (True, _, _, _) <- plan ])
-  when (null [ () | (True, _, _, _) <- plan ]) prCovered
+  let fine = [ Work (if isFirst && not coarse then 1 else 0) Nothing rate (size * x, pw) (size * y, ph)
+             | (isFirst, rate, (x, pw), (y, ph)) <- plan ]
+      -- (the same, gathered into bigger pieces, to be drawn whole once the
+      -- render's been going on a while: see 'takeWork')
+      bigger = pieceFactor calmPieceTime pace prPieceSize samplesAPixel * prPieceSize
+      units = map single coarseUnits ++ (if paced && bigger > size then gather bigger (w, h) fine else map single fine)
+      firsts = length coarseUnits + sum (map wkFirsts fine)
+  firstsLeft <- newMVar firsts
+  when (firsts == 0) prCovered
   gate <- newGate (if paced then samplesAhead pace <|> Just (4 * size * size) else Nothing)
   began <- getMonotonicTime
+  todo <- newMVar units
+  -- (when the first fine piece began, and the samples in them)
+  fineBegan <- newIORef Nothing
   samplesDrawn <- newMVar (0 :: Int)
-  forPool_ prConcurrency plan $ \(isFirst, rate, (x, pw), (y, ph)) -> do
-   let samples = pw * ph * (if rate > 0 then 4 else 1)
+  let next = do
+        now <- getMonotonicTime
+        modifyMVar todo (pure . takeWork (paced && now - began >= calmAfter))
+  forPoolFrom_ prConcurrency next $ \(Work nFirsts square rate xs@(x0, pw) ys@(y0, ph)) -> do
+   let samples = case square of
+         Just n -> (pw `div` n + 1) * (ph `div` n + 1)
+         Nothing -> pw * ph * (if rate > 0 then 4 else 1)
    throughGate gate samples $ do
     -- (once it's stale, the rest is skipped: the pieces being rendered
     -- still finish)
@@ -691,22 +770,67 @@ renderPassesInto Progressive{..} ImageTarget{..} BlockFunction{ bfBlock = fn, bf
         Just _ -> pure True
         Nothing -> prStale >>= \s -> s <$ when s (writeIORef abandoned True)
     unless stop $ do
-      let (x0, y0) = (size * x, size * y)
-      piece rate (x0, pw) (y0, ph)
-      modifyMVar_ samplesDrawn (pure . (+ samples))
-      prDrawn (ImagePiece x0 y0 pw ph)
-      when isFirst $ do
-        remaining <- modifyMVar firstsLeft (\n -> pure (n - 1, n - 1))
+      case square of
+        Just n -> coarsePass n xs ys >>= mapM_ prDrawn
+        Nothing -> do
+          now <- getMonotonicTime
+          atomicModifyIORef' fineBegan (\t -> (t <|> Just now, ()))
+          piece rate xs ys
+          modifyMVar_ samplesDrawn (pure . (+ samples))
+          prDrawn (ImagePiece x0 y0 pw ph (rate < 0))
+      when (nFirsts > 0) $ do
+        remaining <- modifyMVar firstsLeft (\n -> pure (n - nFirsts, n - nFirsts))
         when (remaining == 0) prCovered
-  forM_ bfPace $ \p -> do
+  forM_ bfPace $ \p -> readIORef fineBegan >>= mapM_ (\t -> do
     ended <- getMonotonicTime
     samples <- readMVar samplesDrawn
-    notePace p samples (ended - began)
+    notePace p samples (ended - t))
   readMVar gaveUp >>= \case
     Just why -> pure (Left why)
     Nothing -> readIORef abandoned >>= \case
       True -> pure (Right Nothing)
       False -> Right . Just <$> readMVar issuesVar
+
+-- | A piece of a render's work: how many of the first passes it is (see
+-- 'prCovered'), the squares' size, if it's the GPU's coarse pass, or else
+-- its pass's rate, and its columns (the first, and how many) and rows.
+data Work = Work
+  { wkFirsts :: !Int
+  , _wkSquare :: !(Maybe Int)
+  , wkRate :: !Int
+  , wkColumns :: !(Int, Int)
+  , wkRows :: !(Int, Int)
+  }
+
+-- | Some pieces; and the piece that's all of them, if they make one up.
+data WorkPieces = WorkPieces (Maybe Work) [Work]
+
+single :: Work -> WorkPieces
+single u = WorkPieces Nothing [u]
+
+-- | Gather the pieces of each pass into bigger ones, in an image of a size.
+gather :: Int -> (Int, Int) -> [Work] -> [WorkPieces]
+gather bigger (w, h) = concatMap pass . groupBy ((==) `on` wkRate)
+  where
+    pass us =
+      let place u = (fst (wkColumns u) `div` bigger, fst (wkRows u) `div` bigger)
+          groups = Map.fromListWith (flip (++)) [ (place u, [u]) | u <- us ]
+      in [ WorkPieces (whole q g) g | q <- nubOrd (map place us), Just g <- [Map.lookup q groups] ]
+    whole (c, r) g = case g of
+      u : _ : _ | sum [ snd (wkColumns x) * snd (wkRows x) | x <- g ] == bw * bh ->
+        Just u { wkFirsts = sum (map wkFirsts g), wkColumns = (bigger * c, bw), wkRows = (bigger * r, bh) }
+      _ -> Nothing
+      where bw = min bigger (w - bigger * c)
+            bh = min bigger (h - bigger * r)
+
+-- | The next piece to draw: whole, if they're to be drawn so, and none of
+-- its parts has been already.
+takeWork :: Bool -> [WorkPieces] -> ([WorkPieces], Maybe Work)
+takeWork calm = \case
+  [] -> ([], Nothing)
+  WorkPieces (Just u) _ : rest | calm -> (rest, Just u)
+  WorkPieces _ [] : rest -> takeWork calm rest
+  WorkPieces _ (u : us) : rest -> (WorkPieces Nothing us : rest, Just u)
 
 -- | Average each 2x2 block of a @bigW@-pixel-wide RGB8 buffer down to
 -- one pixel of a @w@-pixel-wide piece of one whose rows are @stride@

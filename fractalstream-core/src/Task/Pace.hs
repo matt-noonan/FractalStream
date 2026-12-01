@@ -14,6 +14,10 @@ module Task.Pace
   , readPace
   , notePace
   , pieceFactor
+  , pieceTime
+  , calmPieceTime
+  , calmAfter
+  , slowToCover
   , samplesAhead
     -- * A limit on work in progress
   , Gate
@@ -43,12 +47,13 @@ data RenderProgress = RenderProgress
 -- | Whether a new render may replace the one going on, or should wait, so
 -- that each gets to show something however fast they're asked for (by a
 -- drag, say). A render of a new view (which the old picture, moved, can
--- stand in for) waits a tenth of a second at most; one of new parameters,
+-- stand in for) waits a tenth of a second, and until the old one shows
+-- something everywhere, but three tenths at most; one of new parameters,
 -- until the old one shows something everywhere (and has had this long: the
 -- first argument, in seconds), or half a second.
 mayReplace :: Double -> RenderCause -> RenderProgress -> Bool
 mayReplace coveredFor cause RenderProgress{..} = rpFinished || case cause of
-  NewView -> rpElapsed >= 0.1
+  NewView -> (rpCovered && rpElapsed >= 0.1) || rpElapsed >= 0.3
   NewParameters -> (rpCovered && rpElapsed >= coveredFor) || rpElapsed >= 0.5
 
 -- | How long a backend takes to draw a sample of a viewer, going by its
@@ -70,20 +75,29 @@ notePace (Pace v) samples seconds = when (samples > 0 && seconds > 0) $ modifyMV
 
 -- | How big to make the pieces of a render, each way, as a multiple of the
 -- usual size: 4, or less if a piece (of that many samples a pixel) would
--- take longer than 'pieceTime', since a piece that's begun can't be
+-- take longer than this ('pieceTime'), since a piece that's begun can't be
 -- stopped. (Bigger pieces are fewer, and each costs a trip to the GPU.)
-pieceFactor :: Maybe Double -> Int -> Int -> Int
-pieceFactor Nothing _ _ = 2
-pieceFactor (Just pace) pieceSize samplesPerPixel =
-  fromMaybe 1 (find (\k -> pace * fromIntegral (samplesPerPixel * (k * pieceSize) * (k * pieceSize)) <= pieceTime) [4, 2])
+pieceFactor :: Double -> Maybe Double -> Int -> Int -> Int
+pieceFactor _ Nothing _ _ = 2
+pieceFactor longest (Just pace) pieceSize samplesPerPixel =
+  fromMaybe 1 (find (\k -> pace * fromIntegral (samplesPerPixel * (k * pieceSize) * (k * pieceSize)) <= longest) [4, 2])
 
 -- | How many samples to have the GPU working on at once: 'aheadTime' of
 -- work, so that a render that's dropped is out of the next one's way soon.
 samplesAhead :: Maybe Double -> Maybe Int
 samplesAhead pace = pace <&> \p -> max 1 (floor (min 1e9 (aheadTime / p)))
 
-pieceTime, aheadTime :: Double
+-- | Whether it'd take long to draw this many samples, at a pace.
+slowToCover :: Int -> Double -> Bool
+slowToCover samples pace = pace * fromIntegral samples > 0.2
+
+-- | How long a piece should take, at most; and once a render's been going
+-- on a while ('calmAfter') with nothing newer asked for, so that it's
+-- likely to be wanted whole.
+pieceTime, calmPieceTime, calmAfter, aheadTime :: Double
 pieceTime = 0.05
+calmPieceTime = 0.15
+calmAfter = 0.3
 aheadTime = 0.1
 
 -- | Lets work through while there's little enough of it in progress.

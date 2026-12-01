@@ -327,8 +327,12 @@ export interface Patch {
   cy: number;
   px: number;
   py: number;
+  /** Each is five: its left, top, width and height, and 1 if it's a coarse
+      pass (else 0). */
   rects: number[];
   pixels: ArrayBuffer;
+  /** Which parameters it's of (a number for each time they've changed). */
+  parameters: number;
   done: boolean;
 }
 

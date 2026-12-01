@@ -369,21 +369,23 @@ sphereToScreenWithin rmax g p =
   let (x, y, z) = homToVec (applyGlobe (inverseGlobe g) (vecToHom p))
       r = sqrt (x * x + y * y)
       pulled = if r == 0 then (rmax, 0) else (rmax * x / r, rmax * y / r)
-  in (if z >= 0 && r <= rmax then (x, y) else pulled, z >= 0)
+  in (if z >= 0 && r <= rmax then (x, y) else pulled, z >= 0 && r <= rmax)
 
 -- | For moving a picture of the globe from one view to another: given the
 -- old view, the new one and a radius (less than 1), a map from a screen
 -- point on the new view's globe to where the same point of the sphere is
 -- on the old view's screen, as 'sphereToScreenWithin' takes it (kept
--- within the radius), with whether the old view showed it. It's applied
+-- within the radius), with whether the old view showed it, within the radius. It's applied
 -- to every pixel, so the views are composed once, and each point worked
 -- out in plain numbers.
-globeReprojection :: Globe -> Globe -> Double -> (Double -> Double -> (Double, Double, Bool))
+globeReprojection :: Globe -> Globe -> Double -> (Double -> Double -> (Double, Double, Bool, Double))
 globeReprojection old new = applyGlobeReprojection (inverseGlobe old `composeGlobe` new)
 {-# INLINE globeReprojection #-}
 
 -- | 'globeReprojection', given the old view's inverse composed with the new.
-applyGlobeReprojection :: Globe -> Double -> (Double -> Double -> (Double, Double, Bool))
+-- With how much smaller (or larger) the picture there was, at least, in the
+-- direction it was smallest.
+applyGlobeReprojection :: Globe -> Double -> (Double -> Double -> (Double, Double, Bool, Double))
 applyGlobeReprojection (Globe (ar :+ ai) (br :+ bi) (cr :+ ci) (dr :+ di)) rmax =
   \ !x !y ->
     let !s = sqrt (max 0 (1 - x * x - y * y))
@@ -403,9 +405,12 @@ applyGlobeReprojection (Globe (ar :+ ai) (br :+ bi) (cr :+ ci) (dr :+ di)) rmax 
         !oy = 2 * pIm / n
         !seen = nb >= na
         !r2 = ox * ox + oy * oy
-    in if seen && r2 <= rmax * rmax then (ox, oy, True)
+        !oz = sqrt (max 0 (1 - r2))
+        -- (the map's own scale, on the sphere, and how it's foreshortened)
+        !scale = 2 * v / n * (if oz >= s then 1 else oz / s)
+    in if seen && r2 <= rmax * rmax then (ox, oy, True, scale)
        else let !r = sqrt r2
-            in if r == 0 then (rmax, 0, seen) else (rmax * ox / r, rmax * oy / r, seen)
+            in if r == 0 then (rmax, 0, False, 0) else (rmax * ox / r, rmax * oy / r, False, 0)
 {-# INLINE applyGlobeReprojection #-}
 
 -- | Where a point of the sphere is on the screen, if it's on the

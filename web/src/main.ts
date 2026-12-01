@@ -7,7 +7,7 @@
 import type { Request, Message, Layout, FieldLayout, Patch, ViewerInfo, SavedViews, SavedViewer,
               Shape, Handled, EventKind, Navigation, AutocolorGroup, AutocolorEdit } from "./protocol.js";
 import { drawLayers } from "./drawing.js";
-import { warp, moves } from "./warp.js";
+import { warp, moves, between, unmoved } from "./warp.js";
 import { ScriptEditor } from "./editor.js";
 import { pickFile, pickTableFile, droppedFile, chooseDestination, type Opened, type FileHandle } from "./files.js";
 import { Desk, menuButton, type MenuItem } from "./windows.js";
@@ -1273,18 +1273,41 @@ interface View { cx: number; cy: number; px: number; py: number }
 
 /** A picture of a view, and where (in the model) it shows all of what's
     there, if anywhere. */
-interface Picture { id: number; view: View; image: HTMLCanvasElement; covers: { x0: number; x1: number; y0: number; y1: number } | null }
+interface Picture { id: number; parameters: number; view: View; image: HTMLCanvasElement; covers: { x0: number; x1: number; y0: number; y1: number } | null }
 
 /** A render going on: its number (see Patch), view, image (the patches
     so far, until the latest ones are flushed onto it, from `data`), and
     where the patches not yet flushed are. */
 interface Pending {
   id: number;
+  parameters: number;
   view: View;
   image: HTMLCanvasElement;
   context: CanvasRenderingContext2D;
   data: ImageData;
   dirty: [number, number, number, number] | null;
+  /** Its coarse passes, apart (so that what's better goes over them). */
+  coarse: Layer | null;
+}
+
+/** Some of a render's patches: an image, and those not yet flushed onto it. */
+interface Layer {
+  image: HTMLCanvasElement;
+  context: CanvasRenderingContext2D;
+  data: ImageData;
+  dirty: [number, number, number, number] | null;
+}
+
+/** What renders that were dropped drew, together, in the last one's view:
+    shown, moved, where the last picture done shows nothing. */
+interface Fill { id: number; parameters: number; view: View; image: HTMLCanvasElement; qualities: HTMLCanvasElement }
+
+/** The quality of a coarse pass (see Actor.Viewer.Reprojection). */
+const coarseQuality = 0.25;
+
+function newLayer(width: number, height: number): Layer {
+  const image = el("canvas", { width, height });
+  return { image, context: image.getContext("2d")!, data: new ImageData(width, height), dirty: null };
 }
 
 /** How many times each picture's been drawn on (see warp). */
@@ -1311,6 +1334,7 @@ class ViewerView {
   private frame: Picture | null = null;
   /** The render going on, as it's drawn (see Patch). */
   private pending: Pending | null = null;
+  private fill: Fill | null = null;
   /** How to move the pictures to the view there is now (see "moved"). */
   private movedBy: Extract<Message, { type: "moved" }> | null = null;
   /** When the last turn (or move of the hyperbolic plane) was sent, if it's
@@ -1669,13 +1693,14 @@ class ViewerView {
     if (!this.pending || this.pending.id !== m.id) this.startRender(m);
     const p = this.pending!;
     const src = new Uint8ClampedArray(m.pixels);
-    const dst = p.data.data;
     let k = 0;
-    for (let r = 0; r < m.rects.length; r += 4) {
-      const [x, y, w, h] = m.rects.slice(r, r + 4);
+    for (let r = 0; r < m.rects.length; r += 5) {
+      const [x, y, w, h, coarse] = m.rects.slice(r, r + 5);
+      const layer = coarse ? (p.coarse ??= newLayer(m.width, m.height)) : p;
+      const dst = layer.data.data;
       for (let row = y; row < y + h; row++, k += 4 * w) dst.set(src.subarray(k, k + 4 * w), 4 * (row * m.width + x));
-      const d = p.dirty;
-      p.dirty = d ? [Math.min(d[0], x), Math.min(d[1], y), Math.max(d[2], x + w), Math.max(d[3], y + h)]
+      const d = layer.dirty;
+      layer.dirty = d ? [Math.min(d[0], x), Math.min(d[1], y), Math.max(d[2], x + w), Math.max(d[3], y + h)]
                   : [x, y, x + w, y + h];
     }
     if (m.done) this.finishRender();
@@ -1688,9 +1713,9 @@ class ViewerView {
       that was done. */
   private startRender(m: Patch) {
     const view = { cx: m.cx, cy: m.cy, px: m.px, py: m.py };
-    const image = el("canvas", { width: m.width, height: m.height });
-    this.pending = { id: m.id, view, image, context: image.getContext("2d")!,
-                     data: new ImageData(m.width, m.height), dirty: null };
+    this.keepDropped();
+    if (this.fill && this.fill.parameters !== m.parameters) this.fill = null;
+    this.pending = { id: m.id, parameters: m.parameters, view, ...newLayer(m.width, m.height), coarse: null };
     this.errorEl.hidden = true;
     if (!this.target) {
       if (this.saved) {
@@ -1719,17 +1744,68 @@ class ViewerView {
     const p = this.pending!;
     this.flush(p);
     const W = p.image.width, H = p.image.height, v = p.view;
-    this.frame = { id: p.id, view: v, image: p.image,
+    this.frame = { id: p.id, parameters: p.parameters, view: v, image: p.image,
                    covers: { x0: v.cx - (W / 2) * v.px, x1: v.cx + (W / 2) * v.px,
                              y0: v.cy - (H / 2) * v.py, y1: v.cy + (H / 2) * v.py } };
     this.pending = null;
+    this.fill = null;
     // (how many renders it's finished: for tests, and anyone curious)
     this.element.dataset.frames = String(Number(this.element.dataset.frames ?? 0) + 1);
     this.request();
   }
 
+  /** Whether its pictures are moved as its view is (see "moved"). */
+  private get curved() { return this.info.sphere || this.info.disk || this.info.halfPlane; }
+
+  /** How a render's picture is moved to the view there is now; null, if
+      that isn't known. */
+  private mapOf(id: number): number[] | null {
+    const by = this.movedBy;
+    return !by || id > by.latest ? unmoved : by.maps.find((m) => m.id === id)?.map ?? null;
+  }
+
+  /** The render going on is dropped: what it drew stays, where there was
+      nothing better. */
+  private keepDropped() {
+    const p = this.pending, by = this.movedBy;
+    if (!p || !this.curved || !by) return;
+    const W = p.image.width, H = p.image.height;
+    const image = el("canvas", { width: W, height: H }), qualities = el("canvas", { width: W, height: H });
+    const ctx = image.getContext("2d")!, qctx = qualities.getContext("2d")!;
+    // (an image's shape, as its quality)
+    const shape = (of: HTMLCanvasElement, quality: number) => {
+      const c = el("canvas", { width: W, height: H }), g = c.getContext("2d")!;
+      g.drawImage(of, 0, 0);
+      g.globalCompositeOperation = "source-in";
+      const v = Math.round(255 * quality);
+      g.fillStyle = `rgb(${v} ${v} ${v})`;
+      g.fillRect(0, 0, W, H);
+      return c;
+    };
+    if (p.coarse) {
+      this.flush(p.coarse);
+      ctx.drawImage(p.coarse.image, 0, 0);
+      qctx.drawImage(shape(p.coarse.image, coarseQuality), 0, 0);
+    }
+    const f = this.fill, from = f && this.mapOf(f.id), to = this.mapOf(p.id);
+    if (f && f.parameters === p.parameters && from && to) {
+      const map = between(from, to);
+      if (moves(map)) {
+        warp(ctx, by.kind, map, by.shading, f.image, 0, f.view, p.view, W, H, true, f.qualities);
+        warp(qctx, by.kind, map, by.shading, f.image, 0, f.view, p.view, W, H, true, f.qualities, true);
+      } else {
+        this.drawPicture(ctx, f.view, f.image, p.view, W, H);
+        this.drawPicture(qctx, f.view, f.qualities, p.view, W, H);
+      }
+    }
+    this.flush(p);
+    ctx.drawImage(p.image, 0, 0);
+    qctx.drawImage(shape(p.image, 1), 0, 0);
+    this.fill = { id: p.id, parameters: p.parameters, view: p.view, image, qualities };
+  }
+
   /** A render's patches so far, onto its image. */
-  private flush(p: Pending) {
+  private flush(p: Layer) {
     if (!p.dirty) return;
     const [x0, y0, x1, y1] = p.dirty;
     p.context.putImageData(p.data, 0, 0, x0, y0, x1 - x0, y1 - y0);
@@ -1740,14 +1816,15 @@ class ViewerView {
   /** Draw a picture where its points are in the view there is now: moved,
       on the sphere or in the hyperbolic plane, if the view has. */
   private drawMoved(ctx: CanvasRenderingContext2D, p: { id: number; view: View; image: HTMLCanvasElement },
-                    t: View, W: number, H: number, part: boolean) {
+                    t: View, W: number, H: number, part: boolean, quality: number | HTMLCanvasElement = 1) {
     const by = this.movedBy;
-    const since = !by || p.id > by.latest;
-    const map = since ? undefined : by.maps.find((m) => m.id === p.id)?.map;
+    const map = this.mapOf(p.id);
     // (where it would go isn't known: not where it was)
-    if (!since && !map) return;
-    if (by && map && moves(map)
-        && warp(ctx, by.kind, map, by.shading, p.image, versions.get(p.image) ?? 0, p.view, t, W, H, part)) return;
+    if (!map) return;
+    if (by && moves(map)
+        && warp(ctx, by.kind, map, by.shading, p.image, versions.get(p.image) ?? 0, p.view, t, W, H, part, quality)) return;
+    // (too deep a view to move it: a part of one can't stay where it was)
+    if (part && moves(map)) return;
     this.drawPicture(ctx, p.view, p.image, t, W, H);
   }
 
@@ -1788,11 +1865,15 @@ class ViewerView {
       const ctx = this.context;
       ctx.fillStyle = "#808080";
       ctx.fillRect(0, 0, W, H);
-      if (this.frame) this.drawMoved(ctx, this.frame, t, W, H, false);
-      if (this.pending) {
-        this.flush(this.pending);
-        this.drawMoved(ctx, this.pending, t, W, H, true);
-      }
+      const f = this.frame, p = this.pending, fill = this.curved ? this.fill : null;
+      if (p) { this.flush(p); if (p.coarse) this.flush(p.coarse); }
+      if (f) this.drawMoved(ctx, f, t, W, H, false);
+      if (p?.coarse) this.drawMoved(ctx, { id: p.id, view: p.view, image: p.coarse.image }, t, W, H, true, coarseQuality);
+      if (fill) this.drawMoved(ctx, fill, t, W, H, true, fill.qualities);
+      // (the last picture done, where it showed something, over those; where
+      // it didn't, what it's smeared to is under them)
+      if (f && this.curved && (p?.coarse || fill) && f.parameters === (p ?? fill)!.parameters) this.drawMoved(ctx, f, t, W, H, true);
+      if (p) this.drawMoved(ctx, p, t, W, H, true);
       const toPx = ([x, y]: [number, number]): [number, number] => [(x - t.cx) / t.px + W / 2, (t.cy - y) / t.py + H / 2];
       if (this.layers.length) drawLayers(ctx, this.layers, toPx, [t.px, t.py], this.density, this.layerPoints);
       if (this.path && this.path.length > 1) {
@@ -2140,7 +2221,7 @@ class ViewerView {
   moved(m: { cx: number; cy: number; px: number; py: number; sphere: boolean; disk: boolean; halfPlane: boolean }) {
     // (in the disk, the view of the hyperbolic plane may have moved too)
     if (m.sphere || this.info.sphere || m.disk) {
-      if (m.sphere !== this.info.sphere || m.halfPlane !== this.info.halfPlane) this.frame = null;
+      if (m.sphere !== this.info.sphere || m.halfPlane !== this.info.halfPlane) this.frame = this.fill = null;
       // (a path drawn on the globe, or on the plane before it, can't follow)
       this.path = null;
     }

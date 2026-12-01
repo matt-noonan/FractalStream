@@ -75,12 +75,12 @@ g.fractalstreamPostDrawing = (json: string, points: Float64Array) =>
 // rectangle after another, row by row.
 g.fractalstreamPostPatch = (viewer: number, id: number, width: number, height: number,
                             cx: number, cy: number, px: number, py: number,
-                            image: Uint8Array, rects: Int32Array, done: boolean) => {
+                            image: Uint8Array, rects: Int32Array, parameters: number, done: boolean) => {
   let size = 0;
-  for (let r = 0; r < rects.length; r += 4) size += rects[r + 2] * rects[r + 3] * 4;
+  for (let r = 0; r < rects.length; r += 5) size += rects[r + 2] * rects[r + 3] * 4;
   const rgba = new Uint8ClampedArray(size);
   let j = 0;
-  for (let r = 0; r < rects.length; r += 4) {
+  for (let r = 0; r < rects.length; r += 5) {
     const [x, y, w, h] = [rects[r], rects[r + 1], rects[r + 2], rects[r + 3]];
     for (let row = y; row < y + h; row++) {
       for (let i = 3 * (row * width + x), end = i + 3 * w; i < end; i += 3, j += 4) {
@@ -89,7 +89,7 @@ g.fractalstreamPostPatch = (viewer: number, id: number, width: number, height: n
     }
   }
   const patch: Patch = { type: "patch", viewer, id, width, height, cx, cy, px, py,
-                         rects: Array.from(rects), pixels: rgba.buffer, done };
+                         rects: Array.from(rects), pixels: rgba.buffer, parameters, done };
   send(patch, [patch.pixels]);
 };
 
