@@ -31,6 +31,9 @@
 module Actor.SavedTables
   ( SavedTable(..)
   , SavedTables
+  , EncodedTable(..)
+  , EncodedTables
+  , encodedTables
   , readSavedTables
   , writeSavedTables
   , tableFiles
@@ -78,7 +81,32 @@ data SavedTable = SavedTable
     -- ^ the packed elements (read from the archive as they're needed)
   , stSha256 :: Maybe String
     -- ^ what their SHA-256 should be, as the manifest says (in hex)
+  , stEncoded :: Maybe EncodedTable
+    -- ^ the files it was read from, if they're in an encoding that's only
+    --   for reading
   }
+
+-- | A table's files, as they were, in an encoding that's only for reading
+-- (a picture, or fixed point): they're written back as they are, as long
+-- as the table holds what's in them ('writeSavedTables').
+data EncodedTable = EncodedTable
+  { enDescription :: BL.ByteString
+  , enFile        :: FilePath
+    -- ^ its elements' file's name, as the description has it
+  , enBytes       :: BL.ByteString
+  , enType        :: String
+  , enSize        :: [Int]
+  , enOrigin      :: (Double, Double)
+  , enStep        :: (Double, Double)
+  , enSha256      :: String
+    -- ^ of its packed elements (not the file's bytes)
+  }
+
+type EncodedTables = Map String EncodedTable
+
+-- | The tables' files that are in encodings only for reading.
+encodedTables :: SavedTables -> EncodedTables
+encodedTables = Map.mapMaybe stEncoded
 
 type SavedTables = Map String SavedTable
 
@@ -147,7 +175,13 @@ readTableAt files path = do
   bytes <- case (tiEncoding, tiFixed) of
     (FixedTable, Just spec) -> decodeFixed spec tiSize bytes0
     _ -> convertBytes tiEncoding bytes0
-  pure (SavedTable tiType tiSize tiOrigin tiStep bytes tiSha256)
+  let encoded = EncodedTable { enDescription = described, enFile = tiFile, enBytes = bytes0
+                             , enType = tiType, enSize = tiSize, enOrigin = tiOrigin, enStep = tiStep
+                             , enSha256 = hex (SHA256.hashlazy bytes) }
+  pure SavedTable
+    { stType = tiType, stSize = tiSize, stOrigin = tiOrigin, stStep = tiStep
+    , stData = bytes, stSha256 = tiSha256
+    , stEncoded = case tiEncoding of { RawTable -> Nothing; _ -> Just encoded } }
   where
     -- (archive paths: always with /, whatever the platform)
     folderOf p = reverse (dropWhile (/= '/') (reverse p))
@@ -240,11 +274,24 @@ tableFiles base SavedTable{..} =
 
 -- | The @manifest:@ entries for these tables, and their files (each
 -- table's at @tables/<name>.yaml@ and @tables/<name>.bin@), to write into
--- a project's archive.
-writeSavedTables :: SavedTables -> (Value, [(FilePath, BL.ByteString)])
-writeSavedTables tables =
+-- a project's archive. One that still holds what its file did, which was in
+-- an encoding only for reading (those given), is written as it was.
+writeSavedTables :: EncodedTables -> SavedTables -> (Value, [(FilePath, BL.ByteString)])
+writeSavedTables encodings tables =
   ( object [ "tables" .= Map.fromList [ (name, "tables/" ++ name ++ ".yaml") | name <- Map.keys tables ] ]
-  , concat [ tableFiles ("tables/" ++ name) st | (name, st) <- Map.toList tables ] )
+  , concat [ filesOf name st | (name, st) <- Map.toList tables ] )
+  where
+    filesOf name st = case Map.lookup name encodings of
+      Just e | unchanged st e, fits name e ->
+        [ ("tables/" ++ name ++ ".yaml", enDescription e), ("tables/" ++ enFile e, enBytes e) ]
+      _ -> tableFiles ("tables/" ++ name) st
+    unchanged st e = stType st == enType e && stSize st == enSize e && stOrigin st == enOrigin e
+                     && stStep st == enStep e && hex (SHA256.hashlazy (stData st)) == enSha256 e
+    -- (its file's name is its own: just a name, and not another's)
+    fits name e =
+      let others = [ f | (n, _) <- Map.toList tables, n /= name
+                       , f <- [n ++ ".yaml", n ++ ".bin"] ++ [ enFile e' | Just e' <- [Map.lookup n encodings] ] ]
+      in notElem '/' (enFile e) && enFile e /= name ++ ".yaml" && enFile e `notElem` others
 
 hex :: BS.ByteString -> String
 hex = concatMap (\w -> (if w < 16 then ('0' :) else id) (showHex w "")) . BS.unpack
@@ -269,7 +316,8 @@ saveTable ty t = case ty of
       , stOrigin = tableOrigin t
       , stStep = tableStep t
       , stData = BL.fromStrict packed
-      , stSha256 = Nothing }
+      , stSha256 = Nothing
+      , stEncoded = Nothing }
   _ -> Nothing
 
 -- | Put saved tables back into the given tables, returning a warning for

@@ -13,7 +13,7 @@ import Actor.Script (overlayDrawLayer)
 import Actor.Layout (Dimensions(..), Layout(..), Label(..), UIVariable(..), TabItem(..), Field(..), layoutTables)
 import Language.Table (newTable, tableCellCount, writeCell, readCell, tableDims, tableOrigin)
 import Actor.SavedTables
-import Data.Zip (isZip, readZip)
+import Data.Zip (isZip, readZip, writeZip, Packing(..))
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.ByteString.Lazy.Char8 as BL8
 import GHC.Float (castWord64ToDouble)
@@ -905,6 +905,49 @@ on refresh:
       isZip plain `shouldBe` False
       projectFileName "saved.fsz" plain `shouldBe` "saved.fs"
       BS.isInfixOf "manifest:" plain `shouldBe` False
+
+    it "saves a table in a load-only encoding as it was, unless it's changed" $ do
+      let script = ["@config \"Configuration\"", "T : Table 1 of R", "U : Table 1 of R", "@viewer \"V\" over z", "pass"]
+          yaml f = "type: \"Table 1 of ℝ\"\nsize: [3]\norigin: [0.0, 0.0]\nstep: [1.0, 1.0]\nencoding: fixed\nfile: "
+                   ++ f ++ "\nbits: 8\ncomponents: 1\nranges: [[0, 10]]\n"
+          utf8 = BL.fromStrict . TE.encodeUtf8 . Text.pack
+          project = unlines (("format: 1" : "script: |" : map ("  " ++) script) ++ ["manifest:", "  tables:", "    T: tables/T.yaml", "    U: tables/U.yaml"])
+          tFiles = [ ("tables/T.yaml", utf8 (yaml "t-data.bin")), ("tables/t-data.bin", BL.pack [0, 128, 127])
+                   , ("tables/U.yaml", utf8 (yaml "U.bin")), ("tables/U.bin", BL.pack [255, 0, 0]) ]
+          encodedIn bytes = case readZip bytes of
+            Right entries -> [ (f, lookup f entries) | (f, _) <- tFiles ]
+            Left _ -> []
+          original = [ (f, Just b) | (f, b) <- tFiles ]
+      Right archive <- pure (writeZip Deflated (("project.fs", utf8 project) : tFiles))
+      Right ens <- parseEnsembleFromBytes "saved.fsz" (BL.toStrict archive)
+      -- (as its file had it: fsrun's preview, say)
+      asLoaded <- encodeEnsemble ens
+      encodedIn asLoaded `shouldBe` original
+      -- (loaded, and saved again, as the apps do)
+      warnings <- getDynamic (ensembleSavedTables ens) >>= \saved -> ensembleTables ens >>= \ts -> applySavedTables ts saved
+      warnings `shouldBe` []
+      let saveAgain e = ensembleTables e >>= captureTables >>= setValue' (ensembleSavedTables e) >> encodeEnsemble e
+      again <- saveAgain ens
+      encodedIn again `shouldBe` original
+      -- (and after an edit to the script)
+      Right new <- buildEnsembleFromScript (unlines (script ++ ["color <- red"]))
+      carryOverProjectState ens new
+      rebuilt <- saveAgain new
+      encodedIn rebuilt `shouldBe` original
+      -- (changed, it's saved raw; the other's still as it was)
+      Just t <- newTable RealType [3] (0, 0) (1, 1)
+      _ <- writeCell RealType t [2] 5
+      ensembleTables ens >>= \ts -> sequence_ [ setValue' v t | ("T", _, v) <- ts ]
+      changed <- saveAgain ens
+      Right entries <- pure (readZip changed)
+      maybe False (BS.isInfixOf "encoding: raw" . BL.toStrict) (lookup "tables/T.yaml" entries) `shouldBe` True
+      fmap BL.length (lookup "tables/T.bin" entries) `shouldBe` Just 24
+      lookup "tables/U.bin" entries `shouldBe` Just (BL.pack [255, 0, 0])
+      -- (and reads back)
+      Right reloaded <- parseEnsembleFromBytes "saved.fsz" changed
+      saved' <- getDynamic (ensembleSavedTables reloaded)
+      w' <- ensembleTables reloaded >>= \ts -> applySavedTables ts saved'
+      w' `shouldBe` []
 
     it "skips a saved table whose data isn't what its manifest says" $ do
       Right ens <- buildEnsembleFromScript (unlines
