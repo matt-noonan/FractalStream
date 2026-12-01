@@ -5,7 +5,8 @@
 // (Actor.Viewer.Reprojection), as the desktop does pixel by pixel.
 
 export interface WarpView { cx: number; cy: number; px: number; py: number }
-export type WarpKind = "sphere" | "disk" | "halfPlane";
+/** (the plane's: the screen plane just moved and scaled, whatever it shows) */
+export type WarpKind = "sphere" | "disk" | "halfPlane" | "plane";
 
 const vertex = `#version 300 es
 in vec2 p;
@@ -19,7 +20,7 @@ uniform vec2 size;     // the window's
 uniform vec4 from;     // the picture's view
 uniform vec2 picture;  // its size
 uniform vec2 a, b, c, d;  // the map: (a z + b) / (c z + d)
-uniform int kind;      // 0 the sphere, 1 the disk, 2 the half-plane
+uniform int kind;      // 0 the sphere, 1 the disk, 2 the half-plane, 3 the plane
 uniform float shading;
 uniform bool part;     // a render going on: only what it's drawn
 uniform sampler2D image;
@@ -39,11 +40,14 @@ void main() {
   vec2 s = to.xy + (gl_FragCoord.xy - size / 2.0) * to.zw;
   vec4 off = part ? vec4(0.0) : background;
   vec4 undrawn = part ? vec4(0.0) : vec4(vec3(128.0 / 255.0), 1.0);
-  bool on = kind == 2 ? s.y > 0.0 : dot(s, s) < 1.0;
+  bool on = kind == 3 || (kind == 2 ? s.y > 0.0 : dot(s, s) < 1.0);
   if (!on) { color = off; return; }
   vec2 o;
   float relit = 1.0, scale;
-  if (kind == 0) {
+  if (kind == 3) {
+    o = s;
+    scale = 1.0;
+  } else if (kind == 0) {
     // (see applyGlobeReprojection, in Actor.Viewer.Sphere)
     float v = 1.0 + sqrt(max(0.0, 1.0 - dot(s, s)));
     vec2 A = cmul(a, s) + b * v, B = cmul(c, s) + d * v;
@@ -148,7 +152,11 @@ function bind(gl: WebGL2RenderingContext, image: HTMLCanvasElement, version: num
 export function warp(ctx: CanvasRenderingContext2D, kind: WarpKind, map: number[], shading: number,
                      image: HTMLCanvasElement, version: number, from: WarpView, to: WarpView,
                      W: number, H: number, part: boolean, quality: number | HTMLCanvasElement = 1, asQuality = false): boolean {
-  if (Math.min(from.px, from.py, to.px, to.py) < 2e-6) return false;
+  if (kind === "plane") {
+    // (in the new view's pixels, about its center: at any depth)
+    from = { cx: (from.cx - to.cx) / to.px, cy: (from.cy - to.cy) / to.py, px: from.px / to.px, py: from.py / to.py };
+    to = { cx: 0, cy: 0, px: 1, py: 1 };
+  } else if (Math.min(from.px, from.py, to.px, to.py) < 2e-6) return false;
   if (context === undefined) context = start();
   if (!context || context.gl.isContextLost()) return false;
   const { canvas, gl, uniform } = context;
@@ -170,7 +178,7 @@ export function warp(ctx: CanvasRenderingContext2D, kind: WarpKind, map: number[
   gl.uniform4f(uniform("from"), from.cx, from.cy, from.px, from.py);
   gl.uniform2f(uniform("picture"), image.width, image.height);
   ["a", "b", "c", "d"].forEach((n, k) => gl.uniform2f(uniform(n), map[2 * k], map[2 * k + 1]));
-  gl.uniform1i(uniform("kind"), kind === "sphere" ? 0 : kind === "disk" ? 1 : 2);
+  gl.uniform1i(uniform("kind"), ["sphere", "disk", "halfPlane", "plane"].indexOf(kind));
   gl.uniform1f(uniform("shading"), shading);
   gl.uniform1i(uniform("part"), part ? 1 : 0);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
