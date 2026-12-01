@@ -162,7 +162,7 @@ scope.addEventListener("message", async (e: MessageEvent<Request>) => {
       case "globeZoom": await engine.fs_globe_zoom(r.viewer, r.sx, r.sy, r.factor); break;
       case "diskDrag": await engine.fs_disk_drag(r.viewer, r.fx, r.fy, r.tx, r.ty); break;
       case "set": await engine.fs_set(r.name, r.text); break;
-      case "view": await engine.fs_view(r.viewer, r.cx, r.cy, r.pixelSize, r.width, r.height, ...(r.covered ?? [0, 0, 0, 0])); break;
+      case "view": await engine.fs_view(r.viewer, r.cx, r.cy, r.pixelSize, r.width, r.height); break;
       case "resize": await engine.fs_resize(r.viewer, r.width, r.height); break;
       case "smoothing": await engine.fs_smoothing(r.on); break;
       case "density": await engine.fs_density(r.value); break;

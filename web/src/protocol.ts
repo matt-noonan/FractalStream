@@ -56,12 +56,8 @@ export type Request =
       screen plane to another (the disk's drawing, in its radii, y up). */
   | { type: "diskDrag"; viewer: number; fx: number; fy: number; tx: number; ty: number }
   | { type: "set"; name: string; text: string }
-  /** Move, zoom, or resize a viewer: with where (in the new view's
-      pixels: left, top, right and bottom, the last two not included) the
-      page still shows the last picture, moved into the new view, if it
-      does anywhere. */
-  | { type: "view"; viewer: number; cx: number; cy: number; pixelSize: number; width: number; height: number;
-      covered: [number, number, number, number] | null }
+  /** Move, zoom, or resize a viewer. */
+  | { type: "view"; viewer: number; cx: number; cy: number; pixelSize: number; width: number; height: number }
   | { type: "resize"; viewer: number; width: number; height: number }
   /** Whether a viewer is smoothed (four samples a pixel) to begin with. */
   | { type: "smoothing"; on: boolean }

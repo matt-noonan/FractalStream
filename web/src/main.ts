@@ -1271,9 +1271,8 @@ function fieldResult(key: string, error: string | null, color?: string | null) {
 
 interface View { cx: number; cy: number; px: number; py: number }
 
-/** A picture of a view, and where (in the model) it shows all of what's
-    there, if anywhere. */
-interface Picture { id: number; parameters: number; view: View; image: HTMLCanvasElement; covers: { x0: number; x1: number; y0: number; y1: number } | null }
+/** A picture of a view (of some parameters). */
+interface Picture { id: number; parameters: number; view: View; image: HTMLCanvasElement }
 
 /** A render going on: its number (see Patch), view, image (the patches
     so far, until the latest ones are flushed onto it, from `data`), and
@@ -1743,19 +1742,14 @@ class ViewerView {
   private finishRender() {
     const p = this.pending!;
     this.flush(p);
-    const W = p.image.width, H = p.image.height, v = p.view;
-    this.frame = { id: p.id, parameters: p.parameters, view: v, image: p.image,
-                   covers: { x0: v.cx - (W / 2) * v.px, x1: v.cx + (W / 2) * v.px,
-                             y0: v.cy - (H / 2) * v.py, y1: v.cy + (H / 2) * v.py } };
+    const v = p.view;
+    this.frame = { id: p.id, parameters: p.parameters, view: v, image: p.image };
     this.pending = null;
     this.fill = null;
     // (how many renders it's finished: for tests, and anyone curious)
     this.element.dataset.frames = String(Number(this.element.dataset.frames ?? 0) + 1);
     this.request();
   }
-
-  /** Whether its pictures are moved as its view is (see "moved"). */
-  private get curved() { return this.info.sphere || this.info.disk || this.info.halfPlane; }
 
   /** How a render's picture is moved to the view there is now; null, if
       that isn't known. */
@@ -1768,7 +1762,7 @@ class ViewerView {
       nothing better. */
   private keepDropped() {
     const p = this.pending, by = this.movedBy;
-    if (!p || !this.curved || !by) return;
+    if (!p) return;
     const W = p.image.width, H = p.image.height;
     const image = el("canvas", { width: W, height: H }), qualities = el("canvas", { width: W, height: H });
     const ctx = image.getContext("2d")!, qctx = qualities.getContext("2d")!;
@@ -1790,9 +1784,10 @@ class ViewerView {
     const f = this.fill, from = f && this.mapOf(f.id), to = this.mapOf(p.id);
     if (f && f.parameters === p.parameters && from && to) {
       const map = between(from, to);
-      if (moves(map)) {
-        warp(ctx, by.kind, map, by.shading, f.image, 0, f.view, p.view, W, H, true, f.qualities);
-        warp(qctx, by.kind, map, by.shading, f.image, 0, f.view, p.view, W, H, true, f.qualities, true);
+      const kind = by && moves(map) ? by.kind : "plane", shading = by?.shading ?? 0;
+      if (kind !== "plane" || !sameView(f.view, p.view)) {
+        warp(ctx, kind, map, shading, f.image, 0, f.view, p.view, W, H, true, f.qualities);
+        warp(qctx, kind, map, shading, f.image, 0, f.view, p.view, W, H, true, f.qualities, true);
       } else {
         this.drawPicture(ctx, f.view, f.image, p.view, W, H);
         this.drawPicture(qctx, f.view, f.qualities, p.view, W, H);
@@ -1825,6 +1820,9 @@ class ViewerView {
         && warp(ctx, by.kind, map, by.shading, p.image, versions.get(p.image) ?? 0, p.view, t, W, H, part, quality)) return;
     // (too deep a view to move it: a part of one can't stay where it was)
     if (part && moves(map)) return;
+    // (just scaled: only what's still good enough, as when it's moved)
+    if (part && p.view.px / t.px > 1.001
+        && warp(ctx, "plane", map, 0, p.image, versions.get(p.image) ?? 0, p.view, t, W, H, true, quality)) return;
     this.drawPicture(ctx, p.view, p.image, t, W, H);
   }
 
@@ -1865,14 +1863,14 @@ class ViewerView {
       const ctx = this.context;
       ctx.fillStyle = "#808080";
       ctx.fillRect(0, 0, W, H);
-      const f = this.frame, p = this.pending, fill = this.curved ? this.fill : null;
+      const f = this.frame, p = this.pending, fill = this.fill;
       if (p) { this.flush(p); if (p.coarse) this.flush(p.coarse); }
       if (f) this.drawMoved(ctx, f, t, W, H, false);
       if (p?.coarse) this.drawMoved(ctx, { id: p.id, view: p.view, image: p.coarse.image }, t, W, H, true, coarseQuality);
       if (fill) this.drawMoved(ctx, fill, t, W, H, true, fill.qualities);
       // (the last picture done, where it showed something, over those; where
       // it didn't, what it's smeared to is under them)
-      if (f && this.curved && (p?.coarse || fill) && f.parameters === (p ?? fill)!.parameters) this.drawMoved(ctx, f, t, W, H, true);
+      if (f && (p?.coarse || fill) && f.parameters === (p ?? fill)!.parameters) this.drawMoved(ctx, f, t, W, H, true);
       if (p) this.drawMoved(ctx, p, t, W, H, true);
       const toPx = ([x, y]: [number, number]): [number, number] => [(x - t.cx) / t.px + W / 2, (t.cy - y) / t.py + H / 2];
       if (this.layers.length) drawLayers(ctx, this.layers, toPx, [t.px, t.py], this.density, this.layerPoints);
@@ -1937,20 +1935,7 @@ class ViewerView {
     }
     this.waiting = { since: performance.now(), after: this.latest };
     this.sent = { view: { ...t }, width, height };
-    send({ type: "view", viewer: this.info.id, cx: t.cx, cy: t.cy, pixelSize: t.px, width, height,
-           covered: this.covered(t, width, height) });
-  }
-
-  /** Where (in pixels of a view, of a size) the picture shows all of what
-      it covers: none of it on the sphere, whose globe may have turned. */
-  private covered(t: View, W: number, H: number): [number, number, number, number] | null {
-    const c = this.frame?.covers;
-    if (!c || this.info.sphere) return null;
-    const left = Math.max(0, Math.ceil((c.x0 - t.cx) / t.px + W / 2 - 1e-6));
-    const right = Math.min(W, Math.floor((c.x1 - t.cx) / t.px + W / 2 + 1e-6));
-    const top = Math.max(0, Math.ceil((t.cy - c.y1) / t.py + H / 2 - 1e-6));
-    const bottom = Math.min(H, Math.floor((t.cy - c.y0) / t.py + H / 2 + 1e-6));
-    return right > left && bottom > top ? [left, top, right, bottom] : null;
+    send({ type: "view", viewer: this.info.id, cx: t.cx, cy: t.cy, pixelSize: t.px, width, height });
   }
 
   /** The pointer's position in the canvas's pixels. */
