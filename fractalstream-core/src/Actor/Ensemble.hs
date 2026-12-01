@@ -65,7 +65,7 @@ import Actor.Viewer.Disk
 import Actor.Viewer.Group
 import Actor.Metadata
 import Actor.SavedValues
-import Actor.SavedTables (SavedTables, readSavedTables, writeSavedTables, applySavedTables)
+import Actor.SavedTables (SavedTables, EncodedTables, encodedTables, EncodedTable(..), readSavedTables, writeSavedTables, applySavedTables)
 import Data.Zip (isZip, readZip, writeZip, Packing(..))
 import qualified Data.ByteString.Lazy as BL
 import System.FilePath (takeExtension, dropExtension)
@@ -206,6 +206,9 @@ data Ensemble = Ensemble
     -- this, so their data can go); and, when it's saved, the tables to
     -- save with it ('encodeEnsemble'). A project whose script doesn't
     -- build keeps them, to save them as its file had them.
+  , ensembleTableEncodings :: Variable EncodedTables
+    -- ^ The files of those that were in an encoding only for reading, to
+    -- save them in, if they haven't changed.
   }
 
 contextValuesChanged :: SomeContext DynamicValue -> Dynamic ()
@@ -302,6 +305,10 @@ loadProjectBytes path bytes = case projectArchive bytes of
         hPutStrLn stderr ("warning: " ++ quoted path ++ ": ignoring its `tables:`: a project's tables "
                           ++ "should be stored in a .fsz archive.")
       setValue' (ensembleSavedTables ens) saved
+      -- (worked out now, so that their data needn't be kept for it)
+      let encodings = encodedTables saved
+      forM_ encodings (\e -> enSha256 e `seq` pure ())
+      setValue' (ensembleTableEncodings ens) encodings
       -- An unreadable `autocolor:` only costs its colors, which will be
       -- given out again as they're needed.
       forM_ (KM.lookup "autocolor" o) $ \v -> do
@@ -400,7 +407,7 @@ scriptOnlyEnsemble src choices =
            <*> newVariable src <*> newVariable Map.empty <*> pure False
            <*> newVariable noMetadata <*> newVariable choices <*> pure Map.empty
            <*> pure [] <*> (newAutocolorState >>= newVariable) <*> newVariable KM.empty
-           <*> newVariable Map.empty
+           <*> newVariable Map.empty <*> newVariable Map.empty
 
 -- | A unified-script project can still carry a sibling top-level
 -- `scenarios:` key. Reading it has nothing to do with the unified-script
@@ -469,6 +476,7 @@ carryOverProjectState from to = do
   setValue' (ensembleMetadata to) =<< getDynamic (ensembleMetadata from)
   setValue' (ensembleFrontendProperties to) =<< getDynamic (ensembleFrontendProperties from)
   setValue' (ensembleAutocolor to) =<< getDynamic (ensembleAutocolor from)
+  setValue' (ensembleTableEncodings to) =<< getDynamic (ensembleTableEncodings from)
   -- A table the edited script still declares, with the same name and
   -- type, keeps what it holds. (Tables have no field, so the values
   -- carried over below don't include them.)
@@ -602,7 +610,8 @@ encodeEnsembleWith packing ens = do
     then pure []
     else (\v -> [("scenarios", v)]) <$> encodeValue scenarios
   tables <- getDynamic (ensembleSavedTables ens)
-  let (manifest, files) = writeSavedTables tables
+  encodings <- getDynamic (ensembleTableEncodings ens)
+  let (manifest, files) = writeSavedTables encodings tables
       manifestKV = [ ("manifest", manifest) | not (Map.null tables) ]
       rest = KM.union (KM.fromList (metadataKV ++ colorizersKV ++ autocolorKV ++ scenariosKV ++ manifestKV))
                       frontendProperties
@@ -1175,8 +1184,9 @@ buildWithValidTargets configGroups viewers tools viewerTitles = do
           autocolorVar    <- newAutocolorState >>= newVariable
           frontendVar     <- newVariable KM.empty
           tablesVar       <- newVariable Map.empty
+          encodingsVar    <- newVariable Map.empty
           pure (Right (Ensemble configVar viewersVar scenariosVar sourceScriptVar defaultsVar True
-                                metadataVar choicesVar Map.empty [] autocolorVar frontendVar tablesVar))
+                                metadataVar choicesVar Map.empty [] autocolorVar frontendVar tablesVar encodingsVar))
 
 
 ------------------------------------------------------------

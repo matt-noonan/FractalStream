@@ -98,7 +98,7 @@ sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
 | `size` | its size along each dimension |
 | `origin` | the point at the center of cell (1, 1), the table's **top left** cell |
 | `step` | a cell's width and height, both positive: columns go right, and rows go *down* the plane (cell `(j, k)` is centered at `origin + ((j - 1) step_x, -(k - 1) step_y)`) |
-| `encoding` | how the file holds the elements: `raw` (below), or, only for reading, `png`, `jpeg` (a `Table 2 of Color` as a picture) or `fixed` (below); a version of FractalStream refuses one it doesn't know. FractalStream itself only writes `raw` |
+| `encoding` | how the file holds the elements: `raw` (below), or, only for reading, `png`, `jpeg` (a `Table 2 of Color` as a picture) or `fixed` (below); a version of FractalStream refuses one it doesn't know. FractalStream itself only writes `raw`, but a table read from another encoding is saved as it was, files and all, if it hasn't changed |
 | `file` | the file holding the elements, beside the description |
 | `sha256` | the SHA-256 of that file's bytes (inflated, in an archive), in hex; FractalStream checks it, and refuses a table whose data doesn't match |
 
@@ -171,6 +171,9 @@ For a sense of the sizes: the Per_6 atlas's `Table 3 of (ℂ × ℂ)` of size
 in 16 bits, and its pictures are the same.
 
 ## Changes
+
+- 2026-12-01: a table in a load-only encoding is saved as it was, if it
+  hasn't changed (it used to be saved `raw`).
 
 - 2026-11-26: the load-only `fixed` encoding.
 
