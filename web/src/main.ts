@@ -207,7 +207,7 @@ async function linkMade(m: Extract<Message, { type: "share" }>) {
 function showLink(link: string) {
   const text = el("textarea", { className: "link-text", value: link, readOnly: true, rows: 4 });
   const done = el("button", { type: "button", textContent: "Done" });
-  const dialog = el("div", { className: "page-dialog", role: "dialog" },
+  const dialog = el("div", { className: "page-dialog", role: "dialog", tabIndex: -1 },
     el("div", { className: "page-dialog-box" },
       el("div", { className: "form-title", textContent: "A link to this project" }),
       el("p", { textContent: "Copy it to share the project as it is now:" }),
@@ -368,7 +368,7 @@ function ask(title: string, text: string, labels: string[], focus: number): Prom
       b.addEventListener("click", () => { dialog.remove(); resolve(i); });
       return b;
     });
-    const dialog = el("div", { className: "page-dialog", role: "dialog" },
+    const dialog = el("div", { className: "page-dialog", role: "dialog", tabIndex: -1 },
       el("div", { className: "page-dialog-box" },
         el("div", { className: "form-title", textContent: title }),
         el("p", { textContent: text }),
@@ -415,7 +415,7 @@ function showDetails(m: Extract<Message, { type: "details" }>) {
   cancelButton.addEventListener("click", close);
   okButton.addEventListener("click", ok);
   title.addEventListener("keydown", (e) => { if (e.key === "Enter") ok(); });
-  const element = el("div", { className: "page-dialog", role: "dialog" },
+  const element = el("div", { className: "page-dialog", role: "dialog", tabIndex: -1 },
     el("div", { className: "page-dialog-box details-dialog" },
       el("div", { className: "form-title", textContent: "Project details" }),
       el("label", { className: "form-field" }, el("span", { textContent: "Title:" }), title),
@@ -465,7 +465,7 @@ function askSaveTables(tables: TableSummary["tables"], initially: boolean): Prom
     };
     const withButton = button("Save with tables", true);
     const withoutButton = button("Save without tables", false);
-    const dialog = el("div", { className: "page-dialog", role: "dialog" },
+    const dialog = el("div", { className: "page-dialog", role: "dialog", tabIndex: -1 },
       el("div", { className: "page-dialog-box" },
         el("div", { className: "form-title", textContent: "Save table data?" }),
         el("p", { textContent: "This project's tables hold data:" }),

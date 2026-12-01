@@ -350,6 +350,7 @@ body {
 .autocolor-empty { color: var(--muted); margin: 4px; }
 
 /* A question over the whole page (main.ts's askSaveTables) */
+.page-dialog:focus { outline: none; }
 .page-dialog {
   position: fixed; inset: 0; z-index: 200000; display: flex; align-items: center; justify-content: center;
   background: rgba(0, 0, 0, .25); padding: 16px;
