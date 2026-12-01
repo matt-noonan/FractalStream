@@ -19,7 +19,9 @@ module FractalStream.Backends
   , effectiveOrder
   , backendPreference
   , Decline(..)
+  , compilesBehind
   , RenderReport(..)
+  , preparingBackend
   , describeRenderReport
   , describeDeclines
   ) where
@@ -104,8 +106,16 @@ backendPreference = unsafePerformIO (newVariable defaultBackendOrder)
 {-# NOINLINE backendPreference #-}
 
 -- | Why a backend won't draw a viewer, a view of it, or a render.
-newtype Decline = Decline String
+data Decline
+  = Decline String
+  | Preparing
+    -- ^ it's still compiling the viewer: not yet
   deriving (Eq, Show)
+
+-- | Whether a backend compiles viewers in the background, another drawing
+-- them meanwhile: the GPU's, whose drivers can take long over it.
+compilesBehind :: BackendId -> Bool
+compilesBehind = (/= Cpu)
 
 -- | Which backend drew a render, and why the ones before it didn't
 -- (those the platform has: one it lacks isn't tried, or mentioned).
@@ -115,6 +125,13 @@ data RenderReport = RenderReport
   , rrDeclined :: [(BackendId, Decline)]
   } deriving (Eq, Show)
 
+-- | The backend that would draw a render, but for still being prepared.
+preparingBackend :: RenderReport -> Maybe BackendId
+preparingBackend RenderReport{..} = case [ b | (b, Preparing) <- rrDeclined ] of
+  -- (it may have been waited for after all)
+  b : _ | isJust rrBackend, rrBackend /= Just b -> Just b
+  _ -> Nothing
+
 -- | A message for the user when no backend would draw a viewer.
 describeRenderReport :: RenderReport -> Maybe String
 describeRenderReport RenderReport{..} = case rrBackend of
@@ -123,5 +140,6 @@ describeRenderReport RenderReport{..} = case rrBackend of
 
 -- | Why each backend declined, in a sentence.
 describeDeclines :: [(BackendId, Decline)] -> String
-describeDeclines [] = "none is available"
-describeDeclines ds = intercalate "; " [ backendLabel b ++ ": " ++ why | (b, Decline why) <- ds ]
+describeDeclines ds = case nub [ (b, why) | (b, Decline why) <- ds ] of
+  [] -> "none is available"
+  whys -> intercalate "; " [ backendLabel b ++ ": " ++ why | (b, why) <- whys ]

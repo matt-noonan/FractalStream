@@ -2296,8 +2296,8 @@ async function backends() {
           `its "Draw with" menu lists just the backends: ${labels}`);
   if (noGpu) c.check(await items.filter({ hasText: "GPU, double-float" }).first().getAttribute("title") === noGpu,
                      `a greyed-out GPU says why on hover (${noGpu})`);
-  c.check(!(await checkedOf(items, "CPU")) && !(await checkedOf(items, "GPU, double-float")),
-          "nothing's checked, to start with: the order in Preferences");
+  c.check((await checkedOf(items, "CPU")) === !!noGpu && (await checkedOf(items, "GPU, double-float")) === !noGpu,
+          "the one drawing it is checked, to start with");
   c.check(await items.filter({ hasText: "GPU, double-float" }).first().isDisabled() === !!noGpu,
           noGpu ? "the GPU's backends can't be chosen" : "the GPU's backends can be chosen");
   await items.filter({ hasText: /^CPU/ }).first().click();
@@ -2309,7 +2309,7 @@ async function backends() {
   await items.filter({ hasText: /^CPU/ }).first().click();
   await page.waitForTimeout(300);
   const back = await page.evaluate((id) => window.__sent.filter((r) => r.type === "viewerBackend" && r.viewer === id).pop(), pp);
-  c.check(back?.backend === null, "choosing it again unchecks it: the order in Preferences, again");
+  c.check(back?.backend === null, "choosing it again is the order in Preferences, again");
 
   // the order, in Preferences
   await app.backToLibrary();

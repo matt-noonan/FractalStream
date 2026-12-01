@@ -22,6 +22,10 @@ module Actor.Viewer
   , ViewerChain(..)
   , Renderer(..)
   , viewerRenderer
+  , meanwhileRenderer
+  , preparingTime
+  , whenPrepared
+  , viewerDeclines
   , viewerBackends
   , runRenderer
   , ViewerIssues(..)
@@ -103,6 +107,7 @@ import Data.Containers.ListUtils (nubOrd)
 import Data.Function (on)
 import Data.List (groupBy)
 import Task.Pace
+import Task.Later
 import Actor.Viewer.Reprojection (coarseQuality)
 import Task.Block (progressivePlan)
 import Language.Parser.SourceRange
@@ -553,7 +558,7 @@ data ImageTarget = ImageTarget
 -- done the image is just what 'renderViewerBufferAt' renders, to the
 -- byte. Nothing, if it's abandoned ('prStale').
 renderProgressively :: Progressive -> Viewer -> IO (Either String (Maybe RenderedBuffer))
-renderProgressively pr Viewer{..} = viewerRenderer Viewer{..} >>= \case
+renderProgressively pr Viewer{..} = meanwhileRenderer Viewer{..} >>= \case
     Left err -> pure (Left err)
     Right renderer -> do
       Dimensions (w, h) <- getDynamic vSize
@@ -1032,7 +1037,7 @@ cpuViewer (ViewerFunction bind) = CompiledViewer $ \args -> do
 
 -- | A viewer compiled (on demand, once) by each of the platform's
 -- backends ('bViewerCompilers'), or why that backend declined it.
-newtype ViewerChain env = ViewerChain [(BackendId, IO (Either Decline (CompiledViewer env)))]
+newtype ViewerChain env = ViewerChain [(BackendId, Later (Either Decline (CompiledViewer env)))]
 
 -- | A render's backends, in the order to try them ('runRenderer'): each
 -- one's block function, with the render's values bound, or why it
@@ -1041,16 +1046,64 @@ newtype Renderer = Renderer [(BackendId, IO (Either Decline BlockFunction))]
 
 -- | A viewer's renderer for its configuration's values now, in its order
 -- ('effectiveOrder'); or why the viewer can't render now (a configuration
--- value has an error).
+-- value has an error). It waits for a backend to compile the viewer, for
+-- as long as that takes.
 viewerRenderer :: Viewer -> IO (Either String Renderer)
-viewerRenderer Viewer{..} = case vCodeWithArgs of
+viewerRenderer = viewerRendererWith (\_ -> fmap Just . await)
+
+-- | 'viewerRenderer', for the screen: a backend that's taking a while to
+-- compile the viewer ('preparingTime') is passed over meanwhile ('Preparing'),
+-- and no other that does so in the background is started. If none of the
+-- rest will draw it, it's waited for after all.
+meanwhileRenderer :: Viewer -> IO (Either String Renderer)
+meanwhileRenderer viewer = do
+  preparing <- newIORef False
+  let quick :: forall a. BackendId -> Later a -> IO (Maybe a)
+      quick b later
+        | compilesBehind b = do
+            waiting <- readIORef preparing
+            r <- if waiting then resultSoFar later else awaitUntil preparingTime later
+            when (isNothing r) (writeIORef preparing True)
+            pure r
+        | otherwise = Just <$> await later
+  first' <- viewerRendererWith quick viewer
+  anyway <- viewerRenderer viewer
+  pure $ do
+    Renderer tries <- first'
+    Renderer waited <- anyway
+    pure (Renderer (tries ++ [ t | t@(b, _) <- waited, compilesBehind b ]))
+
+-- | How long (in seconds) a backend has to compile a viewer before another
+-- draws it meanwhile.
+preparingTime :: Double
+preparingTime = 0.3
+
+viewerRendererWith :: (forall a. BackendId -> Later a -> IO (Maybe a)) -> Viewer -> IO (Either String Renderer)
+viewerRendererWith obtain Viewer{..} = case vCodeWithArgs of
   CodeWithArgs getArgs _ (ViewerChain chain) -> getArgs >>= \case
     Left err -> pure (Left err)
     Right args -> do
       order <- effectiveOrder <$> getDynamic backendPreference <*> getDynamic vBackendOverride
       pure $ Right $ Renderer
-        [ (b, compiled >>= traverse (\(CompiledViewer bind) -> bind args))
+        [ (b, obtain b compiled >>= maybe (pure (Left Preparing)) (traverse (\(CompiledViewer bind) -> bind args)))
         | b <- order, Just compiled <- [lookup b chain] ]
+
+-- | Do something once a backend has compiled a viewer (or won't).
+whenPrepared :: Viewer -> BackendId -> IO () -> IO ()
+whenPrepared Viewer{..} b act = case vCodeWithArgs of
+  CodeWithArgs _ _ (ViewerChain chain) -> forM_ (lookup b chain) (`whenDone` act)
+
+-- | The backends known not to draw a viewer, and why: those that have
+-- declined to compile it, and those that declined the last render.
+viewerDeclines :: Viewer -> Maybe RenderReport -> IO [(BackendId, Decline)]
+viewerDeclines Viewer{..} report = case vCodeWithArgs of
+  CodeWithArgs _ _ (ViewerChain chain) -> do
+    compiled <- fmap concat . forM chain $ \(b, later) -> resultSoFar later <&> \case
+      Just (Left why) -> [(b, why)]
+      _ -> []
+    let rendered = [ (b, why) | Just RenderReport{..} <- [report], (b, why@(Decline _)) <- rrDeclined
+                              , Just b /= rrBackend, b `notElem` map fst compiled ]
+    pure (compiled ++ rendered)
 
 -- | The backends a viewer can be drawn with (the platform's).
 viewerBackends :: Viewer -> [BackendId]

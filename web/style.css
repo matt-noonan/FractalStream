@@ -204,6 +204,10 @@ body {
   background: rgba(0, 0, 0, .7); color: #ffb3a8; font: 12px/1.35 ui-monospace, monospace; white-space: pre-wrap;
 }
 .viewer-error.warning { color: #ffd479; }
+.viewer-preparing {
+  position: absolute; left: 50%; top: 8px; transform: translateX(-50%); padding: 4px 10px; border-radius: 6px;
+  background: rgba(0, 0, 0, .7); color: #eee; font-size: 12px; white-space: nowrap; pointer-events: none;
+}
 .field input[type=color] { width: 32px; height: 26px; padding: 0 2px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); }
 
 @font-face { font-family: "DejaVu Sans"; src: url("DejaVuSans.ttf") format("truetype"); }

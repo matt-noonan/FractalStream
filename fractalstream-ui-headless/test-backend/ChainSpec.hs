@@ -18,6 +18,7 @@ import Backends (withBackend)
 import Data.DynamicValue (getDynamic, setValue)
 import FractalStream.Backends
 
+import Control.Concurrent (forkIO, newEmptyMVar, putMVar, readMVar, takeMVar, threadDelay)
 import Control.Exception (bracket)
 import Control.Monad (forM_)
 import qualified Data.ByteString as BS
@@ -121,6 +122,46 @@ spec = describe "a viewer's backends" $ do
           img <- progressively smooth v >>= either fail (maybe (fail "abandoned") pure)
           rbReport img `shouldBe` declined
           bytes img >>= (`shouldBe` expected)
+
+  describe "when the first is still compiling it" $ do
+    -- (it draws red, once the gate's open)
+    let slowly gate _ compiler = ViewerCompiler $ \autocolor code ->
+          readMVar gate >> compileViewer (drawsRed compiler) autocolor code
+        begun gate = withOrder defaultBackendOrder . withChain True [(GpuDf64, slowly gate ()), (GpuF32, drawsRed)]
+    it "is drawn by the CPU meanwhile, and by it once it's ready" $ do
+      gate <- newEmptyMVar
+      begun gate $ \v -> do
+        img <- progressively False v >>= either fail (maybe (fail "abandoned") pure)
+        rbReport img `shouldBe` RenderReport (Just Cpu) [(GpuDf64, Preparing)]
+        preparingBackend (rbReport img) `shouldBe` Just GpuDf64
+        viewerDeclines v (Just (rbReport img)) >>= (`shouldBe` [])
+        told <- newEmptyMVar
+        whenPrepared v GpuDf64 (putMVar told ())
+        putMVar gate ()
+        takeMVar told
+        img' <- progressively False v >>= either fail (maybe (fail "abandoned") pure)
+        rbReport img' `shouldBe` RenderReport (Just GpuDf64) []
+        BS.take 3 <$> bytes img' >>= (`shouldBe` BS.pack [0xff, 0, 0])
+    it "is waited for by a picture to save" $ do
+      gate <- newEmptyMVar
+      begun gate $ \v -> do
+        _ <- forkIO (threadDelay 600000 >> putMVar gate ())
+        img <- renderViewerBuffer False v >>= either fail pure
+        rbReport img `shouldBe` RenderReport (Just GpuDf64) []
+    it "is waited for on the screen, too, if nothing else will draw it" $ do
+      gate <- newEmptyMVar
+      withOrder defaultBackendOrder $ withChain False [(GpuDf64, slowly gate ()), (GpuF32, declinesScript)] $ \v -> do
+        _ <- forkIO (threadDelay 600000 >> putMVar gate ())
+        img <- progressively False v >>= either fail (maybe (fail "abandoned") pure)
+        rrBackend (rbReport img) `shouldBe` Just GpuDf64
+        preparingBackend (rbReport img) `shouldBe` Nothing
+  it "are known not to draw a viewer once they've declined it, whatever's drawn it since" $
+    withOrder defaultBackendOrder $ withChain True [(GpuDf64, declinesScript)] $ \v -> do
+      _ <- progressively False v
+      setValue (vBackendOverride v) (Just Cpu)
+      img <- progressively False v >>= either fail (maybe (fail "abandoned") pure)
+      rbReport img `shouldBe` RenderReport (Just Cpu) []
+      viewerDeclines v (Just (rbReport img)) >>= (`shouldBe` [(GpuDf64, Decline "can't compile it")])
 
   it "are tried in the app's order" $
     withOrder [GpuF32, Cpu, GpuDf64] $ withChain True [(GpuF32, drawsRed)] $ \v -> do

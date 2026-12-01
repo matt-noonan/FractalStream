@@ -7,7 +7,8 @@
  * scope is the device's, so two threads' work would see each other's
  * errors), but a block's run doesn't hold it while the GPU draws: each
  * block costs a round trip to the GPU, so the render threads' blocks are
- * in flight together. And a block waits by polling without blocking,
+ * in flight together. Nor does a compile, while the driver works on it
+ * (half a second, for a big shader, on an M5): see fsgpu_compile. And a block waits by polling without blocking,
  * napping 50 us between polls: wgpu's blocking poll took about 1.2 ms
  * more a block (on an M5: 1.45 ms a 64x64 block, against 0.24 ms, and
  * 0.07 ms with blocks from several threads at once).
@@ -336,7 +337,26 @@ done:
   return err;
 }
 
-/* A WGSL module, compiled: a pipeline, or NULL and why not (in *err). */
+static WGPUComputePipeline make_pipeline(WGPUShaderModule module) {
+  WGPUComputePipelineDescriptor cd = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;
+  cd.layout = pipeline_layout;
+  cd.compute.module = module;
+  cd.compute.entryPoint = (WGPUStringView){ "main", WGPU_STRLEN };
+  return wgpuDeviceCreateComputePipeline(device, &cd);
+}
+
+/* How many compiles have been begun, and ended, without the lock: their
+ * errors can turn up in another call's scopes (see fsgpu_run). */
+static atomic_uint compiles_begun, compiles_ended;
+
+/* A WGSL module, compiled: a pipeline, or NULL and why not (in *err).
+ *
+ * The driver's part, making the pipeline, can take long (seconds, some
+ * shaders on some drivers), so it's done without the lock, that others
+ * may draw meanwhile. So it's not in error scopes of its own, and an error
+ * in it goes to another call's, or to on_uncaptured: whether there was one
+ * is asked afterwards, by using the pipeline (which dispatches nothing);
+ * and if so, what it was, by making it again, with the lock. */
 WGPUComputePipeline fsgpu_compile(const char *source, char **err) {
   take_lock();
   WGPUComputePipeline pipeline = NULL;
@@ -348,12 +368,31 @@ WGPUComputePipeline fsgpu_compile(const char *source, char **err) {
   WGPUShaderModuleDescriptor md = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
   md.nextInChain = &wgsl.chain;
   WGPUShaderModule module = wgpuDeviceCreateShaderModule(device, &md);
-  WGPUComputePipelineDescriptor cd = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;
-  cd.layout = pipeline_layout;
-  cd.compute.module = module;
-  cd.compute.entryPoint = (WGPUStringView){ "main", WGPU_STRLEN };
-  pipeline = wgpuDeviceCreateComputePipeline(device, &cd);
   *err = scopes_end();
+  if (!*err) {
+    atomic_fetch_add(&compiles_begun, 1);
+    give_lock();
+    pipeline = make_pipeline(module);
+    take_lock();
+    scopes_begin();
+    WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(device, NULL);
+    WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(enc, NULL);
+    wgpuComputePassEncoderSetPipeline(pass, pipeline);
+    wgpuComputePassEncoderEnd(pass);
+    wgpuComputePassEncoderRelease(pass);
+    WGPUCommandBuffer cmds = wgpuCommandEncoderFinish(enc, NULL);
+    wgpuCommandEncoderRelease(enc);
+    if (cmds) wgpuCommandBufferRelease(cmds);
+    char *invalid = scopes_end();
+    if (invalid) {
+      free(invalid);
+      wgpuComputePipelineRelease(pipeline);
+      scopes_begin();
+      pipeline = make_pipeline(module);
+      *err = scopes_end();
+    }
+    atomic_fetch_add(&compiles_ended, 1);
+  }
   if (module) wgpuShaderModuleRelease(module);
   if (*err && pipeline) { wgpuComputePipelineRelease(pipeline); pipeline = NULL; }
 done:
@@ -418,15 +457,14 @@ void fsgpu_release_buffer(WGPUBuffer b) {
 /* A block: the kernel with its arguments and tables (NULL: none), these
  * parameters (80 bytes), over width x height pixels; its pixels into rgb
  * (3 bytes each, rows), their issues or'ed into *issues. NULL, or why
- * it couldn't. */
-/* A block: its pixels as RGB rows, and their issues. With a palette (a
+ * it couldn't. With a palette (a
  * kernel that looks autocolors up), the points it noted to add go in
  * `misses` (misses_bytes of them), read back with the pixels. */
-char *fsgpu_run(WGPUComputePipeline pipeline, WGPUBuffer args, WGPUBuffer tables,
-                const uint8_t *params, uint32_t width, uint32_t height,
-                uint8_t *rgb, uint32_t *issues,
-                const uint32_t *palette_words, uint32_t npalette,
-                uint8_t *misses, uint32_t misses_bytes) {
+static char *run_block(WGPUComputePipeline pipeline, WGPUBuffer args, WGPUBuffer tables,
+                       const uint8_t *params, uint32_t width, uint32_t height,
+                       uint8_t *rgb, uint32_t *issues,
+                       const uint32_t *palette_words, uint32_t npalette,
+                       uint8_t *misses, uint32_t misses_bytes) {
   take_lock();
   char *err = NULL;
   if (lost) { err = copy_string(lost); goto done; }
@@ -513,6 +551,24 @@ char *fsgpu_run(WGPUComputePipeline pipeline, WGPUBuffer args, WGPUBuffer tables
 done:
   give_lock();
   return err;
+}
+
+/* (an error while something's compiled without the lock may be its, not
+ * the block's: it's drawn again, once that's over) */
+char *fsgpu_run(WGPUComputePipeline pipeline, WGPUBuffer args, WGPUBuffer tables,
+                const uint8_t *params, uint32_t width, uint32_t height,
+                uint8_t *rgb, uint32_t *issues,
+                const uint32_t *palette_words, uint32_t npalette,
+                uint8_t *misses, uint32_t misses_bytes) {
+  unsigned ended = atomic_load(&compiles_ended);
+  char *err = run_block(pipeline, args, tables, params, width, height, rgb, issues,
+                        palette_words, npalette, misses, misses_bytes);
+  unsigned begun = atomic_load(&compiles_begun);
+  if (!err || begun == ended) return err;
+  while ((int)(atomic_load(&compiles_ended) - begun) < 0) nap();
+  free(err);
+  return run_block(pipeline, args, tables, params, width, height, rgb, issues,
+                   palette_words, npalette, misses, misses_bytes);
 }
 
 /* Whether shaders can have f64s (after fsgpu_init). */
