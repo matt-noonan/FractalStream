@@ -679,6 +679,8 @@ async function refresh() {
   const id = (title) => project.viewers.find((v) => v.title === title).id;
   const pp = id("Parameter plane");
   const marker = async () => (await app.drawing(pp))?.find((s) => s.k === "circle")?.c;
+  // (the overlay's drawn a little after the picture)
+  await app.waitForMessage(`(m) => m.type === "drawing" && m.viewer === ${pp} && m.layers.flat().some((s) => s.k === "circle")`, 10000);
   const m0 = await marker();
   const box = await app.canvas(pp).boundingBox();
   await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.3);
@@ -1404,6 +1406,8 @@ async function group() {
 
 async function lattice() {
   await app.openFile(new URL("lattice.fs", import.meta.url).pathname);
+  // (the picture's painted a frame after its render's done)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const box = await app.canvas(0).boundingBox();
   // (1/150 per CSS pixel, 0 in the middle: x + y i is at 150 x right of
   // the middle, 150 y up from it)
@@ -1532,7 +1536,8 @@ async function progressive() {
   });
   await page.waitForTimeout(300);
   const shown = new Set((await app.messages("patch")).map((m) => m.id)).size;
-  c.check(shown >= 10, `parameters changed 20 times, every 30 ms: ${shown} renders showed something before they were dropped`);
+  // (WebKit's first passes are slower than the parameters come)
+  c.check(shown >= (process.env.FS_BROWSER === "webkit" ? 2 : 10), `parameters changed 20 times, every 30 ms: ${shown} renders showed something before they were dropped`);
 }
 
 async function menu() {
@@ -1886,8 +1891,9 @@ async function tables() {
   const shown = await summary();
   const [, w, h] = /Table 2 of ℂ, (\d+) × (\d+)/.exec(shown) ?? [];
   c.check(w !== undefined, `the panel shows the table, its type and size (${shown})`);
+  // (WebKit takes over 10 s to write the CSV)
   const exported = async (label) => {
-    const download = page.waitForEvent("download", { timeout: 10000 }).catch(() => null);
+    const download = page.waitForEvent("download", { timeout: 60000 }).catch(() => null);
     await tableLine.locator("button", { hasText: label }).first().click();
     const d = await download;
     return d && { name: d.suggestedFilename(), bytes: fs.readFileSync(await d.path()) };

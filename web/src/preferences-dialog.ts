@@ -36,7 +36,7 @@ export function showPreferences() {
   const done = el("button", { type: "button", textContent: "Done" });
   const close = () => { dialog.remove(); open = null; };
   done.addEventListener("click", close);
-  const dialog = el("div", { className: "page-dialog", role: "dialog" },
+  const dialog = el("div", { className: "page-dialog", role: "dialog", tabIndex: -1 },
     el("div", { className: "page-dialog-box prefs-dialog" },
       el("div", { className: "form-title", textContent: "Preferences" }),
       chooser, body,

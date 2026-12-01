@@ -29,7 +29,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLEl
     says otherwise. */
 function dialog(title: string, escape: () => boolean = () => true): { box: HTMLElement; close: () => void } {
   const box = el("div", { className: "page-dialog-box" }, el("div", { className: "form-title", textContent: title }));
-  const outer = el("div", { className: "page-dialog", role: "dialog" }, box);
+  const outer = el("div", { className: "page-dialog", role: "dialog", tabIndex: -1 }, box);
   const close = () => outer.remove();
   outer.addEventListener("keydown", (e) => { if (e.key === "Escape" && escape()) { e.preventDefault(); close(); } });
   document.body.append(outer);
