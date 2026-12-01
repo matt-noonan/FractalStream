@@ -24,6 +24,24 @@ async function fetchBytes(name: string): Promise<ArrayBuffer> {
   return response.arrayBuffer();
 }
 
+// The engine. It's made first, before the kernel workers, so that its
+// memory is: WebKit has a few memories that can grow in place (to a
+// process), and gives them out in the order they're made; any other is
+// copied, all of it, each time it grows, which a garbage collection does a
+// megabyte at a time (so that one took about 0.8 s, instead of 25 ms). It's
+// started below, once there's what it uses.
+const wasi = new WASI(["fractalstream-web"], [], [
+  new OpenFile(new File([])),
+  ConsoleStdout.lineBuffered((line) => console.log(line)),
+  ConsoleStdout.lineBuffered((line) => console.warn(line)),
+], { debug: false });
+const __exports: Record<string, any> = {};
+const glue = await import(here("fractalstream-web.js").href);
+const { instance } = await WebAssembly.instantiate(await fetchBytes("fractalstream-web.wasm"), {
+  ghc_wasm_jsffi: glue.default(__exports),
+  wasi_snapshot_preview1: wasi.wasiImport,
+});
+
 // The kernel workers: one per core, keeping one core for this thread and
 // one for the page.
 const workerCount = Math.max(1, (navigator.hardwareConcurrency || 2) - 2);
@@ -105,18 +123,7 @@ g.fractalstreamPostMovieFrame = (index: number, total: number, width: number, he
   send({ type: "movieFrame", index, total, width, height, pixels: rgba.buffer }, [rgba.buffer]);
 };
 
-// The engine.
-const wasi = new WASI(["fractalstream-web"], [], [
-  new OpenFile(new File([])),
-  ConsoleStdout.lineBuffered((line) => console.log(line)),
-  ConsoleStdout.lineBuffered((line) => console.warn(line)),
-], { debug: false });
-const __exports: Record<string, any> = {};
-const glue = await import(here("fractalstream-web.js").href);
-const { instance } = await WebAssembly.instantiate(await fetchBytes("fractalstream-web.wasm"), {
-  ghc_wasm_jsffi: glue.default(__exports),
-  wasi_snapshot_preview1: wasi.wasiImport,
-});
+// (the engine, made above)
 Object.assign(__exports, instance.exports);
 wasi.initialize(instance as unknown as { exports: { memory: WebAssembly.Memory; _initialize: () => unknown } });
 const engine = instance.exports as any;
