@@ -90,6 +90,7 @@ module Actor.Viewer.Sphere
     -- * Defaults
   , defaultSpherePixelSize
   , sphereBackground
+  , unknownGlobe
     -- * A viewer's code, on the sphere
   , sphereViewName
   , globeMobiusNames
@@ -384,7 +385,8 @@ globeReprojection old new = applyGlobeReprojection (inverseGlobe old `composeGlo
 
 -- | 'globeReprojection', given the old view's inverse composed with the new.
 -- With how much smaller (or larger) the picture there was, at least, in the
--- direction it was smallest.
+-- direction it was smallest; for a point that wasn't shown there, 0 if
+-- it's only too near the rim, or -1 if it was on the far side.
 applyGlobeReprojection :: Globe -> Double -> (Double -> Double -> (Double, Double, Bool, Double))
 applyGlobeReprojection (Globe (ar :+ ai) (br :+ bi) (cr :+ ci) (dr :+ di)) rmax =
   \ !x !y ->
@@ -410,7 +412,8 @@ applyGlobeReprojection (Globe (ar :+ ai) (br :+ bi) (cr :+ ci) (dr :+ di)) rmax 
         !scale = 2 * v / n * (if oz >= s then 1 else oz / s)
     in if seen && r2 <= rmax * rmax then (ox, oy, True, scale)
        else let !r = sqrt r2
-            in if r == 0 then (rmax, 0, False, 0) else (rmax * ox / r, rmax * oy / r, False, 0)
+                !none = if seen then 0 else -1
+            in if r == 0 then (rmax, 0, False, none) else (rmax * ox / r, rmax * oy / r, False, none)
 {-# INLINE applyGlobeReprojection #-}
 
 -- | Where a point of the sphere is on the screen, if it's on the
@@ -727,6 +730,14 @@ circleOnScreen proj c r =
         GlobeProjection _ -> map (homToScreen proj) (sphereCircle 96 c r)
         HyperbolicProjection model _ _ -> map (projectToScreen proj) (hyperbolicCircle model 96 (homPlane c) r)
   in (splitRuns pts, all (maybe False (const True)) pts)
+
+-- | The color, at a point of the screen, of a globe that's not been drawn
+-- yet: light grey, shaded as it'll be ('globeLight').
+unknownGlobe :: Double -> (Double, Double) -> Color
+unknownGlobe shading p = let g = round (unknownGrey * globeLight shading p) in rgbToColor (g, g, g)
+
+unknownGrey :: Double
+unknownGrey = 200
 
 -- | The size of a pixel (in units of the sphere's radius) that a sphere
 -- viewer starts with, unless its script says: the globe fills most of

@@ -12,14 +12,14 @@ spec = do
   describe "replacing a render" $ do
     let at elapsed = RenderProgress False False elapsed
     it "waits for nothing once it's finished" $ forM_ [NewView, NewParameters] $ \c ->
-      mayReplace 0.1 c (RenderProgress True True 0) `shouldBe` True
+      mayReplace (Patience 0.1 0.1) c (RenderProgress True True 0) `shouldBe` True
     it "of a view, waits a tenth of a second, and until it's covered, or three" $ do
-      map (mayReplace 0.1 NewView . at) [0.1, 0.2, 0.3] `shouldBe` [False, False, True]
-      map (\t -> mayReplace 0.1 NewView (RenderProgress False True t)) [0.05, 0.1] `shouldBe` [False, True]
+      map (mayReplace (Patience 0.1 0.1) NewView . at) [0.1, 0.2, 0.3] `shouldBe` [False, False, True]
+      map (\t -> mayReplace (Patience 0.1 0.1) NewView (RenderProgress False True t)) [0.05, 0.1] `shouldBe` [False, True]
     it "of parameters, waits until it's covered, or half a second" $ do
-      map (mayReplace 0.1 NewParameters . at) [0.1, 0.4, 0.5] `shouldBe` [False, False, True]
-      map (\t -> mayReplace 0.1 NewParameters (RenderProgress False True t)) [0.05, 0.1] `shouldBe` [False, True]
-      mayReplace 0 NewParameters (RenderProgress False True 0.01) `shouldBe` True
+      map (mayReplace (Patience 0.1 0.1) NewParameters . at) [0.1, 0.4, 0.5] `shouldBe` [False, False, True]
+      map (\t -> mayReplace (Patience 0.1 0.1) NewParameters (RenderProgress False True t)) [0.05, 0.1] `shouldBe` [False, True]
+      mayReplace (Patience 0.1 0) NewParameters (RenderProgress False True 0.01) `shouldBe` True
 
   describe "a pace" $ do
     it "has bigger pieces the faster it draws" $

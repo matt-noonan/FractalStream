@@ -343,8 +343,8 @@ import GHC.Clock (getMonotonicTime)
 import qualified Data.Set as Set
 import Foreign.Marshal.Array (withArrayLen)
 import Task.Concurrent (renderConcurrency)
-import Actor.Viewer.Reprojection (reprojection, reprojectionEntries, Pictures, noPictures, pictureBegun, pictureDone, mapPictures, pictureViews, pictureDoneView, shownIn, coarseQuality)
-import Task.Pace (RenderCause(..), RenderProgress(..), mayReplace)
+import Actor.Viewer.Reprojection (reprojection, reprojectionEntries, Pictures, noPictures, pictureBegun, pictureDone, mapPictures, pictureViews, pictureDoneView, coarseQuality, Qualities(..), qualitiesOf, movedQualities, betterOf, goodOver)
+import Task.Pace (RenderCause(..), RenderProgress(..), Patience(..), mayReplace)
 
 ------------------------------------------------------------------------
 -- Talking to the page
@@ -454,12 +454,10 @@ data ViewerState = ViewerState
     --   'postMoved')
   , vsParameters :: IORef Int
     -- ^ how many times a render's been asked for of anything but a new view
-  , vsFills :: IORef (Int, [((Model, (Int, Int)), Set.Set (Int, Int))])
-    -- ^ the views of the latest renders that were dropped once they showed
-    --   something everywhere, since the last one done, each with the pieces
-    --   it drew itself (the rest were shown already, less well); and
-    --   'vsParameters' then. With the last one done, they're what the page
-    --   shows, moved, wherever they did
+  , vsFill :: IORef (Maybe (Int, Qualities))
+    -- ^ what renders that were dropped since the last one done drew, as the
+    --   page keeps it (moved as each is dropped): how good it is, and
+    --   'vsParameters' then
   , vsPictureOf :: IORef (Maybe Int)
     -- ^ 'vsParameters', as the last render done (the page's picture) began
   , vsMovingView :: IORef Bool
@@ -924,10 +922,10 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
     moving <- newIORef False
     parameters <- newIORef 0
     pictureOf <- newIORef Nothing
-    fills <- newIORef (0, [])
+    fill <- newIORef Nothing
     pictures <- newIORef noPictures
     overlayRefresh <- newIORef False
-    let vs = ViewerState k viewer signal cause pictures parameters fills pictureOf moving tool draw overlayRefresh toolRefresh running lock posting renders smooth history
+    let vs = ViewerState k viewer signal cause pictures parameters fill pictureOf moving tool draw overlayRefresh toolRefresh running lock posting renders smooth history
     tid <- forkIO (renderLoop vs)
     drawTid <- forkIO (drawingLoop vs)
     unwatch <- onParameterChanges viewer $ do
@@ -1087,7 +1085,7 @@ setIsometry vs iso = do
         HyperbolicShape hm d u -> m { modelShape = HyperbolicShape hm d (reduce u) }
         _ -> m
   atomicModifyIORef' (vsPictures vs) (\ps -> (mapPictures (first reduced) ps, ()))
-  atomicModifyIORef' (vsFills vs) (\(n, ms) -> ((n, [ (first reduced m, ps) | (m, ps) <- ms ]), ()))
+  atomicModifyIORef' (vsFill vs) (\f -> (fmap (fmap (\q -> q { qView = reduced (qView q) })) f, ()))
   setValue (vIsometry (vsViewer vs)) (reduce iso)
 
 -- | The size of the pieces a viewer's image is rendered in, in its pixels
@@ -1127,27 +1125,19 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
   Dimensions (w, h) <- getDynamic (vSize viewer)
   -- (its picture, for the page to move)
   model <- viewerModel viewer
-  (fillsOf, fills) <- readIORef (vsFills vs)
+  fill <- readIORef (vsFill vs)
   lastDone <- pictureDoneView <$> readIORef (vsPictures vs)
-  let sources =
-        [ (q, has, old, size, r) | (q, has, (old, size)) <- [ (1, \_ _ -> True, d) | Just d <- [lastDone], pictureOf == Just parameters ]
-                                         ++ [ (coarseQuality, \i j -> (floor i `div` webPieceSize, floor j `div` webPieceSize) `Set.member` ps, f)
-                                            | fillsOf == parameters, (f, ps) <- fills ]
-                   , Just r <- [reprojection old model] ]
-      -- (whether one of them shows a point of the window; a piece's corners
-      -- and middle stand for all of it)
-      seenAt x y =
-        let (cx, cy) = modelCenter model
-            (px, py) = modelPixelDim model
-            s = (cx + (x - fromIntegral w / 2) * px, cy - (y - fromIntegral h / 2) * py)
-        in any (\(q, has, old, size, r) -> shownIn size q has old model r s) sources
-      pieceEdge n q = fromIntegral (min n (q * webPieceSize)) :: Double
-      (columns, rows) = ((w - 1) `div` webPieceSize + 1, (h - 1) `div` webPieceSize + 1)
-      corners = Map.fromList [ ((c, r), seenAt (pieceEdge w c) (pieceEdge h r)) | c <- [0 .. columns], r <- [0 .. rows] ]
+  let -- (what the page shows of them, moved)
+      keptFill = [ q | Just (n, q) <- [fill], n == parameters ]
+      whole = [ qualitiesOf d size (\_ _ -> 1) | Just (d, size) <- [lastDone], pictureOf == Just parameters ]
+      kept = movedQualities (whole ++ keptFill) model (w, h)
       movedShown = Set.fromList
-        [ (c, r) | not (null sources), c <- [0 .. columns - 1], r <- [0 .. rows - 1]
-                 , and [ Map.findWithDefault False q corners | q <- [(c, r), (c + 1, r), (c, r + 1), (c + 1, r + 1)] ]
-                 , seenAt ((pieceEdge w c + pieceEdge w (c + 1)) / 2) ((pieceEdge h r + pieceEdge h (r + 1)) / 2) ]
+        [ (c, r) | not (null whole && null keptFill)
+                 , c <- [0 .. (w - 1) `div` webPieceSize], r <- [0 .. (h - 1) `div` webPieceSize]
+                 , let (x, y) = (c * webPieceSize, r * webPieceSize)
+                 , goodOver kept (x, y) (min webPieceSize (w - x), min webPieceSize (h - y)) ]
+  -- (how good what it's drawn itself is, of each piece)
+  own <- newIORef (Map.empty :: Map.Map (Int, Int) Double)
   atomicModifyIORef' (vsPictures vs) (\ps -> (pictureBegun renderId (model, (w, h)) ps, ()))
   concurrency <- renderConcurrency
   started <- getMonotonicTime
@@ -1171,6 +1161,9 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
                     (fst rbPixelSize) (snd rbPixelSize) p rp (n `div` 5) parameters done
       pieceDrawn p = readIORef imageRef >>= mapM_ (\image -> do
         modifyIORef' drawn (Set.insert p)
+        modifyIORef' own (\m -> foldl' (\m' cell -> Map.insertWith max cell (if ipCoarse p then coarseQuality else 1) m') m
+          [ (c, r) | c <- [ipX p `div` webPieceSize .. (ipX p + ipWidth p - 1) `div` webPieceSize]
+                   , r <- [ipY p `div` webPieceSize .. (ipY p + ipHeight p - 1) `div` webPieceSize] ])
         now <- getMonotonicTime
         due <- readIORef lastPatch <&> \case
           Nothing -> now - started >= renderHold
@@ -1186,7 +1179,7 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
           cause <- readIORef (vsCause vs)
           soFar <- readIORef coveredYet
           now <- getMonotonicTime
-          let replace = mayReplace 0 cause (RenderProgress False soFar (now - started))
+          let replace = mayReplace (Patience 0.1 0) cause (RenderProgress False soFar (now - started))
           when replace $ do
             posted <- isJust <$> readIORef lastPatch
             unless posted $ readIORef imageRef >>= mapM_ (\image -> do
@@ -1210,15 +1203,17 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
     -- it drew, to show until then)
     Right (Right Nothing) -> do
       readIORef drawn >>= \rest -> unless (Set.null rest) $ readIORef imageRef >>= mapM_ (`patch` False)
-      whole <- readIORef coveredYet
-      when whole $ atomicModifyIORef' (vsFills vs) (\(n, ms) ->
-        ((parameters, take 8 (((model, (w, h)), Set.fromList [ (c, r) | c <- [0 .. columns - 1], r <- [0 .. rows - 1] ] `Set.difference` movedShown)
-                             : (if n == parameters then ms else []))), ()))
+      -- (which is what the page keeps: the fill there was, moved, and this)
+      mine <- readIORef own
+      let cellAt x y = Map.findWithDefault 0 (x, y) mine
+          near n a = [ q | q <- [(a - 1) `div` webPieceSize, a `div` webPieceSize], q >= 0, q * webPieceSize < n ]
+          ownAt x y = minimum (1 : [ cellAt c r | c <- near w x, r <- near h y ])
+      writeIORef (vsFill vs) (Just (parameters, betterOf (movedQualities keptFill model (w, h)) (qualitiesOf model (w, h) ownAt)))
     Right (Right (Just image)) -> do
       patch image True
       -- (the page's pictures, from now on, are this and any later ones)
       atomicModifyIORef' (vsPictures vs) (\ps -> (pictureDone renderId ps, ()))
-      writeIORef (vsFills vs) (parameters, [])
+      writeIORef (vsFill vs) Nothing
       -- (what the script ran into, if anything: magenta pixels, said why)
       forM_ (describeRenderIssues (rbReport image) (rbIssues image)) $ \message -> post $ Aeson.object
         [ "type" .= ("viewerIssues" :: Text.Text), "viewer" .= k, "message" .= message ]

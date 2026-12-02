@@ -1304,6 +1304,22 @@ interface Fill { id: number; parameters: number; view: View; image: HTMLCanvasEl
 /** The quality of a coarse pass (see Actor.Viewer.Reprojection). */
 const coarseQuality = 0.25;
 
+/** A globe that's not been drawn yet: light grey, shaded (see unknownGlobe,
+    in Actor.Viewer.Sphere), on the background. */
+function blankGlobe(t: View, W: number, H: number, shading: number): HTMLCanvasElement {
+  const image = el("canvas", { width: W, height: H });
+  const ctx = image.getContext("2d")!, data = ctx.createImageData(W, H), px = data.data;
+  const n = Math.sqrt(4.25);
+  for (let j = 0, k = 0; j < H; j++) for (let i = 0; i < W; i++, k += 4) {
+    const x = t.cx + (i - W / 2) * t.px, y = t.cy - (j - H / 2) * t.py, r2 = x * x + y * y;
+    const light = r2 > 1 ? 0 : 1 - shading * (1 - ((-x + y + 1.5 * Math.sqrt(1 - r2)) / n + 1) / 2);
+    px[k] = px[k + 1] = px[k + 2] = r2 > 1 ? 48 : Math.round(200 * light);
+    px[k + 3] = 255;
+  }
+  ctx.putImageData(data, 0, 0);
+  return image;
+}
+
 function newLayer(width: number, height: number): Layer {
   const image = el("canvas", { width, height });
   return { image, context: image.getContext("2d")!, data: new ImageData(width, height), dirty: null };
@@ -1334,6 +1350,8 @@ class ViewerView {
   /** The render going on, as it's drawn (see Patch). */
   private pending: Pending | null = null;
   private fill: Fill | null = null;
+  /** The globe, not drawn yet (see `drawBlank`). */
+  private blank: { key: string; image: HTMLCanvasElement } | null = null;
   /** How to move the pictures to the view there is now (see "moved"). */
   private movedBy: Extract<Message, { type: "moved" }> | null = null;
   /** When the last turn (or move of the hyperbolic plane) was sent, if it's
@@ -1851,6 +1869,32 @@ class ViewerView {
     if (this.info.halfPlane && this.target) this.target.cy = this.canvas.height / 2 * this.target.py;
   }
 
+  /** What's under the pictures, where there's nothing: grey; and on the
+      sphere, the globe, not drawn yet, light grey and shaded, or the disk
+      or half-plane, on the background. */
+  private drawBlank(ctx: CanvasRenderingContext2D, t: View, W: number, H: number) {
+    const background = "#303030";
+    ctx.fillStyle = "#808080";
+    if (this.info.sphere) {
+      const shading = preferences().sphereShading / 100;
+      const key = [W, H, t.cx, t.cy, t.px, t.py, shading].join(" ");
+      if (this.blank?.key !== key) this.blank = { key, image: blankGlobe(t, W, H, shading) };
+      ctx.drawImage(this.blank.image, 0, 0);
+    } else if (this.info.halfPlane) {
+      const axis = Math.round(H / 2 + t.cy / t.py);
+      ctx.fillRect(0, 0, W, axis);
+      ctx.fillStyle = background;
+      ctx.fillRect(0, axis, W, H - axis);
+    } else if (this.info.disk) {
+      ctx.fillStyle = background;
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "#808080";
+      ctx.beginPath();
+      ctx.ellipse(W / 2 - t.cx / t.px, H / 2 + t.cy / t.py, 1 / t.px, 1 / t.py, 0, 0, 2 * Math.PI);
+      ctx.fill();
+    } else ctx.fillRect(0, 0, W, H);
+  }
+
   private redraw() {
     this.keepAxisAtBottom();
     if (this.drawPending) return;
@@ -1861,15 +1905,13 @@ class ViewerView {
       if (!t) return;
       const W = this.canvas.width, H = this.canvas.height;
       const ctx = this.context;
-      ctx.fillStyle = "#808080";
-      ctx.fillRect(0, 0, W, H);
+      this.drawBlank(ctx, t, W, H);
       const f = this.frame, p = this.pending, fill = this.fill;
       if (p) { this.flush(p); if (p.coarse) this.flush(p.coarse); }
       if (f) this.drawMoved(ctx, f, t, W, H, false);
       if (p?.coarse) this.drawMoved(ctx, { id: p.id, view: p.view, image: p.coarse.image }, t, W, H, true, coarseQuality);
       if (fill) this.drawMoved(ctx, fill, t, W, H, true, fill.qualities);
-      // (the last picture done, where it showed something, over those; where
-      // it didn't, what it's smeared to is under them)
+      // (the last picture done, where it showed something, over those)
       if (f && (p?.coarse || fill) && f.parameters === (p ?? fill)!.parameters) this.drawMoved(ctx, f, t, W, H, true);
       if (p) this.drawMoved(ctx, p, t, W, H, true);
       const toPx = ([x, y]: [number, number]): [number, number] => [(x - t.cx) / t.px + W / 2, (t.cy - y) / t.py + H / 2];

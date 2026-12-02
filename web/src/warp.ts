@@ -28,7 +28,6 @@ uniform sampler2D qualities;  // how good each place is, if it varies
 uniform float quality;        // else (or 0, if it does)
 uniform bool asQuality;       // draw how good it is, not the picture
 out vec4 color;
-const vec4 background = vec4(vec3(48.0 / 255.0), 1.0);
 vec2 cmul(vec2 u, vec2 v) { return vec2(u.x * v.x - u.y * v.y, u.x * v.y + u.y * v.x); }
 // (see globeLight, in Actor.Viewer.Sphere)
 float light(vec2 p) {
@@ -38,8 +37,9 @@ float light(vec2 p) {
 }
 void main() {
   vec2 s = to.xy + (gl_FragCoord.xy - size / 2.0) * to.zw;
-  vec4 off = part ? vec4(0.0) : background;
-  vec4 undrawn = part ? vec4(0.0) : vec4(vec3(128.0 / 255.0), 1.0);
+  vec4 off = vec4(0.0);
+  // (where nothing's known: what's under it shows)
+  vec4 undrawn = vec4(0.0);
   bool on = kind == 3 || (kind == 2 ? s.y > 0.0 : dot(s, s) < 1.0);
   if (!on) { color = off; return; }
   vec2 o;
@@ -56,10 +56,12 @@ void main() {
     const float rim = 0.985;
     float r = length(o);
     bool seen = nb >= na;
-    if (part && (!seen || r > rim)) { color = vec4(0.0); return; }
-    if (!seen || r > rim) o = r == 0.0 ? vec2(rim, 0.0) : o * (rim / r);
-    relit = light(s) / max(1e-6, light(o));
     float z = sqrt(max(0.0, 1.0 - dot(s, s))), oz = sqrt(max(0.0, 1.0 - r * r));
+    // (see mostStretched and standInRadius, in Actor.Viewer.Reprojection)
+    bool shown = seen && r <= rim && oz * 3.0 >= z;
+    if (!shown && (part || !seen || r <= rim || dot(s, s) < 0.96 * 0.96)) { color = undrawn; return; }
+    if (r > rim) o *= rim / r;
+    relit = light(s) / max(1e-6, light(o));
     scale = 2.0 * v / (na + nb) * (oz >= z ? 1.0 : oz / z);
   } else {
     vec2 A = cmul(a, s) + b, B = cmul(c, s) + d;

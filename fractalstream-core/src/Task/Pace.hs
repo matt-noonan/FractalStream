@@ -7,6 +7,7 @@ module Task.Pace
   ( -- * When a render's replaced
     RenderCause(..)
   , RenderProgress(..)
+  , Patience(..)
   , mayReplace
     -- * How fast a backend draws
   , Pace
@@ -44,17 +45,20 @@ data RenderProgress = RenderProgress
   , rpElapsed :: Double
   }
 
+-- | How long (in seconds) a render has, once it shows something
+-- everywhere, before another may replace it: for a new view, and for new
+-- parameters.
+data Patience = Patience { forView :: Double, forParameters :: Double }
+
 -- | Whether a new render may replace the one going on, or should wait, so
 -- that each gets to show something however fast they're asked for (by a
--- drag, say). A render of a new view (which the old picture, moved, can
--- stand in for) waits a tenth of a second, and until the old one shows
--- something everywhere, but three tenths at most; one of new parameters,
--- until the old one shows something everywhere (and has had this long: the
--- first argument, in seconds), or half a second.
-mayReplace :: Double -> RenderCause -> RenderProgress -> Bool
-mayReplace coveredFor cause RenderProgress{..} = rpFinished || case cause of
-  NewView -> (rpCovered && rpElapsed >= 0.1) || rpElapsed >= 0.3
-  NewParameters -> (rpCovered && rpElapsed >= coveredFor) || rpElapsed >= 0.5
+-- drag, say): once it shows something everywhere, and it's had its time
+-- ('Patience'); or after three tenths of a second, for a new view (which the
+-- old picture, moved, can stand in for), or half of one.
+mayReplace :: Patience -> RenderCause -> RenderProgress -> Bool
+mayReplace Patience{..} cause RenderProgress{..} = rpFinished || case cause of
+  NewView -> (rpCovered && rpElapsed >= forView) || rpElapsed >= 0.3
+  NewParameters -> (rpCovered && rpElapsed >= forParameters) || rpElapsed >= 0.5
 
 -- | How long a backend takes to draw a sample of a viewer, going by its
 -- last renders (in seconds; nothing, before the first). How fast a GPU is

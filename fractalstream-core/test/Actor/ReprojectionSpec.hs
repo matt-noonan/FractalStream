@@ -24,6 +24,7 @@ spec = describe "moving a picture" $ do
         (Just a, Just b) -> close2 a b
         _ -> False
       Nearest x y -> sqrt (x * x + y * y) `shouldSatisfy` (\d -> abs (d - globeSampleRadius) < 1e-9)
+      NotShown -> pure ()
       OffTheModel -> expectationFailure "off the globe"
     uncurry (reprojectPoint r) (0.9, 0.9) `shouldBe` OffTheModel
 
@@ -69,6 +70,52 @@ spec = describe "moving a picture" $ do
         s `shouldSatisfy` (\v -> abs (v - (x' - x) / 1e-6) < 1e-4)
       _ -> expectationFailure "no map"
     map worthKeeping [1, 0.25, 0.1] `shouldBe` [True, True, False]
+
+  it "says nothing of what the old view's far side showed, or of streaks" $ do
+    -- (turned a quarter: the front was the rim; the right half, the far side)
+    let quarter = trackballGlobe (trackballGlobe noGlobe (0.7071067811865476, 0) (0, 0)) (0.7071067811865476, 0) (0, 0)
+    r <- maybe (fail "no map") pure (reprojection (view (GlobeShape noGlobe)) (view (GlobeShape quarter)))
+    let at x = reprojectPoint r x 0
+        shownAt x = case at x of { At _ _ _ -> True; _ -> False }
+    -- (its left half was the old right half)
+    map shownAt [-0.9, -0.7, -0.5] `shouldBe` [True, True, True]
+    -- (near the middle, it'd be stretched more than 3 times)
+    map at [-0.2, 0, 0.2, 0.5, 0.9] `shouldBe` replicate 5 NotShown
+    -- (barely turned: the rim's own, a few pixels away)
+    let barely = trackballGlobe noGlobe (0.01, 0) (0, 0)
+    r' <- maybe (fail "no map") pure (reprojection (view (GlobeShape noGlobe)) (view (GlobeShape barely)))
+    case reprojectPoint r' 0 0.99 of
+      Nearest _ _ -> pure ()
+      other -> expectationFailure (show other)
+
+  describe "how good a picture is" $ do
+    let flat c px = Model c (px, px) FlatShape
+        size = (200, 100)
+        whole m = qualitiesOf m size (\_ _ -> 1)
+        over q = goodOver q (0, 0) size
+    it "stays, in the same view" $ over (movedQualities [whole (flat (0, 0) 0.01)] (flat (0, 0) 0.01) size) `shouldBe` True
+    it "is none where a pan shows something new" $ do
+      let q = movedQualities [whole (flat (0, 0) 0.01)] (flat (0.5, 0) 0.01) size
+      over q `shouldBe` False
+      goodOver q (0, 0) (64, 100) `shouldBe` True
+    it "is less the more it's magnified" $
+      [ over (movedQualities [whole (flat (0, 0) 0.01)] (flat (0, 0) (0.01 / k)) size) | k <- [1, 4, 8] ]
+        `shouldBe` [True, True, False]
+    it "is none of a piece that was never drawn, however often it's moved" $ do
+      let hole = qualitiesOf (flat (0, 0) 0.01) size (\x _ -> if x >= 64 && x < 96 then 0 else coarseQuality)
+          moves = iterate (\q -> movedQualities [q] (flat (0, 0) 0.01) size) hole
+      goodOver (moves !! 5) (64, 0) (32, 100) `shouldBe` False
+      goodOver (moves !! 5) (128, 0) (64, 100) `shouldBe` True
+    it "loses what's turned out to the rim and back" $ do
+      let g0 = noGlobe
+          out = trackballGlobe g0 (0, 0) (0.99, 0)
+          m g = Model (0, 0) (0.01, 0.01) (GlobeShape g)
+          sz = (200, 200)
+          start = qualitiesOf (m g0) sz (\_ _ -> coarseQuality)
+          back = movedQualities [movedQualities [start] (m out) sz] (m g0) sz
+          q = movedQualities [start] (m g0) sz
+      goodOver q (70, 70) (60, 60) `shouldBe` True
+      goodOver back (70, 70) (60, 60) `shouldBe` False
 
   it "isn't done between different kinds of view" $ do
     reprojection (view FlatShape) (view (GlobeShape noGlobe)) `shouldBe` Nothing

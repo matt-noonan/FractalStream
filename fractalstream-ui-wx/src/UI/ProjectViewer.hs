@@ -35,8 +35,10 @@ import UI.Tile
 import UI.Magnify (onPinch)
 import UI.Cursors
 import Task.Block (subBlockSize)
+import Task.Concurrent (forPool)
+import Control.Concurrent (getNumCapabilities)
 import Actor.Viewer.Reprojection (Place(..), reprojection, reprojectPoint, worthKeeping, coarseQuality)
-import Task.Pace (RenderCause(..), RenderProgress(..), mayReplace)
+import Task.Pace (RenderCause(..), RenderProgress(..), Patience(..), mayReplace)
 import UI.Layout
 import UI.Widgets
 import UI.WxProperties
@@ -934,9 +936,10 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
 
     pendingResize <- variable [value := False]
 
+    initialShading <- getDynamic sphereShading
     viewerTile     <- do
       renderAction <- getRenderAction
-      renderTile' renderId renderIssues renderReport True renderAction (backgroundSeed initialModel (width, height)) (width, height) model
+      renderTile' renderId renderIssues renderReport True renderAction (backgroundSeed initialShading initialModel (width, height)) (width, height) model
     currentTile    <- variable [value := viewerTile]
     savedTileImage <- variable [value := Nothing]
     -- The same, ready to draw (making a bitmap from an image is too slow
@@ -978,6 +981,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
     -- 'captureRender'): every render, as the web app's, so a quick one
     -- comes whole, with no coarse passes shown.
     parameterRenderHeld <- newIORef (Nothing :: Maybe UTCTime)
+    heldFor <- newIORef patience
     lastTileImage  <- variable [value := Nothing]
     animate        <- variable [value := Nothing]
     useSmoothing <- variable [value := True]
@@ -1063,9 +1067,9 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
           -- that doesn't change the view, such as a globe drag's first
           -- step, keeps the image as it is.)
           shading <- getDynamic sphereShading
-          let seed | how == ParameterChange = backgroundSeed newModel (w, h)
+          let seed | how == ParameterChange = backgroundSeed shading newModel (w, h)
                    | otherwise = reprojectedSeed shading gapFill seedTile seedModel newModel (w, h)
-                                   <|> backgroundSeed newModel (w, h)
+                                   <|> backgroundSeed shading newModel (w, h)
           newViewerTile <- renderTile' renderId renderIssues renderReport smoothing renderAction seed (w, h) model
           set currentTile [ value := newViewerTile ]
           writeIORef currentTileModel newModel
@@ -1073,6 +1077,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
           writeIORef lastViewRender now
           -- (every render is held back until it's worth showing)
           writeIORef parameterRenderHeld (Just now)
+          writeIORef heldFor (if how == ParameterChange then patience { forView = forParameters patience } else patience)
           when animated (startAnimatingFrom oldModel)
           -- Until the new render's first update, the saved image is the
           -- old one; that only matters if it's of a different view, since
@@ -1691,7 +1696,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
     -- Take what the current render has drawn so far, if it's drawn more
     -- since last time, as the image to show. A render isn't taken until it's
     -- worth showing: once it has finished (a quick script's, straight away),
-    -- or shows something everywhere and has had a tenth of a second (then as
+    -- or shows something everywhere and has had its time (then as
     -- it is: a slower script's coarse passes, refining), or has had three
     -- tenths. Until then the last image stays up, rather than a burst of
     -- grey, a flash of a coarse pass, or the smeared edges of a picture
@@ -1699,13 +1704,14 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
     lastCapture <- newIORef =<< getCurrentTime
     let captureRender = do
           curTile <- get currentTile value
+          shownAfter <- readIORef heldFor
           held <- readIORef parameterRenderHeld >>= \case
             Nothing -> pure False
             Just started -> do
               finished <- tileFinished curTile
               covered <- tileShowsAll curTile
               now <- getCurrentTime
-              let held' = not (mayReplace coveredFor NewView (RenderProgress finished covered (realToFrac (diffUTCTime now started))))
+              let held' = not (mayReplace shownAfter NewView (RenderProgress finished covered (realToFrac (diffUTCTime now started))))
               unless held' (writeIORef parameterRenderHeld Nothing)
               pure held'
           unless held $ ifModified curTile $ do
@@ -1740,11 +1746,11 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                    ]
 
     -- Add a timer which will check for re-rendering requests from off the
-    -- main UI thread (new parameters), ~60Hz. They're coalesced, as a
+    -- main UI thread (new parameters), ~120Hz. They're coalesced, as a
     -- globe drag's steps are: the latest request waits until it may
     -- replace the current render ('mayReplace'), so that a slow script
     -- doesn't fall far behind a parameter being dragged.
-    _ <- wxTimer host [ interval := 16
+    _ <- wxTimer host [ interval := 8
                    , enabled := True
                    , on command := do
                        -- (also showing a held render as soon as it's worth
@@ -1761,7 +1767,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                          covered <- tileCovered curTile
                          started <- readIORef lastViewRender
                          now <- getCurrentTime
-                         when (mayReplace coveredFor NewParameters (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
+                         when (mayReplace patience NewParameters (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
                            void (tryTakeMVar offThreadRefresh)
                            -- (what the render being replaced has drawn, first)
                            captureRender
@@ -1769,9 +1775,9 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                    ]
 
     -- The globe-drag timer: show a drag's latest orientation once the
-    -- current render has finished, or has had a tenth of a second (as
-    -- long as a parameter change's render gets), whichever comes first.
-    _ <- wxTimer host [ interval := 16
+    -- current render has finished, or has shown something everywhere and
+    -- had its time ('patience').
+    _ <- wxTimer host [ interval := 8
                    , enabled := True
                    , on command := readIORef pendingGlobe >>= \case
                        Nothing -> pure ()
@@ -1781,7 +1787,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                          covered <- tileCovered curTile
                          started <- readIORef lastViewRender
                          now <- getCurrentTime
-                         when (mayReplace coveredFor NewView (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
+                         when (mayReplace patience NewView (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
                            -- (what the render being replaced has drawn, first)
                            captureRender
                            writeIORef pendingGlobe Nothing
@@ -1803,8 +1809,8 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
 
     -- The view timer: render a pan's or a pinch's latest view (which the
     -- picture already shows, moved or scaled) once the current render has
-    -- finished, or has had a tenth of a second, as the globe's turns are.
-    _ <- wxTimer host [ interval := 16
+    -- finished, or has had its time, as the globe's turns are.
+    _ <- wxTimer host [ interval := 8
                    , enabled := True
                    , on command := readIORef pendingView >>= \case
                        Nothing -> pure ()
@@ -1814,7 +1820,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                          covered <- tileCovered curTile
                          started <- readIORef lastViewRender
                          now <- getCurrentTime
-                         when (mayReplace coveredFor NewView (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
+                         when (mayReplace patience NewView (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
                            -- (what the render being replaced has drawn, first)
                            captureRender
                            writeIORef pendingView Nothing
@@ -2404,10 +2410,12 @@ interpolateModel t m1 m2 = m2
     logInterp2  (p1,p2) (q1,q2) = (logInterp p1 q1, logInterp p2 q2)
     logInterpolate f = logInterp2 (f m1) (f m2)
 
--- | How long a render of new parameters that shows something everywhere
--- has before another replaces it ('mayReplace'), so it's seen refined.
-coveredFor :: Double
-coveredFor = 0.1
+-- | How long a render that shows something everywhere has before it's shown
+-- or another replaces it ('mayReplace'): little, while a view's moved (the
+-- picture moves only as each render begins); for new parameters, enough to be
+-- seen refined.
+patience :: Patience
+patience = Patience { forView = 0.045, forParameters = 0.1 }
 
 -- | What a new render shows until it's drawn: the old render's image,
 -- moved to where its points are in the new view, so that a render that
@@ -2428,8 +2436,9 @@ reprojectedSeed shading gapFill oldTile old new (w, h)
       oldCovered <- tileShowsAll oldTile
       -- (piece by piece, to tell which pieces it all came from the old image)
       let n = subBlockSize
-          pieces = [ (bx, by) | by <- [0 .. (h - 1) `div` n], bx <- [0 .. (w - 1) `div` n] ]
-      uncovered <- fmap concat . forM pieces $ \(bx, by) -> do
+          rows = [ [ (bx, by) | bx <- [0 .. (w - 1) `div` n] ] | by <- [0 .. (h - 1) `div` n] ]
+      workers <- getNumCapabilities
+      uncovered <- fmap (concat . concat) . forPool workers rows $ \blockRow -> forM blockRow $ \(bx, by) -> do
         missed <- fmap or . forM [ (i, j) | j <- [by * n .. min h ((by + 1) * n) - 1]
                                            , i <- [bx * n .. min w ((bx + 1) * n) - 1] ] $ \(i, j) -> do
           let screen = pixelToScreen new (i, j)
@@ -2475,9 +2484,9 @@ reprojectedSeed shading gapFill oldTile old new (w, h)
             Just q -> keep q
             -- (off the globe, the background, which is all there is to draw)
             Nothing
-              -- (on the globe, a point the old picture didn't show: until
-              -- it's drawn, the color at the nearest place on the old
-              -- globe's rim, rather than grey)
+              -- (until it's drawn: what there is of it, magnified; or by
+              -- the globe's rim, a place a few pixels away; and grey, where
+              -- nothing's known)
               | Just (ox, oy) <- standIn place, Just (i', j') <- screenToPixel old (ox, oy) -> do
                   let f q = globeLight shading q
                       relight' = f screen / max 1e-6 (f (pixelSample old (w, h) (i', j')))
@@ -2486,7 +2495,10 @@ reprojectedSeed shading gapFill oldTile old new (w, h)
                       pokeByteOff dest (d + k) (fromIntegral (min 255 (round (fromIntegral b * relight') :: Int)) :: Word8)
                   pure True
               | showsModel new screen -> do
-                  pokeUndrawn dest d
+                  -- (on the globe, shaded as it is)
+                  case modelShape new of
+                    GlobeShape _ -> pokeColor' dest d (unknownGlobe shading screen)
+                    _ -> pokeUndrawn dest d
                   pure True
               | otherwise -> do
                   pokeBackground dest finals d
@@ -2505,7 +2517,7 @@ reprojectedSeed shading gapFill oldTile old new (w, h)
       | otherwise = do
           m <- maybe (pure 0) (\p -> withForeignPtr p (\mp -> peekByteOff @Word8 mp (j * w + i))) (tileMarks t)
           pure (if m > 1 then fromIntegral m / 255 else if isCovered then coarseQuality else 0)
-    standIn = \case { At x y _ -> Just (x, y); Nearest x y -> Just (x, y); OffTheModel -> Nothing }
+    standIn = \case { At x y _ -> Just (x, y); Nearest x y -> Just (x, y); NotShown -> Nothing; OffTheModel -> Nothing }
     withFill act = case gapFill of
       Just (t, m) | tileRect t == (w, h), Just r <- reprojection m new -> withSynchedTileBuffer t (\q -> act (Just (q, t, m, r)))
       _ -> act Nothing
@@ -2535,17 +2547,18 @@ keepAxisAtBottom h m = case modelShape m of
   _ -> m
 
 -- | What a new sphere view's render shows until it's drawn, when it
--- starts from scratch: grey on the globe, and the background off it,
+-- starts from scratch: light grey on the globe (shaded), grey on the disk
+-- and half-plane, and the background off it,
 -- since that's all there is to draw there (so the pieces wholly off the
 -- globe are done). On the plane, the usual grey.
-backgroundSeed :: Model -> (Int, Int) -> Maybe (Ptr Word8 -> Ptr Word8 -> IO (Int -> Int -> Bool))
-backgroundSeed m (w, h) = case modelShape m of
+backgroundSeed :: Double -> Model -> (Int, Int) -> Maybe (Ptr Word8 -> Ptr Word8 -> IO (Int -> Int -> Bool))
+backgroundSeed shading m (w, h) = case modelShape m of
   FlatShape -> Nothing
   -- (the globe, or the disk: a unit disk at the screen plane's origin; or
   -- the half-plane)
   _ -> Just $ \dest finals -> do
-    -- Row by row: the globe is one span of a row (left as it is, not drawn
-    -- yet), with the background on either side of it.
+    -- Row by row: the globe is one span of a row (not drawn yet; the disk's
+    -- left as it is), with the background on either side of it.
     let n = subBlockSize
         span' j =
           let (cx, cy) = modelCenter m
@@ -2566,6 +2579,10 @@ backgroundSeed m (w, h) = case modelShape m of
     forM_ (zip [0 ..] spans) $ \(j, (lo, hi)) -> do
       forM_ [0 .. lo - 1] $ \i -> pokeBackground dest finals (3 * (j * w + i))
       forM_ [max lo (hi + 1) .. w - 1] $ \i -> pokeBackground dest finals (3 * (j * w + i))
+      case modelShape m of
+        GlobeShape _ -> forM_ [lo .. hi] $ \i ->
+          pokeColor' dest (3 * (j * w + i)) (unknownGlobe shading (pixelSample m (w, h) (i, j)))
+        _ -> pure ()
     -- a piece is done if none of its rows reach its columns with the globe
     let onGlobe bx by = or [ lo <= hi && hi >= bx * n && lo < (bx + 1) * n
                            | (lo, hi) <- take n (drop (by * n) spans) ]
@@ -2604,6 +2621,14 @@ pokeUndrawn dest d = forM_ [0, 1, 2] $ \k -> pokeByteOff dest (d + k) (128 :: Wo
 -- | Grey, where a render hasn't drawn yet.
 paintUndrawn :: DC d -> Rect -> IO ()
 paintUndrawn dc r = drawRect dc r [ brush := brushSolid (rgb (128 :: Word8) 128 128), pen := penTransparent ]
+
+-- | Put a color at a pixel's offset in an RGB8 buffer.
+pokeColor' :: Ptr Word8 -> Int -> Color -> IO ()
+pokeColor' dest d c = do
+  let (r, g, b) = colorToRGB c
+  pokeByteOff dest d r
+  pokeByteOff dest (d + 1) g
+  pokeByteOff dest (d + 2) b
 
 -- | Put the color off the globe at a pixel's offset in an RGB8 buffer,
 -- marking the pixel as final in the seed's mask (a byte per pixel), so
