@@ -298,8 +298,8 @@ import Actor.Viewer.Preview (renderPreview)
 import Actor.Movie (MovieSettings(..), defaultMovieSettings, movieFrameTimes, scriptAnimation, checkMovieScript,
                     movieScriptTemplate, complexVariables, withFieldsRestored, renderViewerImage, Animation,
                     pathAnimation, pathPoint, canAnimate, MovieInset(..), prepareInset, withInset)
-import Actor.Viewer (cloneViewer, withRenderedViewerBuffer, describeViewerIssues, describeRenderIssues, viewerBackends)
-import FractalStream.Backends (RenderReport(..), Decline(..), backendKey, backendFromKey, backendPreference, normalizeOrder)
+import Actor.Viewer (cloneViewer, withRenderedViewerBuffer, describeViewerIssues, describeRenderIssues, viewerBackends, viewerDeclines, whenPrepared)
+import FractalStream.Backends (RenderReport(..), Decline(..), BackendId, preparingBackend, backendKey, backendFromKey, backendPreference, normalizeOrder)
 import Language.Code.Parser (noCommonDefs)
 import Data.PNG (bufferToPng)
 import Codec.Picture (Image(..))
@@ -460,6 +460,9 @@ data ViewerState = ViewerState
     --   'vsParameters' then
   , vsPictureOf :: IORef (Maybe Int)
     -- ^ 'vsParameters', as the last render done (the page's picture) began
+  , vsPreparing :: IORef (Maybe BackendId)
+    -- ^ the backend the last render would have been drawn with, but for
+    --   still being prepared
   , vsMovingView :: IORef Bool
     -- ^ whether it's its view that's being changed (which its code reads
     --   too, so that looks like new parameters)
@@ -923,9 +926,10 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
     parameters <- newIORef 0
     pictureOf <- newIORef Nothing
     fill <- newIORef Nothing
+    preparing <- newIORef Nothing
     pictures <- newIORef noPictures
     overlayRefresh <- newIORef False
-    let vs = ViewerState k viewer signal cause pictures parameters fill pictureOf moving tool draw overlayRefresh toolRefresh running lock posting renders smooth history
+    let vs = ViewerState k viewer signal cause pictures parameters fill pictureOf preparing moving tool draw overlayRefresh toolRefresh running lock posting renders smooth history
     tid <- forkIO (renderLoop vs)
     drawTid <- forkIO (drawingLoop vs)
     unwatch <- onParameterChanges viewer $ do
@@ -1147,10 +1151,20 @@ renderLoop vs@ViewerState{ vsId = k, vsViewer = viewer, vsSignal = signal } = fo
   -- (whether every piece shows something yet: its first, coarse pass)
   coveredYet <- newIORef False
   let -- (which backend is drawing it, for the viewer's menu)
-      postBackend RenderReport{..} = post $ Aeson.object
-        [ "type" .= ("backend" :: Text.Text), "viewer" .= k
-        , "backend" .= fmap backendKey rrBackend
-        , "declined" .= [ [backendKey b, why] | (b, Decline why) <- rrDeclined ] ]
+      -- (and, if one's still being prepared, which: it's drawn again once
+      -- that's ready)
+      postBackend report@RenderReport{..} = do
+        declines <- viewerDeclines viewer (Just report)
+        let preparing = preparingBackend report
+        post $ Aeson.object
+          [ "type" .= ("backend" :: Text.Text), "viewer" .= k
+          , "backend" .= fmap backendKey rrBackend
+          , "preparing" .= fmap backendKey preparing
+          , "declined" .= [ [backendKey b, why] | (b, Decline why) <- declines ] ]
+        before <- atomicModifyIORef' (vsPreparing vs) (preparing,)
+        forM_ preparing $ \b -> when (before /= preparing) $
+          -- (it's the same picture, drawn a better way)
+          whenPrepared viewer b (requestRender vs NewView)
       -- (a piece is shown if the page's picture covers all of it)
       shown c r = (c, r) `Set.member` movedShown
       patch RenderedBuffer{..} done = do

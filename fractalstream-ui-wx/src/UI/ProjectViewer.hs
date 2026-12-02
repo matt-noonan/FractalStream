@@ -675,6 +675,8 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
     -- window refresh.
     offThreadRefresh <- newEmptyMVar
     let requestRefresh = void (tryPutMVar offThreadRefresh ())
+    -- (the same, for drawing what's shown again, a better way)
+    offThreadAgain <- newEmptyMVar
 
     -- Build the initial view model
     (initialX, initialY) <- getDynamic vCenter
@@ -919,7 +921,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
     -- (until the viewer's first render: one drawing nothing)
     lastRenderAction <- newMVar (Renderer [(Cpu, pure (Right (BlockFunction (const Nothing) (\_ -> pure (Right mempty)) True Nothing)))])
 
-    let getRenderAction = viewerRenderer theViewer >>= \case
+    let getRenderAction = meanwhileRenderer theViewer >>= \case
           Left err -> do
             setWarning (Just err)
             readMVar lastRenderAction
@@ -1725,6 +1727,21 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
             writeIORef savedTileIsCurrent True
             triggerRepaint
 
+    -- A backend that would draw the viewer, but for still being prepared:
+    -- said, after a moment; and the viewer's drawn again once it's ready.
+    beingPrepared <- newIORef (Nothing :: Maybe (BackendId, UTCTime))
+    let preparingNote drawing now' = do
+          was <- readIORef beingPrepared
+          now <- getCurrentTime
+          case now' of
+            Nothing -> Nothing <$ writeIORef beingPrepared Nothing
+            Just b | Just (b', since) <- was, b' == b -> pure $
+              if diffUTCTime now since >= 0.2 then Just ("Preparing the GPU\x2026" ++ (if drawing == Just Cpu then " (drawing on the CPU)" else "")) else Nothing
+            Just b -> do
+              writeIORef beingPrepared (Just (b, now))
+              whenPrepared theViewer b (void (tryPutMVar offThreadAgain ()))
+              pure Nothing
+
     -- Add a timer which takes the render's latest picture when it's
     -- changed, ~30Hz, as the web app's patches come. (Taking one is cheap:
     -- about 0.2 ms for a 600x600 viewer, measured.)
@@ -1741,8 +1758,9 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                        report <- readIORef renderReport
                        finished <- tileFinished curTile
                        let nobody = report >>= describeRenderReport
-                       when (finished || issues /= mempty || isJust nobody) $
-                         setStatusMessage (fromMaybe "" (nobody <|> describeViewerIssues issues))
+                       preparing <- preparingNote (report >>= rrBackend) (report >>= preparingBackend)
+                       when (finished || issues /= mempty || isJust nobody || isJust preparing) $
+                         setStatusMessage (fromMaybe "" (nobody <|> describeViewerIssues issues <|> preparing))
                    ]
 
     -- Add a timer which will check for re-rendering requests from off the
@@ -1758,7 +1776,10 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                        readIORef parameterRenderHeld >>= \held -> when (isJust held) captureRender
                        -- (while a movie is recorded, the request waits:
                        -- see 'movieRecording')
-                       needRefresh <- not <$> isEmptyMVar offThreadRefresh
+                       newParameters <- not <$> isEmptyMVar offThreadRefresh
+                       again <- not <$> isEmptyMVar offThreadAgain
+                       let needRefresh = newParameters || again
+                           cause = if newParameters then NewParameters else NewView
                        recordingMovie <- movieRecording pmMovies
                        setMoviePaused recordingMovie
                        when (needRefresh && not recordingMovie) $ do
@@ -1767,11 +1788,14 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                          covered <- tileCovered curTile
                          started <- readIORef lastViewRender
                          now <- getCurrentTime
-                         when (mayReplace patience NewParameters (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
+                         when (mayReplace patience cause (RenderProgress finished covered (realToFrac (diffUTCTime now started)))) $ do
                            void (tryTakeMVar offThreadRefresh)
+                           void (tryTakeMVar offThreadAgain)
                            -- (what the render being replaced has drawn, first)
                            captureRender
-                           jumpViewWith ParameterChange =<< get model value
+                           -- (drawn again, it's what's there, until it's
+                           -- drawn over)
+                           jumpViewWith (if newParameters then ParameterChange else UnanimatedChange) =<< get model value
                    ]
 
     -- The globe-drag timer: show a drag's latest orientation once the
@@ -2151,10 +2175,10 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
           requestRefresh
       ]
 
-    -- Which backend draws this viewer: one it tries first, checked (and
-    -- chosen again, unchecked: back to the order in Preferences). A
-    -- backend that isn't in this version, or that declined the last
-    -- render, is greyed out.
+    -- Which backend draws this viewer: the one that drew its last render,
+    -- checked. Choosing one has the viewer try it first (and again: back to
+    -- the order in Preferences). One that isn't in this version, or that
+    -- won't draw it, is greyed out.
     drawMenu <- menuPane [ text := "Draw with" ]
     let available = viewerBackends theViewer
     backendItems <- forM allBackends $ \b -> do
@@ -2164,10 +2188,10 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
       override <- getDynamic vBackendOverride
       setValue vBackendOverride (if override == Just b then Nothing else Just b) ]
     let showDrawMenu = do
-          override <- getDynamic vBackendOverride
-          declined <- maybe [] (map fst . rrDeclined) <$> readIORef renderReport
+          report <- readIORef renderReport
+          declined <- map fst <$> viewerDeclines theViewer report
           forM_ backendItems $ \(b, mi) ->
-            set mi [ checked := override == Just b
+            set mi [ checked := (report >>= rrBackend) == Just b
                    , enabled := b `elem` available && b `notElem` declined ]
     modifyIORef' beforeMenu (>> showDrawMenu)
     void (menuSub hamburgerMenu drawMenu [ text := "Draw with" ])

@@ -67,7 +67,7 @@ shaders script = do
     Env.lookupEnv "FS_WGSL_DUMP" >>= mapM_ (\dir ->
       forM_ [ (b, s) | (b, _) <- results, Right s <- [sourceFor b] ] $ \(b, s) ->
         writeFile (dir ++ "/" ++ backendKey b ++ ".wgsl") s)
-    pure [ (b, either (\(Decline why) -> Left why) (const (sourceFor b)) r) | (b, r) <- results ]
+    pure [ (b, either (\case { Decline why -> Left why; Preparing -> Left "preparing" }) (const (sourceFor b)) r) | (b, r) <- results ]
 
 mandelbrot :: String
 mandelbrot = unlines

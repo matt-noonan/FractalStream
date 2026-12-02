@@ -32,7 +32,7 @@ let engineReady = false;
 // Which backend is drawing each viewer (by id), and why those before it
 // didn't, for its menu's "Draw with". (Kept here, not by the viewer's
 // window: a viewer's first render can start before the page has it.)
-const drawnWith = new Map<number, { backend: string | null; declined: [string, string][] }>();
+const drawnWith = new Map<number, { backend: string | null; preparing: string | null; declined: [string, string][] }>();
 let engineFollows: Preferences | null = null;
 function sendPreferences(p: Preferences) {
   if (!engineReady) return;
@@ -330,6 +330,7 @@ async function closeProject(): Promise<boolean> {
   if (!(await offerToSave("closing it"))) return false;
   send({ type: "close" });
   forgetProject();
+  drawnWith.clear();
   leaveHistory();
   showScreen(false);
   return true;
@@ -699,6 +700,7 @@ function showProject(title: string, panel: Layout, infos: ViewerInfo[], views: S
     const place = places[k];
     const v = new ViewerView(info, place.width, place.height, s ? savedView(s) : null);
     viewers.set(info.id, v);
+    v.showPreparing();
     const win = dk.add({ title: info.title, ...place, content: v.element, minimized: s?.minimized,
                            onResize: (width, height) => v.resize(width, height),
                            menu: () => v.menu(), titleExtra: v.toolChooser ?? undefined });
@@ -1384,6 +1386,8 @@ class ViewerView {
       hyperbolic translation that moves the view. */
   private turn: { from: [number, number]; to: [number, number] } | null = null;
   private readonly errorEl: HTMLElement;
+  private readonly preparingEl: HTMLElement;
+  private preparingTimer = 0;
   /** Shown while its tool's handler (or overlay) runs for a while: what's
       running, for how long, and buttons to stop it. */
   private readonly runEl: HTMLElement;
@@ -1436,10 +1440,11 @@ class ViewerView {
     this.canvas = el("canvas");
     this.context = this.canvas.getContext("2d")!;
     this.errorEl = el("div", { className: "viewer-error", hidden: true });
+    this.preparingEl = el("div", { className: "viewer-preparing", hidden: true, role: "status" });
     this.runEl = el("div", { className: "viewer-running", hidden: true, role: "status" });
     this.pointerEl = el("div", { className: "viewer-pointer", hidden: true, textContent: "…" });
     this.boxEl = el("div", { className: "zoom-box", hidden: true });
-    this.element = el("div", { className: "viewer" }, this.canvas, this.boxEl, this.errorEl, this.runEl, this.pointerEl);
+    this.element = el("div", { className: "viewer" }, this.canvas, this.boxEl, this.errorEl, this.preparingEl, this.runEl, this.pointerEl);
     this.toolLabel = el("span", { className: "tool-chooser-label", textContent: "Navigate" });
     this.toolChooser = info.tools.length === 0 && !info.animates ? null : menuButton(() => [
       { kind: "toggle", label: "Navigate", on: this.toolName === null && !this.pathTool, shortcut: "n",
@@ -1691,6 +1696,17 @@ class ViewerView {
     this.errorEl.classList.add("warning");
     this.errorEl.textContent = message;
     this.errorEl.hidden = false;
+  }
+
+  /** The GPU would draw it, but it's still compiling it, so the CPU does:
+      said, after a moment, until it's ready. */
+  showPreparing() {
+    const d = drawnWith.get(this.info.id), on = !!d?.preparing;
+    this.preparingEl.textContent = "Preparing the GPU…" + (d?.backend === "cpu" ? " (drawing on the CPU)" : "");
+    if (on === (this.preparingTimer !== 0)) return;
+    window.clearTimeout(this.preparingTimer);
+    this.preparingEl.hidden = true;
+    this.preparingTimer = on ? window.setTimeout(() => (this.preparingEl.hidden = false), 200) : 0;
   }
 
   resize(width: number, height: number) {
@@ -2221,15 +2237,15 @@ class ViewerView {
           send({ type: "viewerBackend", viewer: this.info.id, backend });
         };
         const d = drawnWith.get(this.info.id);
-        // One a viewer tries first, checked (chosen again: back to the order
-        // in Preferences). One that can't draw here, or declined the last
-        // render, is greyed out, with why on hover.
+        // The one that drew it last, checked. Choosing one has the viewer
+        // try it first (and again: back to the order in Preferences). One
+        // that can't draw here, or won't, is greyed out, with why on hover.
         return (Object.keys(backendLabels) as Backend[]).map((b): MenuItem => {
           const why = !this.info.backends.includes(b) ? "Not in this version"
                     : backendNote(b) || d?.declined?.find(([x]) => x === b)?.[1];
           return why
             ? { kind: "action", label: label(b), help: why, enabled: false, run: () => {} }
-            : { kind: "toggle", label: label(b), on: this.info.drawWith === b,
+            : { kind: "toggle", label: label(b), on: d?.backend === b,
                 toggle: () => drawWith(this.info.drawWith === b ? null : b) };
         });
       } });
@@ -2477,7 +2493,10 @@ engine.addEventListener("message", (e: MessageEvent<Message>) => {
     case "runDone": viewers.get(m.viewer)?.runDone(); break;
     case "viewerError": viewers.get(m.viewer)?.showError(m.message); break;
     case "viewerIssues": viewers.get(m.viewer)?.showIssues(m.message); break;
-    case "backend": drawnWith.set(m.viewer, { backend: m.backend, declined: m.declined }); break;
+    case "backend":
+      drawnWith.set(m.viewer, { backend: m.backend, preparing: m.preparing, declined: m.declined });
+      viewers.get(m.viewer)?.showPreparing();
+      break;
     case "gpu": setGpuMissing(m.error); break;
     case "error": colorizerChange = null; editOnOpen = false; setOpening(false); say(m.message, true); console.error(m.message); break;
     case "details": showDetails(m); break;

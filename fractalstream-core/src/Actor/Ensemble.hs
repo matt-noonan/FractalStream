@@ -58,7 +58,8 @@ import Actor.Layout
 import Actor.Event
 import Actor.Tool (Tool(..), ToolInfo(..))
 import Actor.Viewer
-import FractalStream.Backends (BackendId(..), backendPreference, normalizeOrder)
+import FractalStream.Backends (BackendId(..), backendPreference, compilesBehind, normalizeOrder)
+import Task.Later (laterHere, laterBehind, awaitUntil)
 import Actor.Viewer.Complex
 import Actor.Viewer.Sphere
 import Actor.Viewer.Disk
@@ -120,7 +121,7 @@ import Actor.Viewer.Lattice (Lattice(..), LatticeSpec(..), latticeSpec, latticeF
 
 import Control.Exception (Exception, IOException, SomeException, SomeAsyncException, fromException, displayException, throwIO, try)
 import System.IO (hPutStrLn, stderr)
-import Control.Concurrent.MVar (newMVar, modifyMVar, modifyMVar_)
+import Control.Concurrent.MVar (newMVar, modifyMVar_)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Foreign.ForeignPtr (ForeignPtr)
 import System.IO.Unsafe (unsafePerformIO)
@@ -2065,10 +2066,11 @@ prepareComplexViewer backend autocolorState someContext configArgs ComplexViewer
     getDynamic cvCode >>= \case
 
       Left (_, err) -> do
+        drawsGrey <- laterHere (pure (Right (cpuViewer allGrey)))
         let vTools = dyn cvTools
             vSelectTool = Nothing
             vCodeWithArgs = CodeWithArgs (pure $ Right EmptyContext) Nothing
-                              (ViewerChain [(Cpu, pure (Right (cpuViewer allGrey)))])
+                              (ViewerChain [(Cpu, drawsGrey)])
             vListen = const (pure $ pure ())
             vVisible = cvVisible
 
@@ -2143,8 +2145,10 @@ prepareComplexViewer backend autocolorState someContext configArgs ComplexViewer
 
           -- Each of the platform's backends compiles the viewer when it's
           -- first needed, once; the first in the app's order that accepts
-          -- it does so now, while the project's loading.
-          chain <- forM (bViewerCompilers backend) $ \(b, compiler) -> fmap (b,) $ once $
+          -- it does so now, while the project's loading (or, if that takes
+          -- a while, in the background: see 'meanwhileRenderer').
+          chain <- forM (bViewerCompilers backend) $ \(b, compiler) -> fmap (b,) $
+            (if compilesBehind b then laterBehind else laterHere) $
             compileViewer compiler lookupAutocolor code >>= traverse (\fun0 -> case mprefix of
               Nothing -> pure fun0
               Just prefix -> hoistedViewerFunction (bRunOnce backend lookupAutocolor) env prefix fun0)
@@ -2153,19 +2157,12 @@ prepareComplexViewer backend autocolorState someContext configArgs ComplexViewer
                 [] -> pure ()
                 b : bs -> case lookup b chain of
                   Nothing -> compileFirst bs
-                  Just compiled -> compiled >>= either (const (compileFirst bs)) (const (pure ()))
+                  Just compiled -> awaitUntil preparingTime compiled >>= \case
+                    Just (Left _) -> compileFirst bs
+                    _ -> pure ()
           compileFirst order
           let vCodeWithArgs = CodeWithArgs vGetArgs (Just code) (ViewerChain chain)
           pure (shown Viewer{..})
-
--- | An action that does another once, the first time it's run, and then
--- gives back what it gave (from any thread).
-once :: IO a -> IO (IO a)
-once act = do
-  memo <- newMVar Nothing
-  pure $ modifyMVar memo $ \case
-    Just r -> pure (Just r, r)
-    Nothing -> act <&> \r -> (Just r, r)
 
 layoutToArgs :: Layout -> IO (SomeContext' EventArgument_)
 layoutToArgs = \case
