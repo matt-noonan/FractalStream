@@ -20,9 +20,12 @@ script: |
   # Newton's method didn't converge). The table lies over the c plane's
   # window as it was when it was filled. `queue` is the fill's worklist, a
   # heap of cells `(step, j, k)`, smallest step first (see `fill_layer`).
+  # `coloring` chooses how the c plane is colored (see "c plane"): by one
+  # layer's critical point (`shown`), or by all of them together.
   @config "Critical points"
   tolerance : ℝ as "Tolerance" ≔ 0.001
   jump : ℝ as "Largest step (times the step before)" ≔ 4
+  coloring : ℤ as "Coloring" choice { "Color by one saddle", "Color by slowest-escaping saddle", "Color by fastest-escaping saddle", "Tricolor" } ≔ 0
   shown : ℤ as "Color by critical point" ≔ 1
   crits : Table 3 of ℂ × ℤ
   queue : Table 1 of ℝ × ℤ × ℤ
@@ -241,26 +244,77 @@ script: |
   # unstable manifold to this c, colored the way the "Unstable manifold"
   # view colors that critical point: by its escape time, as that view's
   # Rainbow colorizer does at its default settings (20 iterations per
-  # color cycle; this viewer doesn't follow changes to them). Dark grey
-  # where Newton's method failed, white where it wasn't tried. Which
-  # critical point (which layer) is the "Color by critical point" setting.
+  # color cycle; this viewer doesn't follow changes to them), black if it
+  # doesn't escape. Dark grey where Newton's method failed, white where it
+  # wasn't tried.
+  #
+  # The "Coloring" setting chooses which critical point (which layer):
+  # - "Color by one saddle": the "Color by critical point" layer's;
+  # - "Color by slowest-escaping saddle": the one that escapes last (black
+  #   if any doesn't escape);
+  # - "Color by fastest-escaping saddle": the one that escapes first
+  #   (black if none escapes);
+  # - "Tricolor": yellow if they all escape, red if some do, black if none
+  #   does.
+  # The last three need every layer: dark grey where any layer's Newton's
+  # method failed, white where any layer wasn't tried.
   @viewer "c plane" over c
   (cols, rows, layers) ≔ table_size(crits)
-  here : ℂ ≔ 0
-  status ≔ untried
-  if shown ≥ 1 and shown ≤ layers:
-    here, status ⟵ crits @ (point c, shown) else (0, untried)
-
-  if layers = 0 and crosshair(c):
-    color ⟵ black
-  else if status = continued:
-    x, y ≔ γc(here, c)
-    iterate (x, y) ⟼ Hc(x, y, c) until (x, y) escapes
-    color ⟵ if stuck then black else rainbow(iterations / 20)
-  else if status = lost:
-    color ⟵ dark grey
+  if layers = 0:
+    color ⟵ if crosshair(c) then black else white
+  else if coloring = 0:
+    here : ℂ ≔ 0
+    status ≔ untried
+    if shown ≥ 1 and shown ≤ layers:
+      here, status ⟵ crits @ (point c, shown) else (0, untried)
+    if status = continued:
+      x, y ≔ γc(here, c)
+      iterate (x, y) ⟼ Hc(x, y, c) until (x, y) escapes
+      color ⟵ if stuck then black else rainbow(iterations / 20)
+    else if status = lost:
+      color ⟵ dark grey
+    else:
+      color ⟵ white
   else:
-    color ⟵ white
+    # How many layers' critical points escape and how many don't, and the
+    # fewest and most iterations the escaping ones take
+    n_escaped ≔ 0
+    n_trapped ≔ 0
+    fastest ≔ 0
+    slowest ≔ 0
+    any_lost ≔ false
+    any_untried ≔ false
+    for each layer in range(1, layers):
+      (here, status) ≔ crits @ (point c, layer) else (0, untried)
+      if status = continued:
+        x, y ≔ γc(here, c)
+        iterate (x, y) ⟼ Hc(x, y, c) until (x, y) escapes
+        if stuck:
+          n_trapped ⟵ n_trapped + 1
+        else:
+          if n_escaped = 0 or iterations < fastest:
+            fastest ⟵ iterations
+          slowest ⟵ max(slowest, iterations)
+          n_escaped ⟵ n_escaped + 1
+      else if status = lost:
+        any_lost ⟵ true
+      else:
+        any_untried ⟵ true
+
+    if any_untried:
+      color ⟵ white
+    else if any_lost:
+      color ⟵ dark grey
+    else if coloring = 1:
+      color ⟵ if n_trapped > 0 then black else rainbow(slowest / 20)
+    else if coloring = 2:
+      color ⟵ if n_escaped = 0 then black else rainbow(fastest / 20)
+    else if n_trapped = 0:
+      color ⟵ yellow
+    else if n_escaped > 0:
+      color ⟵ red
+    else:
+      color ⟵ black
 
   # "Fill" lays the table over this window, with one layer, and continues
   # the critical point picked on the unstable manifold into it (see
@@ -299,7 +353,7 @@ metadata:
   description: |-
     The complex Hénon map H(x, y) = (x² + c - a y, x), after the SaddleDrop program: the unstable manifold of H's saddle fixed point, parameterized by its tangent line, and the critical points of the Green's function on it.
 
-    On the “Unstable manifold” viewer, the “Critical point” tool (k) finds the critical point nearest a click by Newton's method. On the “c plane” viewer, the “Fill” tool (f) then follows that critical point across the parameter plane, coloring each c by its critical point's escape time; “Add” follows another into a new layer, and “Color by critical point” chooses which layer is shown.
+    On the “Unstable manifold” viewer, the “Critical point” tool (k) finds the critical point nearest a click by Newton's method. On the “c plane” viewer, the “Fill” tool (f) then follows that critical point across the parameter plane, coloring each c by its critical point's escape time; “Add” follows another into a new layer. “Coloring” colors by one layer (chosen by “Color by critical point”), by the slowest- or fastest-escaping critical point, or in three colors: yellow where they all escape, red where some do, black where none does.
   preview-commands: |
     set parameter c to -0.49714868469816 + 0.70671940894707i
     set parameter zoom to 0.01
