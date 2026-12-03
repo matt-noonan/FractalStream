@@ -435,9 +435,9 @@ fitText p te = do
   let fit = do
         Size width _ <- windowGetClientSize te
         txt <- get te text
-        -- (a window's DC draws in its font: reading the font, a
-        -- multi-line control's, to set it would give Haskell a wxFont
-        -- to delete, and deleting it crashes)
+        -- (a window's DC draws in its font. Not `get te font`: until
+        -- wxc's GetDefaultStyle returns a copy (wxHaskell-3.2 PR #4),
+        -- reading a text control's font deletes the control's own style)
         (lineHeight, wrapped) <- withClientDC te $ \dc -> do
           Size _ lh <- getTextExtent dc "Ag"
           let textWidth str = (\(Size w _) -> w) <$> getTextExtent dc str
