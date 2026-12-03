@@ -184,7 +184,14 @@ body {
   flex: 1; min-width: 0; font: 13px ui-monospace, monospace;
   padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg);
 }
-.field input.invalid { border-color: var(--error); }
+.field textarea {
+  flex: 1; min-width: 0; font: 13px ui-monospace, monospace; line-height: 17px;
+  padding: 3px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg);
+  resize: none; overflow-y: auto; box-sizing: border-box; max-height: calc(5 * 17px + 8px);
+}
+.field:has(textarea) { align-items: flex-start; }
+.field:has(textarea) > span { padding-top: 4px; }
+.field input.invalid, .field textarea.invalid { border-color: var(--error); }
 .field-error { color: var(--error); cursor: help; }
 /* (a table: its name, what it is and its size, Export and Import) */
 .table-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }

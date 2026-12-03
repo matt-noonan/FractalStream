@@ -58,7 +58,8 @@ import Data.Unique (Unique, newUnique)
 import Data.List (elemIndex, inits)
 import GHC.Clock (getMonotonicTime)
 import Data.Bits ((.|.))
-import Graphics.UI.WXCore.WxcDefs (wxST_NO_AUTORESIZE)
+import Graphics.UI.WXCore.WxcDefs (wxST_NO_AUTORESIZE, wxTE_MULTILINE, wxTE_WORDWRAP, wxTE_PROCESS_ENTER)
+import Graphics.UI.WXCore.Draw (withClientDC, getTextExtent)
 import Text.Printf
 import qualified Data.Map as Map
 
@@ -327,10 +328,17 @@ genericExpressionWidget _canEditEnvironment p l UIVariable{..} = liftIO $ do
   errorMessage <- staticText p [ text := "" ]
 
   initial <- getDynamic (source exprValue)
-  te <- textEntry p [ text := initial
-                    , processEnter := True
-                    , tooltip := ""
-                    ]
+  -- (Text wraps, and is as tall as it is, up to 'longestText' lines; then
+  -- it scrolls. Enter commits it, as in the other fields.)
+  long <- getDynamic exprType <&> \case
+    Right (SomeType TextType) -> True
+    _ -> False
+  te <- if long
+          then textCtrlEx p (wxTE_MULTILINE .+. wxTE_WORDWRAP .+. wxTE_PROCESS_ENTER) [ text := initial, tooltip := "" ]
+          else textEntry p [ text := initial
+                           , processEnter := True
+                           , tooltip := ""
+                           ]
   normalBG <- get te bgcolor
 
   -- TODO: only refresh if the value has changed
@@ -356,12 +364,18 @@ genericExpressionWidget _canEditEnvironment p l UIVariable{..} = liftIO $ do
                            ]
           windowReLayout p
 
-  set te [ on command := do
-             newText <- get te text
-             setValue (source exprValue) newText
-             getDynamic exprValue >>= \case
-               Left msg -> setErrorMessage (Just msg)
-               _        -> setErrorMessage Nothing
+  let commit = do
+        newText <- get te text
+        setValue (source exprValue) newText
+        getDynamic exprValue >>= \case
+          Left msg -> setErrorMessage (Just msg)
+          _        -> setErrorMessage Nothing
+  fit <- if long then fitText p te else pure (pure ())
+  when long $
+    set te [ on resize := fit >> propagateEvent
+           , on update := fit >> propagateEvent
+           ]
+  set te [ on command := commit
          , on focus := \case
              True -> propagateEvent
              False -> do
@@ -374,7 +388,7 @@ genericExpressionWidget _canEditEnvironment p l UIVariable{..} = liftIO $ do
                    _        -> setErrorMessage Nothing
                propagateEvent
          ]
-  wxWatchDynamic1 te (source exprValue) (\newText -> set te [ text := newText ])
+  wxWatchDynamic1 te (source exprValue) (\newText -> set te [ text := newText ] >> fit)
 
   editMenu <- menuPane [ text := "" ]
   info <- menuItem editMenu [ text := "--" ]
@@ -402,6 +416,61 @@ genericExpressionWidget _canEditEnvironment p l UIVariable{..} = liftIO $ do
   set te       [ on clickRight := \pt -> menuPopup editMenu pt te ]
 
   pure (labelTxt, te, errorMessage)
+
+-- | The most lines a Text field shows before it scrolls.
+longestText :: Int
+longestText = 5
+
+-- | What keeps a multi-line text field as tall as its text, wrapped at
+-- words, up to 'longestText' lines: run it when the text or the field's
+-- width changes. It lays out @p@ again when the height changes.
+--
+-- It measures a moment later (on a timer), once the layout's settled:
+-- laying out shrinks every field to its least width before giving it
+-- its own, and a field measured then would take 'longestText' lines.
+fitText :: Window a -> TextCtrl () -> IO (IO ())
+fitText p te = do
+  shown <- newIORef (0 :: Int)
+  dirty <- newIORef True
+  let fit = do
+        Size width _ <- windowGetClientSize te
+        txt <- get te text
+        -- (a window's DC draws in its font: reading the font, a
+        -- multi-line control's, to set it would give Haskell a wxFont
+        -- to delete, and deleting it crashes)
+        (lineHeight, wrapped) <- withClientDC te $ \dc -> do
+          Size _ lh <- getTextExtent dc "Ag"
+          let textWidth str = (\(Size w _) -> w) <$> getTextExtent dc str
+              -- (the text view's own margins)
+              room = width - 12
+              -- how many lines a paragraph wraps to
+              paragraph = \case
+                [] -> pure 1
+                w : more -> go 1 w more
+              go n sofar = \case
+                [] -> pure n
+                w : more -> do
+                  fits <- (<= room) <$> textWidth (sofar ++ " " ++ w)
+                  if fits then go n (sofar ++ " " ++ w) more else go (n + 1) w more
+          n <- if room < 40 then pure 1
+               else sum <$> mapM (paragraph . words) (splitLines txt)
+          pure (lh, n)
+        let n = max 1 (min longestText wrapped)
+        old <- readIORef shown
+        when (n /= old) $ do
+          writeIORef shown n
+          windowSetMinSize te (sz 60 (n * lineHeight + 8))
+          windowReLayout p
+  _ <- wxTimer te [ interval := 50
+                  , enabled := True
+                  , on command := do
+                      again <- readIORef dirty
+                      when again (writeIORef dirty False >> fit) ]
+  pure (writeIORef dirty True)
+  where
+    splitLines str = case break (== '\n') str of
+      (para, _ : rest) -> para : splitLines rest
+      (para, [])       -> [para]
 
 -- | An editor for a script ('scriptWidget'), and what goes with it.
 data ScriptWidget = ScriptWidget
