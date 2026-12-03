@@ -149,6 +149,14 @@ def test_tool_does_not_see_its_viewers_coordinate():
     assert class_of(src, "w", 1) is Name
 
 
+def test_overlay_sees_what_a_tool_sees():
+    body = '\non refresh:\n  draw point at viewer_center\n'
+    viewer = '@viewer "V" over w\npass\n\n'
+    tool = class_of(viewer + '@tool "T" for "V"' + body, "viewer_center")
+    assert class_of(viewer + '@overlay for "V"' + body, "viewer_center") is tool
+    assert class_of(viewer + '@overlay for "V"' + body, "for") is Name.Attribute
+
+
 def test_composition_and_standard_library():
     src = "x := (sin ∘ sq)(compose(sq, 2, min(1, 2)))"
     assert class_of(src, "∘") is Operator

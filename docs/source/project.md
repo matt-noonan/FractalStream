@@ -531,12 +531,11 @@ whole number: tools with higher layers draw over those with lower ones) and an `
 ### Overlays
 
 A viewer can have one *overlay*: drawings that are always shown over the viewer, whichever tool is
-selected (or none), below every tool's own drawings. It's written as a tool named with the bare
-word `overlay`, with only an `on refresh:` block:
+selected (or none), below every tool's own drawings. It's an `@overlay` stanza, with only an `on refresh:` block:
 
 ```{code-block} fs
 ---
-caption: [Try this code live](https://matt-noonan.github.io/FractalStream/app/#project=ZZBBa8MwDIXv-RUPnza2dmkhDAIdg5wH-wUDz1FWgRsH2WnasB8_2TnuYHj60JOePAS52NTiUEUnPKn6rYB3F8aBf2A-rdgLJZJoFHdo8zthV-8PRzyh3r82XGXDlWkhgfmwY0_-W0JCpGQQrko77dBqnloVgKNRJ7Z5SlPAxDfyiLySBnk51rXSNe_JgrXXJlKwe8P6ldd2mMfEXhFFZyeKJUIKwZd93t4xhP9htCmMEBqE4nmLoqMjFTVHwp28D0vxDux94b3YpVTUw7E4T7BJEyyczhDb8xzRbBfEYlhEEyPRLT2YDieYZ3SPmyd_2KEBV38)
+caption: [Try this code live](https://matt-noonan.github.io/FractalStream/app/#project=ZZDBasMwEETv_opBp5Y2qRMwBUNKwedCv6CgyutmQbHMSo4T04_vSj72IBg97ewMGoJcbGpxqKITnlT9VsC7C-PAPzCfVuyFEkk0iju0-Zywq_eHI55Q718brrLhyrSQwHzYsSf_LSEhUjIIV6WdTuhtnloVgKNRN7Z5S1PAxDfyiLySFnk51rXSNedkwTprEynYvWH9yrEd5jGxV0TR2YliqZCjvL1jCP976HsYITQIxfPWQrdGKmqOhDt5H5biHdj7wnuxS7lRD8fiPMEmDV84nSG25zmi2crHYlhEyyLRLT2YDieYZ3SPmyf_1aEBV38)
 ---
 @config "Parameters"
 C : C := -0.12 + 0.75i
@@ -548,7 +547,7 @@ setup:
 z := 0
 iterate z -> z^2 + C until z escapes
 
-@tool overlay for "Mandelbrot set"
+@overlay for "Mandelbrot set"
 on refresh:
   erase
   use yellow for fill

@@ -547,7 +547,7 @@ def _all_definitions(stanzas):
         if s.kind == "viewer":
             implicit = _viewer_names(s) + [
                 (s.attrs.get("pixelVar", "pixel_size"), PARAMETER)]
-        elif s.kind == "tool":
+        elif s.kind in ("tool", "overlay"):
             names = None
             if "for" in s.attrs:
                 names = viewer_vars.get(s.attrs["for"])
