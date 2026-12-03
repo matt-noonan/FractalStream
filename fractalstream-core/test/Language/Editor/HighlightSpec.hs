@@ -156,6 +156,12 @@ spec = describe "highlighting scripts" $ do
     classOf src "start" 0 `shouldBe` Just BuiltinValue
     classOf src "end" 0 `shouldBe` Just BuiltinValue
 
+  it "knows an overlay's button's shortcut key" $ do
+    let src = "@viewer \"V\"\npass\n\n@overlay for \"V\"\nbutton \"Fill\" with shortcut f\non button \"Fill\":\n  pass\n"
+    classOf src "button" 0 `shouldBe` Just Keyword
+    classOf src "shortcut" 0 `shouldBe` Just Keyword
+    classOf src "f" 0 `shouldBe` Just Keyword
+
   it "knows a real viewer's coordinates and pixel dimensions, in it and its tools" $ do
     let src = "@viewer \"V\" over (a, b)\ncolor <- if a < b and pixel_height > 0 then red else blue\n\n"
            ++ "@tool \"T\"\non click:\n  (a, b) := click\n  write text(pixel_width) at (a, b)\n"
