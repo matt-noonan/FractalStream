@@ -30,7 +30,7 @@ script: |
   @viewer "λ plane" over μ
   color ⟵ if |μ| > 1 then black else multiplier_color(μ)
 
-  @tool overlay for "λ plane"
+  @overlay for "λ plane"
   on refresh:
     erase
     use black for line

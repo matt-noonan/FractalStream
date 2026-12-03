@@ -142,7 +142,7 @@ script: |
   iterate z -> g(z) until z escapes
   run shadeM
 
-  @tool overlay for "Parameter plane"
+  @overlay for "Parameter plane"
   on refresh:
     erase
     use white for stroke

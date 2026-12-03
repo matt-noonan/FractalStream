@@ -139,7 +139,7 @@ p : C := 0
 @viewer "V" over z
 pass
 
-@tool overlay for "V"
+@overlay for "V"
 on refresh:
   erase
   draw point at p
@@ -161,21 +161,21 @@ on click:
 @viewer "V" over z
 pass
 
-@tool overlay
+@overlay
 on refresh:
   pass
 
-@tool overlay for "V"
+@overlay for "V"
 on refresh:
   pass
-|] `shouldFailWith` "has more than one `@tool overlay`"
+|] `shouldFailWith` "has more than one `@overlay`"
 
     it "type-checks an overlay when the project is built" $
       [r|
 @viewer "V" over z
 pass
 
-@tool overlay
+@overlay
 on refresh:
   draw point at nowhere
 |] `shouldFailWith` "nowhere"

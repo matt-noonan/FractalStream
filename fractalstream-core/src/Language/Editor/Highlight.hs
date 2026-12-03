@@ -173,7 +173,7 @@ commonDefinitions stanzas =
   <> Map.fromList [ (n, Parameter) | n <- ["max_iters", "escape_radius", "vanishing_radius"] ]
 
 -- | A stanza's own definitions, and those it sees because of what it is:
--- a viewer's coordinate and pixel size; a tool sees its viewer's
+-- a viewer's coordinate and pixel size; a tool (or overlay) sees its viewer's
 -- geometry and pixel sizes, but not its coordinate (a handler names the
 -- point it's given `click`, `drag start` or `drag end`).
 stanzaDefinitions :: Map.Map String [(String, Highlight)] -> Stanza -> Defs
@@ -183,7 +183,8 @@ stanzaDefinitions viewerVars s = definitions s <> implicit
       "viewer" -> viewerNames s
                   ++ [(Map.findWithDefault "pixel_size" "pixelVar" (stAttrs s), Parameter)]
                   ++ foldingNames
-      "tool" -> [ nh | nh@(_, Parameter) <- concat (maybeToList toolViewerNames) ] ++ [("pixel_size", Parameter)]
+      k | k `elem` ["tool", "overlay"] ->
+        [ nh | nh@(_, Parameter) <- concat (maybeToList toolViewerNames) ] ++ [("pixel_size", Parameter)]
       "colorizer" -> [("pixel_size", Parameter)]
       "" -> [("z", Variable), ("pixel_size", Parameter)]
       _ -> []

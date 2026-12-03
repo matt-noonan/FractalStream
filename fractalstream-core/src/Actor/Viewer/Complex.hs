@@ -69,7 +69,7 @@ data ComplexViewer = ComplexViewer
     -- ^ Whether it's shown: its @show if:@, over the configuration, or
     -- always, without one.
   , cvOverlay :: Maybe Tool
-    -- ^ Its overlay (@\@tool overlay@), if it has one: built like a tool,
+    -- ^ Its overlay (@\@overlay@), if it has one: built like a tool,
     -- but never offered for selection (see 'Actor.Viewer.vRefreshOverlay').
   }
 

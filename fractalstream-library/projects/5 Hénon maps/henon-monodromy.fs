@@ -708,7 +708,7 @@ script: |
   iterate (x, y) ⟼ H(x, y, a, c) until (x, y) escapes
 
   # The labelled critical points, where the parameters are the base point's
-  @tool overlay for "Unstable manifold"
+  @overlay for "Unstable manifold"
   on refresh:
     erase
     if labelled ≥ 0 and pa(base_t, base_plane) = a and pc(base_t, base_plane) = c:
@@ -724,7 +724,7 @@ script: |
   @viewer "a plane" over a
   run plane_color(a, 1)
 
-  @tool overlay for "a plane"
+  @overlay for "a plane"
   on refresh:
     erase
     use red for fill
@@ -753,7 +753,7 @@ script: |
   @viewer "c plane" over c
   run plane_color(c, 2)
 
-  @tool overlay for "c plane"
+  @overlay for "c plane"
   on refresh:
     erase
     use red for fill

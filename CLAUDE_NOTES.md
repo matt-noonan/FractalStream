@@ -607,7 +607,7 @@ them (`dev-tools/ci/compare-png.py`).
 A `Tool` has a name, keyboard shortcut, and a list of event-handler actions.
 Each action maps an `Event` to a `Code` block that runs in response.
 
-A viewer's overlay (`@tool overlay`, `tsOverlay`/`tfOverlay`; checked by
+A viewer's overlay (`@overlay`, `tsOverlay`/`tfOverlay`; checked by
 `validateOverlayHeader`/`validateOverlayBody`, which read each block's
 event from `toolBlockEvent`) is built like a tool but kept out of
 `cvTools`, as `cvOverlay`, so nothing offers it for selection. Its layer is

@@ -14,7 +14,7 @@ script: |
   @viewer "Dynamics"
   iterate z ⟼ f(z) until z escapes
 
-  @tool overlay for "Dynamics"
+  @overlay for "Dynamics"
   on refresh:
     erase
     found, z, period ≔ find_cycle(f, 0, 10000, 100, (x,y) ⟼ x = y, x ⟼ |x| < 2)
