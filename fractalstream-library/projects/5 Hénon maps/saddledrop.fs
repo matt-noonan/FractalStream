@@ -53,6 +53,10 @@ script: |
   γ(z) ≔ γc(z, c)
   γinv(x, y) ≔ (y - p) / zoom
 
+  # How far out x_n must be for F (below) to be accurate; small enough that
+  # x_n² fits in single precision, for the GPU
+  far ≔ 10^10
+
   # A cell's status in `crits`
   untried ≔ 0
   continued ≔ 1
@@ -71,31 +75,61 @@ script: |
 
   # A critical point of g near w, at the parameter cc: (converged, the
   # point), by Newton's method on F. n stays fixed for the whole search:
-  # w's escape time, plus 2 (letting n jump with the escape time would make
-  # F jump at the bands' edges). Each step is at most `cap` long, so the
-  # search settles near where it started; it has converged when a step is
-  # shorter than `tol`.
+  # the iterations it takes w's x_n to pass `far`. F's zeros are g's
+  # critical points only as n grows (log |x_(n+1)| is 2 log |x_n| up to
+  # about a/|x_n|^(3/2)), so a small n, as at the escape radius, puts the
+  # zero a little off, and differently as n changes from c to c: past `far`
+  # that's below double precision. (n stays fixed so that F doesn't jump
+  # where n would change.) Each step is at most `cap` long, so the search
+  # settles near where it started; it has converged when a step is shorter
+  # than `tol`.
   #
-  # Where w doesn't escape (within the iteration limit), n is the limit
-  # plus 2, and the search goes on: so the "Fill" tool keeps following the
+  # Where w doesn't get that far (within the iteration limit), n is the
+  # limit, and the search goes on: so the "Fill" tool keeps following the
   # zero of F into the parameters where it escapes slowly or not at all
   # (drawn black), as the original SaddleDrop did. With "Follow only
   # critical points that escape" (`require_escape`), it gives up there.
   function critical_point(w, cc, cap, tol):
     critical_point ⟵ false, w
     x, y ≔ γc(w, cc)
-    iterate (x, y) ⟼ Hc(x, y, cc) until (x, y) escapes
+    iterate (x, y) ⟼ Hc(x, y, cc) until |x| > far
     if not stuck or not require_escape:
-      n ≔ iterations + 2
+      n ≔ iterations
       critical_point ⟵ capped_newton_root(u ⟼ green_gradient(u, cc, n), w, cap, 100, (u1, u2) ⟼ |u1 - u2| < tol)
 
-  # The critical point at the parameter cc, from `here`, the one the table
-  # holds for cc's cell (found at the cell's center): refined by Newton's
-  # method at cc itself, so that colors don't jump from cell to cell. Where
-  # the search fails, it's `here`.
-  function refined(here, cc):
-    (ok, w) ≔ critical_point(here, cc, 1, tolerance / 100)
-    refined ⟵ if ok then w else here
+  # Layer L's critical point at the parameter cc (in a cell that's been
+  # continued), refined from the one the table holds for cc's cell, which
+  # is at the cell's center: so that colors don't jump from cell to cell.
+  # The critical point moves holomorphically with c, so its derivative is
+  # the difference along the cell's row (from the neighbors continued),
+  # over the cells' spacing: the guess is the cell's critical point moved
+  # along that derivative to cc, and Newton's method, in steps no longer
+  # than the guess moved, refines it. Where the search fails, it's the
+  # guess.
+  function refined(L, cc):
+    (cols, rows, layers) ≔ table_size(crits)
+    (j, k) ≔ table_cell(crits, cc)
+    (here, status) ≔ crits @ (j, k, L)
+    c0 ≔ table_point(crits, (j, k))
+    right ≔ here
+    left ≔ here
+    sides ≔ 0
+    if j < cols:
+      (wr, sr) ≔ crits @ (j + 1, k, L)
+      if sr = continued:
+        right ⟵ wr
+        sides ⟵ sides + 1
+    if j > 1:
+      (wl, sl) ≔ crits @ (j - 1, k, L)
+      if sl = continued:
+        left ⟵ wl
+        sides ⟵ sides + 1
+    guess ≔ here
+    if sides > 0:
+      spacing ≔ table_point(crits, (j + 1, k)) - c0
+      guess ⟵ here + (cc - c0) (right - left) / (sides spacing)
+    (ok, w) ≔ critical_point(guess, cc, max(|guess - here|, 10 tolerance), tolerance / 100)
+    refined ⟵ if ok then w else guess
 
   # The fill's worklist, `queue`, is a binary heap of `size` cells, each
   # `(step, j, k)`, the one with the smallest step on top: `heap_push(entry)`
@@ -150,12 +184,20 @@ script: |
   # that c's cell, finding each neighboring cell's critical point by
   # Newton's method from its neighbor's.
   #
-  # A critical point can jump to another as c moves (across a branch cut),
-  # and a jump, once taken, spreads: so a step is taken only if it's at
-  # most `jump` times as long as the step that reached the cell it's taken
-  # from (or than 10 `tolerance`, if that's longer). A cell where Newton's
-  # method fails, or jumps, is marked lost, but tried again from each
-  # neighbor the fill reaches later, which may get there smoothly.
+  # Each step predicts, then corrects: where the cell behind the one the
+  # step is taken from (in the step's direction) is continued too, the
+  # critical point is guessed to move on as it moved from there (it moves
+  # holomorphically with c), and Newton's method starts from that guess, in
+  # steps no longer than the guess moved.
+  #
+  # A critical point can jump to another as c moves (across a branch cut,
+  # or near K+, where F has many zeros close together), and a jump, once
+  # taken, spreads: so a step is taken only if it's at most `jump` times as
+  # long as the step that reached the cell it's taken from (or than 10
+  # `tolerance`, if that's longer), and, where there was a guess, it lands
+  # within half the guess's move of the guess. A cell where Newton's method
+  # fails, or jumps, is marked lost, but tried again from each neighbor the
+  # fill reaches later, which may get there smoothly.
   #
   # And the fill goes on from the cell reached by the shortest step first,
   # through where the critical point moves least: so it comes to a branch
@@ -184,8 +226,18 @@ script: |
             if jj ≥ 1 and jj ≤ cols and kk ≥ 1 and kk ≤ rows:
               (old, tried) ≔ crits @ (jj, kk, L)
               if tried ≠ continued:
-                (found, w) ≔ critical_point(seed, table_point(crits, (jj, kk)), 1, tolerance)
-                if found and |w - seed| ≤ longest:
+                guess ≔ seed
+                cap ≔ 1.0
+                slack ≔ longest
+                bj, bk ≔ j - dj, k - dk
+                if bj ≥ 1 and bj ≤ cols and bk ≥ 1 and bk ≤ rows:
+                  (behind, behind_status) ≔ crits @ (bj, bk, L)
+                  if behind_status = continued:
+                    guess ⟵ 2 seed - behind
+                    cap ⟵ max(|guess - seed|, 10 tolerance)
+                    slack ⟵ cap / 2
+                (found, w) ≔ critical_point(guess, table_point(crits, (jj, kk)), cap, tolerance)
+                if found and |w - seed| ≤ longest and |w - guess| ≤ slack:
                   crits @ (jj, kk, L) ⟵ (w, continued)
                   run heap_push((|w - seed|, jj, kk))
                 else:
@@ -210,7 +262,7 @@ script: |
       (here, status) ≔ crits @ (point c, layer) else (0, untried)
       if status = continued:
         use (if layer = shown then blue else grey) for fill
-        draw filled circle at refined(here, c) with radius 4 pixels
+        draw filled circle at refined(layer, c) with radius 4 pixels
 
   @tool "Orbit" for "Unstable manifold"
   on refresh:
@@ -287,7 +339,7 @@ script: |
     if shown ≥ 1 and shown ≤ layers:
       here, status ⟵ crits @ (point c, shown) else (0, untried)
     if status = continued:
-      x, y ≔ γc(refined(here, c), c)
+      x, y ≔ γc(refined(shown, c), c)
       iterate (x, y) ⟼ Hc(x, y, c) until (x, y) escapes
       color ⟵ if stuck or iterations > black_beyond then black else rainbow(iterations / 20)
     else if status = lost:
@@ -306,7 +358,7 @@ script: |
     for each layer in range(1, layers):
       (here, status) ≔ crits @ (point c, layer) else (0, untried)
       if status = continued:
-        x, y ≔ γc(refined(here, c), c)
+        x, y ≔ γc(refined(layer, c), c)
         iterate (x, y) ⟼ Hc(x, y, c) until (x, y) escapes
         if stuck or iterations > black_beyond:
           n_trapped ⟵ n_trapped + 1
@@ -387,125 +439,127 @@ metadata:
     press button "Fill"
     capture viewer "c plane" as preview
   preview: |
-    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
+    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
+    YII=
