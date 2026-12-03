@@ -560,6 +560,30 @@ any configuration value changes, so what it draws follows the parameters, wherev
 from. An overlay's header only says which viewer it's for (it's never selected, so it has no
 shortcut), and it has no settings of its own.
 
+An overlay can also have buttons, for actions that belong to the viewer rather than to a tool,
+such as filling a table over the window. They're its only declarations (it keeps no state of its
+own: what a button computes goes in `@config` variables), each with its `on button` block, and an
+optional shortcut key:
+
+```{code-block} fs
+@overlay for "c plane"
+button "Fill" with shortcut f
+button "Reset"
+on refresh:
+  erase
+  draw filled circle at c with radius 5 pixels
+on button "Fill":
+  run fill_plane
+on button "Reset":
+  reset crits to (0, 0, 0)
+```
+
+The buttons are in the viewer's tool menu, after its tools, and a button's key presses it. Pressing
+one runs it whatever tool is selected, and that tool stays selected; a slow one can be stopped, with
+no effect. A key does one thing in a viewer: two tools, or a tool and a button, can't share one, and
+`n`, `?`, `<`, `>`, `^`, `@` and `=` are the viewer's own. Only an overlay's buttons have keys (a
+tool's buttons are in its panel).
+
 (colorizers)=
 ## Colorizers
 
