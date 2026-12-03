@@ -52,14 +52,16 @@ data RunOutcome
     -- ^ another handler was running, so this one didn't run
 
 -- | What's running: a tool's handler (by the tool's name), or an
--- overlay's button's (by its label), which has no tool to switch from.
-data Running = ToolRunning String | ButtonRunning String
+-- overlay's button's (by its label) or timer's (by its name), which have
+-- no tool to switch from.
+data Running = ToolRunning String | ButtonRunning String | TimerRunning String
 
 -- | How the window names what's running.
 runningName :: Running -> String
 runningName = \case
   ToolRunning name -> "the \"" ++ name ++ "\" tool"
   ButtonRunning name -> "\"" ++ name ++ "\""
+  TimerRunning name -> "the overlay's \"" ++ name ++ "\" timer"
 
 -- | Whether a tool handler is running, anywhere in the app.
 handlerRunning :: IORef Bool
@@ -94,7 +96,7 @@ outcomeOf = \case
 -- stopped.
 showRunning :: Window a -> Running -> Async (IO ()) -> IO () -> IO RunOutcome
 showRunning owner what worker stopWorker = do
-  d <- dialog owner [ text := case what of { ToolRunning _ -> "Running a tool"; ButtonRunning _ -> "Running" } ]
+  d <- dialog owner [ text := case what of { ToolRunning _ -> "Running a tool"; _ -> "Running" } ]
   p <- panel d []
   message <- staticText p [ text := "Running " ++ runningName what ++ "..." ]
   spinner <- spinnerRing p
@@ -102,7 +104,7 @@ showRunning owner what worker stopWorker = do
   stopButton <- button p [ text := "Stop" ]
   navigateButton <- button p [ text := "Stop and switch to Navigate" ]
   -- (a button has no tool to switch from)
-  let isTool = case what of { ToolRunning _ -> True; ButtonRunning _ -> False }
+  let isTool = case what of { ToolRunning _ -> True; _ -> False }
   unless isTool $ set navigateButton [ visible := False ]
   set d [ layout := container p $ margin 12 $ column 10
             [ row 8 [ hfill (minsize (sz 360 (-1)) (widget message))

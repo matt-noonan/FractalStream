@@ -332,9 +332,9 @@ write 3.5 at p                          # numbers are converted automatically
 ```
 
 A viewer can also have one **overlay**, `@overlay for "Title"`: an
-`on refresh:` block, and buttons (`button "Fill" with shortcut f`, each with
-its `on button "Fill":`), nothing else, and nothing in its header but
-`for "Title"`. It's never selected; its drawings
+`on refresh:` block, buttons (`button "Fill" with shortcut f`, each with
+its `on button "Fill":`), and `on timer "name" every N ms:` blocks, nothing
+else, and nothing in its header but `for "Title"`. It's never selected; its drawings
 are always shown, above the viewer and below every tool's (whatever their
 `draw layer:`), and its refresh runs when the project opens, when the view
 changes, and when any configuration value changes. Use it to mark
@@ -346,7 +346,11 @@ keys press them whatever tool is selected (which stays selected), and
 `press button "Fill"` in `fsrun` needs no `select tool`. Don't write a tool
 that's only a button. An overlay keeps no state: put what a button computes
 in `@config`. Shortcut keys are one character, unique per viewer (tools and
-buttons together), and not `n ? < > ^ @ =`.
+buttons together), and not `n ? < > ^ @ =`. Its timers tick whatever tool
+is selected, while the viewer's window is shown (not minimized, its
+`show if:` holding), so an animation that should always run goes in the
+overlay, its state (a phase, a frame count) in `@config`; in `fsrun`,
+`trigger timer "name"` needs no `select tool`.
 
 Drawings accumulate until `erase`; most handlers start with `erase`. The pen
 starts white and keeps the last `use` color from earlier events, so set the

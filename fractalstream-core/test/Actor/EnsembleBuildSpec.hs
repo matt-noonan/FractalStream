@@ -186,6 +186,21 @@ on button "Reset":
         [viewer] <- getDynamic (ensembleViewers ens)
         cvOverlayButtons viewer `shouldBe` [("Fill", "F"), ("Reset", "")]
 
+    it "gives a viewer its overlay's timers" $
+      shouldBuild [r|
+@config "C"
+n : Z := 0
+
+@viewer "V" over z
+pass
+
+@overlay for "V"
+on timer "tick" every 40 ms:
+  n <- n + 1
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        cvOverlayTimers viewer `shouldBe` [("tick", 40)]
+
     it "rejects an overlay's button with a tool's shortcut" $
       [r|
 @viewer "V" over z

@@ -702,6 +702,7 @@ function showProject(title: string, panel: Layout, infos: ViewerInfo[], views: S
     viewers.set(info.id, v);
     v.showPreparing();
     const win = dk.add({ title: info.title, ...place, content: v.element, minimized: s?.minimized,
+                           onMinimize: (on) => v.setMinimized(on),
                            onResize: (width, height) => v.resize(width, height),
                            menu: () => v.menu(), titleExtra: v.toolChooser ?? undefined });
     win.addEventListener("pointerdown", () => activate(v), { capture: true });
@@ -822,6 +823,9 @@ document.addEventListener("keydown", (e) => {
     setDrawer(false);
   }
 });
+
+// (an overlay's timers wait while the page is hidden)
+document.addEventListener("visibilitychange", () => { for (const v of viewers.values()) v.sendPaused(); });
 
 // A tool's shortcut key (and n for Navigate) picks it, for the active
 // viewer; an overlay's button's key presses it.
@@ -1568,6 +1572,27 @@ class ViewerView {
     send({ type: "selectTool", viewer: this.info.id, name: name ?? "" });
   }
 
+  /** Whether its window's minimized (as the desk says). */
+  private minimized = false;
+  /** Whether the engine's been told its window can't be seen. */
+  private pausedSent = false;
+
+  /** Its window's been minimized, or restored. */
+  setMinimized(on: boolean) {
+    this.minimized = on;
+    this.sendPaused();
+  }
+
+  /** Tell the engine whether its window can be seen (its overlay's
+      timers wait while it can't): not while it's minimized, nor while the
+      page is hidden. */
+  sendPaused() {
+    const on = this.minimized || document.hidden;
+    if (on === this.pausedSent) return;
+    this.pausedSent = on;
+    send({ type: "paused", viewer: this.info.id, on });
+  }
+
   /** Press one of the overlay's buttons (the tool stays as it is). */
   pressOverlayButton(label: string) {
     send({ type: "overlayButton", viewer: this.info.id, label });
@@ -1685,16 +1710,18 @@ class ViewerView {
 
   /** A handler has been running for a while: say so, with a spinner and
       the time since it started, and buttons to stop it. */
-  showRunning(what: "tool" | "overlay" | "button", name: string | null) {
+  showRunning(what: "tool" | "overlay" | "button" | "timer", name: string | null) {
     const started = performance.now() - 250;
     // (a turning ring, as the page's loading screen has, and the seconds)
     const seconds = el("span");
     const spinner = el("span", { className: "spinner" }, el("span", { className: "spinner-ring" }), seconds);
     const message = el("span", { className: "message",
       textContent: what === "tool" ? `Running the “${name}” tool…`
-                 : what === "button" ? `Running “${name}”…` : "Running the overlay…" });
+                 : what === "button" ? `Running “${name}”…`
+                 : what === "timer" ? `Running the overlay's “${name}” timer…` : "Running the overlay…" });
     const stop = el("button", { type: "button", textContent: "Stop",
-      title: what !== "overlay" ? "Stop it (its changes and drawing are dropped)"
+      title: what === "timer" ? "Stop it, and the overlay's timers, until the project's opened again"
+           : what !== "overlay" ? "Stop it (its changes and drawing are dropped)"
                              : "Stop it, and turn the overlay off until the project's opened again" });
     const buttons: HTMLButtonElement[] = [stop];
     const stopping = (navigate: boolean) => {

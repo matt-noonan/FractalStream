@@ -891,7 +891,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                 | Just (_ :: SomeAsyncException) <- fromException err = throwIO err
                 | otherwise = errorDialog f "Button error" $
                     "\"" ++ buttonLabel ++ "\" stopped because of an error:\n\n" ++ describeToolError err
-          vOverlayButton pxDims buttonLabel >>= \case
+          vOverlayHandler pxDims (ButtonPressed buttonLabel) >>= \case
             Nothing -> pure ()
             Just run -> do
               runWithProgress f (ButtonRunning buttonLabel) run >>= \case
@@ -939,6 +939,37 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
         _        -> Map.empty
     -- (and the overlay's buttons' keys: the script can't give a key to both)
     let buttonShortcuts = Map.fromList [ (toLower c, pressOverlayButton b) | (b, [c]) <- vOverlayButtons ]
+
+    -- The overlay's timers: they tick whatever tool is selected, while the
+    -- viewer's shown (its window open and not minimized, and its `show if:`
+    -- holding), and not while a movie's recorded (which sets the values
+    -- itself). A slow tick can be stopped, which stops them all, for this
+    -- window; so does one that fails (rather than an error each tick).
+    overlayTimersStopped <- newIORef False
+    forM_ vOverlayTimers $ \(timerName, ms) ->
+      wxTimer host [ interval := max 10 ms, enabled := True
+                   , on command := do
+                       stopped <- readIORef overlayTimersStopped
+                       open <- get f visible
+                       minimized <- topLevelWindowIsIconized f
+                       shownNow <- getDynamic vVisible
+                       recordingMovie <- movieRecording pmMovies
+                       when (not stopped && open && not minimized && shownNow && not recordingMovie) $ do
+                         Model _ pxDims _ <- get model value
+                         let failed (err :: SomeException)
+                               | Just (_ :: SomeAsyncException) <- fromException err = throwIO err
+                               | otherwise = do
+                                   writeIORef overlayTimersStopped True
+                                   errorDialog f "Timer error" $
+                                     "The overlay's \"" ++ timerName ++ "\" timer stopped because of an error:\n\n"
+                                     ++ describeToolError err
+                         vOverlayHandler pxDims (Actor.Event.Timer timerName) >>= mapM_ (\run -> do
+                           runWithProgress f (TimerRunning timerName) run >>= \case
+                             RunFinished apply -> try apply >>= either failed pure
+                             RunFailed err -> failed err
+                             RunStopped _ -> writeIORef overlayTimersStopped True
+                             RunSkipped -> pure ()
+                           vDrawCmdsChanged >>= \tf -> when tf triggerRepaint) ]
 
     -------------------------------------------------------
     -- Main view

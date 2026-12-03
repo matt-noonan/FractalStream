@@ -18,8 +18,9 @@
 //             left running once its project's closed (dev-tools/web/quiet.fs)
 //   stop      a handler that never finishes (dev-tools/web/endless.fs):
 //             the bar, Stop, Stop and switch to Navigate, an overlay's
-//             button (and one pressed by its key, the tool kept), and an
-//             overlay
+//             button (and one pressed by its key, the tool kept), an
+//             overlay's timer (waiting while its window's minimized, and
+//             stopped for good by Stop), and an overlay
 //   editor    the script editor: coloring, an error marked, symbols, and
 //             rebuilding (windows, views and tools kept), or failing to
 //   density   pixel_size, in a viewer's code, is a CSS pixel's size, on any
@@ -823,6 +824,38 @@ async function stop() {
   await page.waitForTimeout(300);
   c.check(Number(await count.inputValue()) === before + 10 && (await app.pressed()) === "Mark",
           `Stop ends it, with no effect, the tool still selected (count = ${await count.inputValue()})`);
+
+  // the overlay's timer: it ticks whatever tool is selected, waits while
+  // its window's minimized, and Stop stops it for good
+  const field = (k) => page.locator(".panel .field input[type=text]").nth(k);
+  const ticks = async () => Number(await field(1).inputValue());
+  const setMode = async (m) => { await field(2).fill(String(m)); await field(2).press("Enter"); };
+  await setMode(1);
+  await page.waitForTimeout(800);
+  const t1 = await ticks();
+  c.check(t1 >= 4 && (await app.pressed()) === "Mark", `an overlay's timer ticks, with a tool selected (${t1} ticks)`);
+  const winW = app.viewer(W).locator("xpath=ancestor::section[contains(concat(' ', @class, ' '), ' window ')][1]");
+  await winW.locator(".window-minimize").click();
+  await page.waitForTimeout(300);
+  const t2 = await ticks();
+  await page.waitForTimeout(800);
+  const t3 = await ticks();
+  c.check(t3 === t2, `and waits while its window's minimized (${t2} → ${t3})`);
+  await winW.locator(".window-minimize").click();
+  await page.waitForTimeout(800);
+  const t4 = await ticks();
+  c.check(t4 > t3, `and goes on when it's restored (${t3} → ${t4})`);
+  await setMode(2);
+  await bar(W).waitFor({ state: "visible", timeout: 5000 });
+  c.check((await bar(W).locator("button").count()) === 1 && /“tick” timer/.test(await bar(W).innerText()),
+          `a tick that doesn't finish shows the bar, with Stop only (${JSON.stringify(await bar(W).innerText())})`);
+  await bar(W).locator("button").click();
+  await bar(W).waitFor({ state: "hidden", timeout: 5000 });
+  await setMode(1);
+  const t5 = await ticks();
+  await page.waitForTimeout(800);
+  c.check((await ticks()) === t5, `Stop stops the overlay's timers (${t5} → ${await ticks()})`);
+  await setMode(0);
 
   // the overlay: Stop only; Stop turns it off
   c.check((await app.drawing(W))?.length === 1, "the overlay draws, after the button's stopped");

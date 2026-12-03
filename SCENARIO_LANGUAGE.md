@@ -143,7 +143,7 @@ draws. Tools always run on the CPU.
 | `drag from <point> to <point>` | one `Drag`, then `DragDone` |
 | `press button "<label>"` | `ButtonPressed`: the selected tool's button, or else the button with that label in the viewer's `@overlay` (no tool need be selected). An error if neither has one. |
 | `trigger refresh` | `Refresh` |
-| `trigger timer "<name>"` | `Timer` |
+| `trigger timer "<name>"` | `Timer`: the selected tool's timer, or else the viewer's `@overlay`'s (no tool need be selected). An error if neither has one. |
 
 `drag from A to B` reaches a tool as the live app's drags do: its `on
 drag:` (and `on drag-finished:`) handler gets `drag start` = A and
