@@ -120,6 +120,12 @@ parseSpec = describe "parseScenario" $ do
         pv `shouldResolveTo` 150
       cmd -> expectationFailure ("wrong command shape: " ++ describeShape cmd)
 
+  it "parses print, whose value can name the project's variables" $
+    onlyCommand [r|print text("n = ", max_iters + 1)
+|] $ \case
+      PrintValue _ -> pure ()
+      cmd -> expectationFailure ("wrong command shape: " ++ describeShape cmd)
+
   it "parses set tool parameter" $
     onlyCommand [r|set tool parameter radius to 2
 |] $ \case
@@ -415,4 +421,5 @@ describeShape = \case
   CaptureViewerBase{}  -> "CaptureViewerBase"
   CaptureViewerAsPreview{} -> "CaptureViewerAsPreview"
   AssertPixel{}        -> "AssertPixel"
+  PrintValue{}         -> "PrintValue"
   RecordMovie{}        -> "RecordMovie"

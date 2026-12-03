@@ -246,6 +246,19 @@ along path" tool (a path dragged out in a viewer) do the same.
 | `assert viewer "<name>" pixel (<x>, <y>) is (<r>, <g>, <b>)` | Exact pixel-color match. |
 | `assert viewer "<name>" pixel (<x>, <y>) is (<r>, <g>, <b>) within <tolerance>` | Match within a per-channel absolute tolerance -- the form to actually reach for, given anti-aliasing and pure-vs-LLVM backend rendering differences will produce off-by-ones. |
 
+### Printing
+
+| Command | Effect |
+|---|---|
+| `print <expression>` | Prints the expression's value on its own line of standard output. Unlike every other command's values, it can use the project's configuration variables, and those of the selected tool's own panel, tables included (`table_size(T)`, `T @ (j, k)`); not the project's `@common` definitions. The value is shown as its text field would show it: lists without brackets, numbers to 14 places. A value that can't be worked out fails the scenario, saying why. |
+
+```
+select tool "Monodromy"
+press button "Compute"
+print outcome
+print text("depth ", depth, ": ", length(path), " corners")
+```
+
 ### Structure
 
 - `#` line comments, matching the main scripting language's convention.

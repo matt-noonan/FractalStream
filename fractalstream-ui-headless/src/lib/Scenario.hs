@@ -102,6 +102,9 @@ data Command
     -- project's @metadata: preview-commands:@.
 
   | AssertPixel String (Int, Int) RGB (Maybe Int)
+    -- | Print a value worked out from the configuration (and the selected
+    -- tool's own fields), as its text field would show it.
+  | PrintValue ParsedValue
 
   | RecordMovie String FilePath MovieOptions MovieAnimation
     -- ^ Record a movie of the named viewer into a file (see "Actor.Movie").
@@ -281,6 +284,9 @@ scenarioGrammar = mdo
       <*> (kw "is" *> rgb)
       <*> (optional (kw "within" *> intLit) <* nl)
 
+  printValue <- rule $
+    PrintValue <$> (kw "print" *> value <* nl)
+
   points <- rule ((:) <$> point <*> many (token Comma *> point))
   corner <- rule $
         (kw "top" *> ((TopLeft <$ kw "left") <|> (TopRight <$ kw "right")))
@@ -310,7 +316,7 @@ scenarioGrammar = mdo
     , loadSavedTables
     , captureViewerBase, captureViewer, captureViewerAsPreview
 
-    , assertPixel
+    , assertPixel, printValue
     , recordMovie
     ]
 
