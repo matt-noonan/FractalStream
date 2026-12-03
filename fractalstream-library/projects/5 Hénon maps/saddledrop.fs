@@ -4,10 +4,6 @@ script: |
   c : ℂ as "c =" ≔ -1.17
   a : ℂ as "a =" ≔ 0.3
 
-  @config "Slice"
-  m : ℂ as "Slope:" ≔ 0
-  b : ℂ as "Intercept:" ≔ 4
-
   @config "Unstable manifold"
   zoom : ℝ as "Zoom: " ≔ 0.001
   crit : ℂ as "Critical point:" ≔ 0
@@ -242,10 +238,6 @@ script: |
                   run heap_push((|w - seed|, jj, kk))
                 else:
                   crits @ (jj, kk, L) ⟵ (old, lost)
-
-  @viewer "Slice" over x
-  y ≔ m x + b
-  iterate (x, y) ⟼ H(x, y) until (x, y) escapes
 
   @viewer "Unstable manifold"
   x, y ≔ γ(z)
