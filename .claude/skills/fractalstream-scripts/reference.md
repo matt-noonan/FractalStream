@@ -357,7 +357,7 @@ A button that can't do anything yet (a tool's "Compute" before there's a
 path, "Step" while "Run" is running) should say so with `enabled if`
 (`button "Compute" enabled if length(path) >= 3`, after any shortcut): it's
 greyed out until the condition holds, which can use `@config` values,
-`@common`, and a tool's own values, rather than its handler explaining why
+`@common`, `escapes`/`vanishes`, and a tool's own values, rather than its handler explaining why
 it did nothing. `press button` in `fsrun` fails while it's greyed out.
 
 Drawings accumulate until `erase`; most handlers start with `erase`. The pen

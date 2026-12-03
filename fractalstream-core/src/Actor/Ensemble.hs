@@ -87,7 +87,7 @@ import Language.Code.Syntax (Stmt(..), StmtF(SBlock, SDecl, SFun, SFunction, SPr
 import Language.Code.Parser (noCommonDefs, ParsedCode, CommonDefs(..), withUsedCommon)
 import Language.Code.Typecheck.Functions (FunDef(..), expandCalls)
 import qualified Data.Set as Set
-import Language.Value.Builtins (viewKindName, viewPixelSizeName, viewMobiusNames, internalVanishingRadius)
+import Language.Value.Builtins (viewKindName, viewPixelSizeName, viewMobiusNames, internalVanishingRadius, internalEscapeRadius)
 import Language.Code.Typecheck (hyperbolicToolName, runExpandedCodeFor)
 import Language.Code.Hoist (Split(..))
 import Language.Parser.SourceRange
@@ -2366,8 +2366,8 @@ showIfExpr = conditionExpr "a viewer's `show if:`"
 
 -- | A condition worked out apart from any code (@what@, in messages): a
 -- viewer's @show if:@, or a button's @enabled if@. It can use @common's
--- values and one-line functions, and compares numbers up to the
--- configuration's @vanishing_radius@, as code does.
+-- values and one-line functions, and @escapes@, @vanishes@ and @=@ use
+-- the configuration's @escape_radius@ and @vanishing_radius@, as code does.
 conditionExpr :: String -> CommonDefs -> String -> Either (SourceRange, String) ParsedValue
 conditionExpr what defs src = do
   e <- left (errorLocation &&& unlines . pp)
@@ -2392,7 +2392,8 @@ conditionExpr what defs src = do
   (funs, e') <- left (NoSourceRange,) (bindAll Map.empty stmts)
   case expandCalls funs e' of
     TC (Left err) -> Left (NoSourceRange, capitalized what ++ " can't be worked out: " ++ ppError err)
-    TC (Right x) -> Right (Syn NoSourceRange (ELet internalVanishingRadius (Syn NoSourceRange (EVar "vanishing_radius")) x))
+    TC (Right x) -> Right (foldr (\(n, v) b -> Syn NoSourceRange (ELet n (Syn NoSourceRange (EVar v)) b)) x
+                             [ (internalVanishingRadius, "vanishing_radius"), (internalEscapeRadius, "escape_radius") ])
   where
     capitalized = \case { c : cs -> toUpper c : cs; "" -> "" }
 
@@ -2428,12 +2429,10 @@ checkButtonConditions defs configEnv myTools = forM_ myTools $ \t -> do
         ConfigRow xs -> concatMap buttonsIn xs
         ConfigTabs ts -> concatMap (concatMap buttonsIn . snd) ts
         _ -> []
-      reads' = if tfOverlay t then "the configuration's values" else "the configuration's values and its tool's"
   forM_ buttons $ \(sr, label, c) -> do
     pv <- left (\(_, err) -> (sr, err)) (conditionExpr "a button's `enabled if`" defs c)
     withEnvFromMap (Map.fromList (configEnv ++ own)) $ \cenv -> withEnvironment cenv $
-      case truthValue ("The button \"" ++ label ++ "\"'s `enabled if` says when it can be pressed, from " ++
-                       reads' ++ ", so it must be a truth value that only uses them: ") pv cenv of
+      case truthValue ("`enabled if` for \"" ++ label ++ "\": ") pv cenv of
         Left err -> Left (sr, err)
         Right _ -> Right ()
 

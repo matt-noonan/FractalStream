@@ -236,6 +236,43 @@ on button "Clear":
         setValue path "[1, 2]"
         getDynamic (bsEnabled computeState) `shouldReturn` True
 
+    it "lets a button's `enabled if` say a value escapes, or vanishes" $
+      shouldBuild [r|
+@config "C"
+p : C := 0
+
+@viewer "V" over z
+pass
+
+@overlay for "V"
+button "Far" enabled if p escapes
+button "Near" enabled if p vanishes
+on button "Far":
+  pass
+on button "Near":
+  pass
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        [far, near] <- pure (cvOverlayButtons viewer)
+        getDynamic (bsEnabled (obState far)) `shouldReturn` False
+        getDynamic (bsEnabled (obState near)) `shouldReturn` True
+        Just cfg <- getDynamic (ensembleConfiguration ens)
+        (p : _) <- textBoxes (coContents cfg)
+        setValue p "100"
+        getDynamic (bsEnabled (obState far)) `shouldReturn` True
+        getDynamic (bsEnabled (obState near)) `shouldReturn` False
+
+    it "says `stuck` cannot be used in a button's `enabled if`" $
+      [r|
+@viewer "V" over z
+pass
+
+@overlay for "V"
+button "Go" enabled if stuck
+on button "Go":
+  pass
+|] `shouldFailWith` "`enabled if` for \"Go\": `stuck` cannot be used here."
+
     it "rejects a button's `enabled if` that isn't a truth value" $
       [r|
 @viewer "V" over z
@@ -246,7 +283,7 @@ n : Z := 0
 button "Go" enabled if n + 1
 on button "Go":
   pass
-|] `shouldFailWith` "`enabled if` says when it can be pressed"
+|] `shouldFailWith` "`enabled if` for \"Go\": I expected"
 
     it "rejects an overlay's button's `enabled if` that reads a tool's values" $
       [r|
@@ -262,7 +299,7 @@ on refresh:
 button "Go" enabled if n > 0
 on button "Go":
   pass
-|] `shouldFailWith` "from the configuration's values, so"
+|] `shouldFailWith` "`enabled if` for \"Go\": No variable named n"
 
     it "gives a viewer its overlay's timers" $
       shouldBuild [r|
@@ -1402,6 +1439,19 @@ show_julia : Bool := true
 @viewer "V"
 setup:
   show if: show_julia and max(n, 2) > 2
+pass
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        getDynamic (cvVisible viewer) >>= (`shouldBe` True)
+
+    it "can say a value escapes, or vanishes" $
+      shouldBuild [r|
+@config "Parameters"
+c : C := 100
+
+@viewer "V"
+setup:
+  show if: c escapes and not (c vanishes)
 pass
 |] $ \ens -> do
         [viewer] <- getDynamic (ensembleViewers ens)

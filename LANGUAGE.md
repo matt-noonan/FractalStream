@@ -1712,8 +1712,9 @@ A button, a tool's or an overlay's, can say when it can be pressed, with
 `enabled if` and a truth value (after its key, if it has one). It's greyed
 out while that doesn't hold, and its key does nothing; on hover, a tool's
 button (and, on the web, an overlay's menu item) shows what it needs. The
-condition can use the configuration's values and `@common`'s values and
-one-line functions, and a tool's button can use the tool's own values too:
+condition can use the configuration's values, `@common`'s values and
+one-line functions, and `escapes` and `vanishes`; a tool's button can use
+the tool's own values too:
 
 ```
 @tool "Monodromy" for "a plane" with shortcut m

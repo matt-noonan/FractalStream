@@ -114,6 +114,12 @@ ppError = withoutStdlibPrefix . concat .  \case
     | Just w <- eventPointWord name ->
         ["`", w, "` is where a drag ", if w == "drag start" then "started" else "is now, or ended",
          ", so it's only defined in a tool's `on drag:` and `on drag-finished:`."]
+    -- (what only code has: a loop's `stuck` and `iterations`, and the
+    -- radii `escapes` and `vanishes` use; names as in
+    -- "Language.Value.Builtins", which imports this module)
+    | Just w <- lookup name [ ("[internal] stuck", "stuck"), ("[internal] iteration count", "iterations")
+                            , ("[internal] escape radius", "escapes"), ("[internal] vanishing radius", "vanishes") ] ->
+        ["`", w, "` cannot be used here."]
     | name == "_" ->
         ["`_` stands for a part of a tuple that isn't wanted, as in `(a, _) := t`, so it \
          \has no value to use."]
