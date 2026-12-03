@@ -37,7 +37,7 @@ script: |
   color <- if side_distance < 1.5 pixel_size / im(τ) then white else blend(cos(log |j| / 2)^2, dark hue, light hue)
 
   # τ, marked in each tile of the shapes
-  @tool overlay for "Shapes"
+  @overlay for "Shapes"
   on refresh:
     erase
     use white for stroke

@@ -49,7 +49,7 @@ script: |
   # is the translation by 2d back toward the opposite side, which as a
   # Moebius map is (a s + b)/(conj(b) s + conj(a)), a = cosh d,
   # b = -sinh d e^(i t). (Worked out when the genus changes.)
-  @tool overlay for "Surface"
+  @overlay for "Surface"
   on refresh:
     (rows, n) := table_size(sides)
     p := 4 genus

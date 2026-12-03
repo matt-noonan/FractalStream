@@ -134,7 +134,7 @@ script: |
   iterate z -> z^2 + c1 until z escapes
 
   # c1 and c2, always marked
-  @tool overlay for "Mandelbrot set"
+  @overlay for "Mandelbrot set"
   on refresh:
     erase
     use black for stroke

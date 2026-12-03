@@ -255,7 +255,7 @@ script: |
   iterate u -> 1 + (pa u + pb)/u^2 until captured5(u)
   run shade5
 
-  @tool overlay for "Parameter plane"
+  @overlay for "Parameter plane"
   on refresh:
     erase
     use white for stroke

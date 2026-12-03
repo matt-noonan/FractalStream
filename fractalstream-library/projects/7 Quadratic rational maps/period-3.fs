@@ -94,7 +94,7 @@ script: |
   iterate z -> f(z) until z escapes
   run shadeP
 
-  @tool overlay for "Parameter plane"
+  @overlay for "Parameter plane"
   on refresh:
     erase
     use white for stroke

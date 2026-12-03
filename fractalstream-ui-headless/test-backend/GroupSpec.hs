@@ -68,7 +68,7 @@ tableProject bad = unlines $
   , "@viewer \"G\" on the half-plane modulo the group T centered at 2i"
   , "color <- if fold_count = 0 then red else blue"
   , ""
-  , "@tool overlay for \"G\""
+  , "@overlay for \"G\""
   , "on refresh:"
   , "  (rows, n) := table_size(T)"
   , "  if n = 0:" ]

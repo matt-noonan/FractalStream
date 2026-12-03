@@ -13,7 +13,7 @@ script: |
   inside := table_cell(T, 1 + 1i) = (2, 2)
   color <- if edges and past and inside then green else red
 
-  @tool overlay for "V"
+  @overlay for "V"
   on refresh:
     if table_size(T) = (0, 0):
       reset T to (4, 2) from 0 + 2i to 4 + 0i

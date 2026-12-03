@@ -1669,7 +1669,7 @@ drawings. It's written as a tool named with the bare word `overlay` (a
 quoted `"overlay"` is an ordinary tool), with only an `on refresh:` block:
 
 ```
-@tool overlay for "Mandelbrot set"
+@overlay for "Mandelbrot set"
 on refresh:
   erase
   use yellow for fill

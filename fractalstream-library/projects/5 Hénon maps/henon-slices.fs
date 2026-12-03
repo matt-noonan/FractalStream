@@ -26,7 +26,7 @@ script: |
   @viewer "c plane" over c
   color ⟵ if crosshair(c) then black else white
 
-  @tool overlay for "c plane"
+  @overlay for "c plane"
   on refresh:
     erase
     use red for fill
@@ -35,7 +35,7 @@ script: |
   @viewer "a plane" over a
   color ⟵ if crosshair(a) then black else white
 
-  @tool overlay for "a plane"
+  @overlay for "a plane"
   on refresh:
     erase
     use red for fill

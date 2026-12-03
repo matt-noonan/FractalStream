@@ -1281,7 +1281,7 @@ checkTitlesAndTargets viewerTitles tools = do
     _ -> pure ()
   forM_ viewerTitles $ \title ->
     when (length [ () | t <- tools, tfOverlay t, toolTargets viewerTitles title t ] > 1) $
-      Left (NoSourceRange, "The viewer `" ++ title ++ "` has more than one `@tool overlay`; " ++
+      Left (NoSourceRange, "The viewer `" ++ title ++ "` has more than one `@overlay`; " ++
                            "put everything it should show in one `on refresh:` block.")
 
 -- | Whether a tool (already validated by 'checkTitlesAndTargets') targets

@@ -227,7 +227,7 @@ data ParsedStanza
       , tsRefreshOnActivate  :: Bool
       , tsRefreshCanUpdate   :: Bool
       , tsOverlay  :: Bool
-        -- ^ Whether this is a viewer's overlay (@\@tool overlay@): not a
+        -- ^ Whether this is a viewer's overlay (@\@overlay@): not a
         -- tool anyone selects, but drawings always shown over the viewer,
         -- below every tool's, redrawn by its @on refresh:@ block whenever
         -- the view or the configuration changes.
@@ -631,11 +631,11 @@ scriptGrammar input defs = mdo
       (\name as sr -> (sr, name, concat as))
       <$> (token At *> tok "tool" *> quotedP) <*> (many headerPhrase <* nl)
 
-  -- `@tool overlay`: a bare word, where a tool's name is always quoted
+  -- `@overlay for "viewer"`
   overlayHeader <- rule $
     withSourceRange $
       (\as sr -> (sr,) <$> validateOverlayHeader sr (concat as))
-      <$> (token At *> tok "tool" *> tok "overlay" *> many headerPhrase <* nl)
+      <$> (token At *> tok "overlay" *> many headerPhrase <* nl)
 
   ------------------------------------------------------------
   -- @config@ stanza bodies: variable declarations, text, buttons

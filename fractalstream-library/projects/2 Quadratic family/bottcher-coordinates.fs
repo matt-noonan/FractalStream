@@ -129,7 +129,7 @@ script: |
   else:
     color <- inside
 
-  @tool overlay for "Parameter plane"
+  @overlay for "Parameter plane"
   on refresh:
     erase
     use white for stroke

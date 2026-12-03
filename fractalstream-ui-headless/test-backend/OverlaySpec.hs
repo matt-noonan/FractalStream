@@ -1,4 +1,4 @@
--- | A viewer's overlay (@\@tool overlay@), end to end: its drawings are
+-- | A viewer's overlay (@\@overlay@), end to end: its drawings are
 -- shown whatever tool is selected (or none), kept up to date with the
 -- configuration, and drawn above the viewer but below every tool's.
 --
@@ -22,7 +22,7 @@ project = unlines
   , "@viewer \"V\""
   , "color <- black"
   , ""
-  , "@tool overlay for \"V\""
+  , "@overlay for \"V\""
   , "on refresh:"
   , "  erase"
   , "  use rgb(1, 0, 0) for fill"

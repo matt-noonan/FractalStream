@@ -246,7 +246,7 @@ script: |
 
   # The critical points found at this c, one for each layer of `crits`:
   # the one the c plane is colored by in blue, the others in grey.
-  @tool overlay for "Unstable manifold"
+  @overlay for "Unstable manifold"
   on refresh:
     erase
     (cols, rows, layers) ≔ table_size(crits)
@@ -296,7 +296,7 @@ script: |
   @viewer "a plane" over a
   color ⟵ if crosshair(a) then black else white
 
-  @tool overlay for "a plane"
+  @overlay for "a plane"
   on refresh:
     erase
     use red for fill
@@ -406,7 +406,7 @@ script: |
     run fill_layer(n0 + 1)
     shown ⟵ n0 + 1
 
-  @tool overlay for "c plane"
+  @overlay for "c plane"
   on refresh:
     erase
     use red for fill

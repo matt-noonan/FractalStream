@@ -447,9 +447,9 @@ on refresh:
   pass
 |] `shouldFailWith` "`bogus` isn't anything a header says"
 
-    it "parses `@tool overlay` as a viewer's overlay, on the lowest draw layer" $
+    it "parses `@overlay` as a viewer's overlay, on the lowest draw layer" $
       shouldParseTo [r|
-@tool overlay for "V"
+@overlay for "V"
 on refresh:
   erase
 |] $ \case
@@ -468,14 +468,14 @@ on click:
 
     it "rejects anything but `for` in an overlay's header" $
       [r|
-@tool overlay for "V" with shortcut o
+@overlay for "V" with shortcut o
 on refresh:
   pass
 |] `shouldFailWith` "can only say `for \"viewer\"`, not `with shortcut`"
 
     it "rejects an overlay's own declarations" $
       [r|
-@tool overlay
+@overlay
 r : R := 1
 on refresh:
   pass
@@ -483,7 +483,7 @@ on refresh:
 
     it "rejects an overlay's blocks other than `on refresh:`" $
       [r|
-@tool overlay
+@overlay
 on refresh:
   pass
 on click:
@@ -492,7 +492,7 @@ on click:
 
     it "rejects an overlay without an `on refresh:` block" $
       [r|
-@tool overlay
+@overlay
 
 @viewer "V"
 pass

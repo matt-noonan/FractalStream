@@ -50,7 +50,7 @@ script: |
     C <- click
     picked <- true
 
-  @tool overlay for "Mandelbrot set"
+  @overlay for "Mandelbrot set"
   on refresh:
     erase
     if picked:

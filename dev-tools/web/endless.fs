@@ -15,7 +15,7 @@ script: |
   @viewer "W"
   color <- grey
 
-  @tool overlay for "W"
+  @overlay for "W"
   on refresh:
     erase
     x : R := 0

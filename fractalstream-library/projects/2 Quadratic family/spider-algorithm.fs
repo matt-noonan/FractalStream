@@ -219,7 +219,7 @@ script: |
   # equator, and each leg runs from e^(2πi θ_j) along its meridian to ∞,
   # around the back. The great circle through θ/2 and θ/2 + 1/2 splits
   # the A side from the B side.
-  @tool overlay for "Standard spider"
+  @overlay for "Standard spider"
   on refresh:
     erase
     if q ≥ 2:
@@ -277,7 +277,7 @@ script: |
   # so the critical point is 0, facing front, and the first foot is c; as
   # the spider settles down, its legs come to look like the external rays
   # of z² + c landing at c's orbit.
-  @tool overlay for "Iterated spider"
+  @overlay for "Iterated spider"
   on refresh:
     erase
     (points, n) ≔ table_size(legs)
@@ -345,7 +345,7 @@ script: |
   iterate w ⟼ w² + z until w escapes
 
   # Where the spider says c is.
-  @tool overlay for "Parameter plane"
+  @overlay for "Parameter plane"
   on refresh:
     erase
     if steps > 0:

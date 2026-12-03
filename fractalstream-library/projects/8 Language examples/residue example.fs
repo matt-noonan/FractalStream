@@ -12,7 +12,7 @@ script: |-
   w ≔ f(z)
   color ⟵ domain_color(w)
 
-  @tool overlay for "z plane"
+  @overlay for "z plane"
   on refresh:
     erase
     res ≔ residue(f, z0, r, steps)
