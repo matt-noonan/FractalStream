@@ -844,7 +844,7 @@ document.addEventListener("keydown", (e) => {
   const tool = v.info.tools.find((t) => t.shortcut && t.shortcut.toLowerCase() === key);
   const button = v.info.overlayButtons.find((b) => b.shortcut && b.shortcut.toLowerCase() === key);
   if (tool) { e.preventDefault(); v.selectTool(tool.name); }
-  else if (button) { e.preventDefault(); v.pressOverlayButton(button.label); }
+  else if (button) { e.preventDefault(); if (button.enabled) v.pressOverlayButton(button.label); }
   else if (key === "n") { e.preventDefault(); v.selectTool(null); }
 });
 
@@ -1090,7 +1090,9 @@ function layoutElement(layout: Layout, actions: PanelActions, title?: string, pa
     case "plain":
       return el("p", { textContent: layout.text });
     case "button": {
-      const b = el("button", { type: "button", textContent: layout.label });
+      const b = el("button", { type: "button", textContent: layout.label, disabled: !layout.enabled,
+                               title: layout.needs === null ? "" : `Needs ${layout.needs}` });
+      b.dataset.button = layout.label;
       b.addEventListener("click", () => actions.button?.(layout.label));
       return b;
     }
@@ -1490,6 +1492,7 @@ class ViewerView {
       // (the overlay's buttons: pressed, not selected)
       ...(info.overlayButtons.length === 0 ? [] : [{ kind: "separator" } as MenuItem]),
       ...info.overlayButtons.map((b): MenuItem => ({ kind: "action", label: b.label, shortcut: b.shortcut || undefined,
+                                                     enabled: b.enabled, help: b.needs === null ? undefined : `Needs ${b.needs}`,
                                                      run: () => this.pressOverlayButton(b.label) })),
     ], { content: [this.toolLabel, el("span", { className: "tool-chooser-arrow", textContent: "▾" })],
          className: "tool-chooser", title: "Tool" });
@@ -1638,6 +1641,18 @@ class ViewerView {
     this.toolChosen = false;
   }
 
+
+  /** One of its overlay's buttons, or its tool's panel's, can be pressed
+      now, or is greyed out. */
+  buttonEnabled(overlay: boolean, label: string, on: boolean) {
+    if (overlay) {
+      const b = this.info.overlayButtons.find((b) => b.label === label);
+      if (b) b.enabled = on;
+    } else {
+      for (const b of this.toolPanel?.querySelectorAll<HTMLButtonElement>("button[data-button]") ?? [])
+        if (b.dataset.button === label) b.disabled = !on;
+    }
+  }
 
   showDrawing(layers = this.layers, points = this.layerPoints) {
     this.layers = layers;
@@ -2551,6 +2566,7 @@ engine.addEventListener("message", (e: MessageEvent<Message>) => {
     case "tableImported": if (m.error) say(m.error, true); else say(`Imported into the table ${m.name}.`); break;
     case "fieldText": fieldText(m.key, m.text, m.color); break;
     case "tool": viewers.get(m.viewer)?.toolSelected(m.name, m.panel, m.handles); break;
+    case "buttonEnabled": viewers.get(m.viewer)?.buttonEnabled(m.overlay, m.label, m.on); break;
     case "toolError": say(m.message, true); console.error(m.message); break;
     case "drawing": viewers.get(m.viewer)?.showDrawing(m.layers, m.points); break;
     case "eventDone": viewers.get(m.viewer)?.eventDone(); break;

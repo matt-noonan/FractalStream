@@ -10,7 +10,7 @@ import Actor.Viewer.Complex (ComplexViewer(..))
 import Actor.Viewer.Lattice (Lattice(..), foldLatticePoint)
 import Actor.Tool (Tool(..), ToolInfo(..))
 import Actor.Script (overlayDrawLayer)
-import Actor.Layout (Dimensions(..), Layout(..), Label(..), UIVariable(..), TabItem(..), Field(..), layoutTables)
+import Actor.Layout (Dimensions(..), Layout(..), Label(..), UIVariable(..), TabItem(..), Field(..), layoutTables, ButtonState(..), OverlayButton(..))
 import Language.Table (newTable, tableCellCount, writeCell, readCell, tableDims, tableOrigin)
 import Actor.SavedTables
 import Data.Zip (isZip, readZip, writeZip, Packing(..))
@@ -43,7 +43,8 @@ import qualified Data.Text.Encoding as TE
 import qualified Data.Vector as V
 import System.Directory (getTemporaryDirectory, removeFile)
 import System.FilePath ((</>))
-import Control.Monad (forM_, void)
+import Control.Monad (forM_, void, (>=>))
+import Data.Functor ((<&>))
 import Actor.Metadata (ProjectMetadata(..))
 import Codec.Picture (encodePng, generateImage, PixelRGB8(..))
 import qualified Data.ByteString as BS
@@ -184,7 +185,121 @@ on button "Reset":
   pass
 |] $ \ens -> do
         [viewer] <- getDynamic (ensembleViewers ens)
-        cvOverlayButtons viewer `shouldBe` [("Fill", "F"), ("Reset", "")]
+        [ (obLabel b, obShortcut b) | b <- cvOverlayButtons viewer ] `shouldBe` [("Fill", "F"), ("Reset", "")]
+
+    it "greys out an overlay's button by its `enabled if`, as the configuration changes" $
+      shouldBuild [r|
+@config "C"
+k : Z := 0
+
+@viewer "V" over z
+pass
+
+@overlay for "V"
+button "Fill" with shortcut f enabled if k = 1
+on button "Fill":
+  pass
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        [b] <- pure (cvOverlayButtons viewer)
+        bsNeeds (obState b) `shouldBe` Just "k = 1"
+        getDynamic (bsEnabled (obState b)) `shouldReturn` False
+        Just cfg <- getDynamic (ensembleConfiguration ens)
+        (k : _) <- textBoxes (coContents cfg)
+        setValue k "1"
+        getDynamic (bsEnabled (obState b)) `shouldReturn` True
+
+    it "greys out a tool's button by its `enabled if`, as the tool's values change" $
+      shouldBuild [r|
+@viewer "V" over z
+pass
+
+@tool "T" for "V"
+path : List of C := []
+button "Compute" enabled if length(path) >= 2
+button "Clear"
+on button "Compute":
+  pass
+on button "Clear":
+  path <- []
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        [tool] <- getDynamic (cvTools viewer)
+        Just cfg <- getDynamic (toolConfig tool)
+        leaves <- layoutLeaves (coContents cfg)
+        [(compute, computeState), (_, clearState)] <- sequence [ (,st) <$> getDynamic l | Button l st <- leaves ]
+        compute `shouldBe` "Compute"
+        bsNeeds clearState `shouldBe` Nothing
+        bsNeeds computeState `shouldBe` Just "length(path) >= 2"
+        getDynamic (bsEnabled computeState) `shouldReturn` False
+        [path] <- textBoxes (coContents cfg)
+        setValue path "[1, 2]"
+        getDynamic (bsEnabled computeState) `shouldReturn` True
+
+    it "lets a button's `enabled if` say a value escapes, or vanishes" $
+      shouldBuild [r|
+@config "C"
+p : C := 0
+
+@viewer "V" over z
+pass
+
+@overlay for "V"
+button "Far" enabled if p escapes
+button "Near" enabled if p vanishes
+on button "Far":
+  pass
+on button "Near":
+  pass
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        [far, near] <- pure (cvOverlayButtons viewer)
+        getDynamic (bsEnabled (obState far)) `shouldReturn` False
+        getDynamic (bsEnabled (obState near)) `shouldReturn` True
+        Just cfg <- getDynamic (ensembleConfiguration ens)
+        (p : _) <- textBoxes (coContents cfg)
+        setValue p "100"
+        getDynamic (bsEnabled (obState far)) `shouldReturn` True
+        getDynamic (bsEnabled (obState near)) `shouldReturn` False
+
+    it "says `stuck` cannot be used in a button's `enabled if`" $
+      [r|
+@viewer "V" over z
+pass
+
+@overlay for "V"
+button "Go" enabled if stuck
+on button "Go":
+  pass
+|] `shouldFailWith` "`enabled if` for \"Go\": `stuck` cannot be used here."
+
+    it "rejects a button's `enabled if` that isn't a truth value" $
+      [r|
+@viewer "V" over z
+pass
+
+@tool "T" for "V"
+n : Z := 0
+button "Go" enabled if n + 1
+on button "Go":
+  pass
+|] `shouldFailWith` "`enabled if` for \"Go\": I expected"
+
+    it "rejects an overlay's button's `enabled if` that reads a tool's values" $
+      [r|
+@viewer "V" over z
+pass
+
+@tool "T" for "V"
+n : Z := 0
+on refresh:
+  pass
+
+@overlay for "V"
+button "Go" enabled if n > 0
+on button "Go":
+  pass
+|] `shouldFailWith` "`enabled if` for \"Go\": No variable named n"
 
     it "gives a viewer its overlay's timers" $
       shouldBuild [r|
@@ -1329,6 +1444,19 @@ pass
         [viewer] <- getDynamic (ensembleViewers ens)
         getDynamic (cvVisible viewer) >>= (`shouldBe` True)
 
+    it "can say a value escapes, or vanishes" $
+      shouldBuild [r|
+@config "Parameters"
+c : C := 100
+
+@viewer "V"
+setup:
+  show if: c escapes and not (c vanishes)
+pass
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        getDynamic (cvVisible viewer) >>= (`shouldBe` True)
+
     it "must be a truth value, over the configuration's values only" $ do
       [r|
 @config "Parameters"
@@ -1932,3 +2060,18 @@ withProjectFile contents action = do
   result <- action path
   removeFile path
   pure result
+
+-- | A layout's leaves (not its rows, columns, panels and tabs), in order.
+layoutLeaves :: Layout -> IO [Layout]
+layoutLeaves = \case
+  Vertical xs -> getDynamic xs >>= fmap concat . mapM layoutLeaves
+  Horizontal xs -> getDynamic xs >>= fmap concat . mapM layoutLeaves
+  Panel _ lo -> getDynamic lo >>= layoutLeaves
+  Tabbed ts -> getDynamic ts >>= fmap concat . mapM (getDynamic . tiBody >=> layoutLeaves)
+  leaf -> pure [leaf]
+
+-- | A layout's text boxes' values (as their text), in order; but not the
+-- implicit iteration settings'.
+textBoxes :: Layout -> IO [Variable String]
+textBoxes lo = layoutLeaves lo <&> \ls ->
+  [ source v | TextBox _ UIVariable{exprValue = v} <- ls ]

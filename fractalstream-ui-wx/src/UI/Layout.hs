@@ -101,10 +101,14 @@ generateWxLayout LayoutHooks{..} frame0 wLayout = do
           set p' [layout := margin 5 . floatCentre . widget $ txt ]
           pure (hstretch . expand . margin 5 $ widget p')
 
-        Button tv -> liftIO $ do
+        Button tv ButtonState{..} -> liftIO $ do
           p' <- panel p []
           btn <- buttonWidget p' tv
-          set btn [ on command := get btn text >>= lhButtonPress ]
+          -- (greyed out while its `enabled if` doesn't hold, saying what
+          -- it needs on hover)
+          forM_ bsNeeds $ \c -> set btn [ tooltip := "Needs " ++ c ]
+          wxWatchDynamic1 btn bsEnabled $ \on' -> set btn [ enabled := on' ]
+          set btn [ on command := getDynamic bsEnabled >>= \on' -> when on' (get btn text >>= lhButtonPress) ]
           pure (hstretch . expand . container p' $ floatCentre $ margin 5 $ widget btn)
 
         -- (a table: what it is, its size as it changes, and Export… and

@@ -873,6 +873,43 @@ async function stop() {
   await hang.check();
   await page.waitForTimeout(800);
   c.check((await bar(W).isHidden()) && (await app.drawing(W))?.length === 0, "and it stays off");
+  await hang.uncheck();
+
+  // buttons greyed out by their `enabled if`: the overlay's Cap (count <
+  // 50), in the menu and by its key, and Gate's Go (open), in its panel
+  const countNow = async () => Number(await count.inputValue());
+  const setCount = async (n) => { await count.fill(String(n)); await count.press("Enter"); await page.waitForTimeout(300); };
+  const capItem = async () => {
+    await page.locator(".window.active .tool-chooser").first().click();
+    const b = page.locator(".window.active .window-menu button", { hasText: "Cap" }).first();
+    const state = { disabled: await b.isDisabled(), title: await b.getAttribute("title") };
+    await page.keyboard.press("Escape");
+    return state;
+  };
+  await setCount(0);
+  c.check(!(await capItem()).disabled, "an overlay's button is in the menu while its `enabled if` holds");
+  await page.keyboard.press("k");
+  await page.waitForTimeout(500);
+  c.check((await countNow()) === 1, `and its key presses it (count = ${await countNow()})`);
+  await setCount(60);
+  const cap = await capItem();
+  c.check(cap.disabled && cap.title === "Needs count < 50", `and it's greyed out when it doesn't (${JSON.stringify(cap)})`);
+  await page.keyboard.press("k");
+  await page.waitForTimeout(500);
+  c.check((await countNow()) === 60, `and its key does nothing (count = ${await countNow()})`);
+  await app.pressTool("g", "Gate");
+  const go = page.locator(".panel button", { hasText: "Go" });
+  await go.waitFor({ state: "visible", timeout: 5000 });
+  c.check((await go.isDisabled()) && (await go.getAttribute("title")) === "Needs open",
+          `a tool's button is greyed out while its \`enabled if\` doesn't hold (${await go.getAttribute("title")})`);
+  await page.locator(".panel .field", { hasText: "Open" }).locator("input").check();
+  await page.waitForFunction(() => [...document.querySelectorAll(".panel button")].some((b) => b.textContent === "Go" && !b.disabled),
+                             null, { timeout: 5000 }).catch(() => {});
+  c.check(!(await go.isDisabled()), "and can be pressed once it does");
+  await go.click();
+  await page.waitForTimeout(500);
+  c.check((await countNow()) === 160, `and pressing it works (count = ${await countNow()})`);
+  await setCount(0);
 }
 
 async function panel() {

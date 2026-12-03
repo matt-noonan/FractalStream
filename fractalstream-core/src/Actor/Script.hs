@@ -98,11 +98,12 @@ data ConfigStmt
     -- ^ @T : Table 2 of C@: a table, with no default (it starts out
     -- empty) and no field in the panel; tools fill it in.
   | ConfigText String
-  | ConfigButton SourceRange String String
-    -- ^ A button, with its shortcut key (@""@ without one); only
-    -- meaningful in a @\@tool@ or an @\@overlay@, whose @on button@
-    -- handlers it triggers (a @\@config@ stanza rejects it). Only an
-    -- overlay's buttons have shortcuts.
+  | ConfigButton SourceRange String String (Maybe String)
+    -- ^ A button, with its shortcut key (@""@ without one), and its
+    -- @enabled if@ condition, if it has one; only meaningful in a
+    -- @\@tool@ or an @\@overlay@, whose @on button@ handlers it
+    -- triggers (a @\@config@ stanza rejects it). Only an overlay's
+    -- buttons have shortcuts.
   | ConfigWidget AppWidget
     -- ^ Something the app draws and runs itself (no script can write
     -- one: the "Color settings" page has them)
@@ -129,7 +130,7 @@ noButtons :: [ConfigStmt] -> Either (SourceRange, String) [ConfigStmt]
 noButtons stmts = stmts <$ mapM_ check stmts
   where
     check = \case
-      ConfigButton sr _ _ -> Left (sr, "Buttons can only be created in `@tool` and `@overlay` stanzas.")
+      ConfigButton sr _ _ _ -> Left (sr, "Buttons can only be created in `@tool` and `@overlay` stanzas.")
       ConfigRow xs  -> mapM_ check xs
       ConfigTabs ts -> mapM_ (mapM_ check . snd) ts
       _ -> pure ()
@@ -690,9 +691,10 @@ scriptGrammar input defs = mdo
       <*> (colon *> ty <* nl)
 
   configButton <- rule $
-    withSourceRange ((\s k sr -> Right (ConfigButton sr s (maybe "" stripQuotes k)))
+    withSourceRange ((\s k c sr -> Right (ConfigButton sr s (maybe "" stripQuotes k) c))
       <$> (tok "button" *> quotedP)
-      <*> optional (tok "with" *> tok "shortcut" *> raw (void lineToken)) <* nl)
+      <*> optional (tok "with" *> tok "shortcut" *> raw (void lineToken))
+      <*> optional (tok "enabled" *> token If *> raw (void (some lineToken))) <* nl)
 
   -- An indented `row:` block, the same shape as `on <event>:`/`if ...:`
   -- introduce an indented block elsewhere in this language -- its
@@ -1181,7 +1183,7 @@ validateOverlayHeader sr attrs = do
 validateOverlayBody :: SourceRange -> [ConfigStmt] -> [ParsedToolBlock] -> Either (SourceRange, String) ()
 validateOverlayBody sr decls blocks = do
   buttons <- forM decls $ \case
-    ConfigButton bsr label _ -> pure (bsr, label)
+    ConfigButton bsr label _ _ -> pure (bsr, label)
     _ -> Left (sr, "An overlay only declares buttons: it has no panel, since it's never selected. " ++
                    "Declare its settings in a `@config` stanza instead.")
   let handled = [ ev | ev <- map toolBlockEvent blocks, ev `notElem` ["on refresh", "on timer"] ]
@@ -1203,7 +1205,7 @@ validateOverlayBody sr decls blocks = do
 -- panel, and its shortcut selects the tool.
 noButtonShortcuts :: [ConfigStmt] -> Either (SourceRange, String) ()
 noButtonShortcuts = mapM_ $ \case
-  ConfigButton sr label k | not (null k) ->
+  ConfigButton sr label k _ | not (null k) ->
     Left (sr, "Only an `@overlay`'s buttons have shortcuts; the button \"" ++ label ++ "\" is in its tool's panel.")
   ConfigRow xs -> noButtonShortcuts xs
   ConfigTabs ts -> mapM_ (noButtonShortcuts . snd) ts

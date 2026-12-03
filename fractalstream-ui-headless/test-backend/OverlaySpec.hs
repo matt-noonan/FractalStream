@@ -24,8 +24,11 @@ project = unlines
   , ""
   , "@overlay for \"V\""
   , "button \"Move\" with shortcut m"
+  , "button \"Reset\" enabled if p != 0"
   , "on button \"Move\":"
   , "  p <- 1/2"
+  , "on button \"Reset\":"
+  , "  p <- 0"
   , "on timer \"step\" every 50 ms:"
   , "  p <- p + 1/4"
   , "on refresh:"
@@ -36,9 +39,13 @@ project = unlines
   , "  draw filled circle at p with radius 10 pixel_size"
   , ""
   , "@tool \"Above\" for \"V\"\nsetup:\n  draw layer: -1000"
+  , "n : Z := 0"
   , "button \"Move\""
+  , "button \"Once\" enabled if n < 1"
   , "on button \"Move\":"
   , "  p <- -1/2"
+  , "on button \"Once\":"
+  , "  n <- n + 1"
   , "on refresh:"
   , "  erase"
   , "  use rgb(0, 0, 1) for fill"
@@ -121,6 +128,21 @@ spec = describe "a viewer's overlay" $ do
     , "trigger timer \"step\""
     , isColor (364, 300) green
     ]
+
+  it "presses a button only while its `enabled if` holds" $ do
+    result <- runCommands [ "select viewer \"V\"", "press button \"Reset\"" ]
+    either (`shouldContain` "\"Reset\" is greyed out: it needs p != 0") (const (expectationFailure "expected an error")) result
+    scenario
+      [ "select viewer \"V\""
+      , "press button \"Move\""
+      , "press button \"Reset\""
+      , isColor (300, 300) green
+      ]
+
+  it "presses a tool's button only while its `enabled if` holds" $ do
+    scenario [ "select viewer \"V\"", "select tool \"Above\"", "press button \"Once\"" ]
+    result <- runCommands [ "select viewer \"V\"", "select tool \"Above\"", "press button \"Once\"", "press button \"Once\"" ]
+    either (`shouldContain` "\"Once\" is greyed out: it needs n < 1") (const (expectationFailure "expected an error")) result
 
   it "says so when neither has the button" $ do
     result <- runCommands [ "select viewer \"V\"", "press button \"Nothing\"" ]

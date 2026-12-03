@@ -311,6 +311,7 @@ lineSpans s defs l
       | ((from, to, t), (before, before2)) <- zip toks (zip previous (Nothing : previous))
       , Just h <- [classify from t before before2] ]
     previous = Nothing : map (\(_, _, t) -> Just t) toks
+    buttonLine = case toks of { (_, _, Identifier "button") : _ -> True; _ -> False }
     classify from t before before2
       | from `Set.member` eventWords = Just Keyword
       | otherwise = case t of
@@ -325,6 +326,8 @@ lineSpans s defs l
       -- (an overlay's button's key: `button "Fill" with shortcut f`)
       | n == "shortcut", before == Just (Identifier "with") = Keyword
       | before == Just (Identifier "shortcut"), before2 == Just (Identifier "with") = Keyword
+      -- (and when a button can be pressed: `button "Go" enabled if ...`)
+      | n == "enabled", buttonLine = Keyword
       | n `Set.member` typeNames || n == "List" || n == "Table", maybe False inTypePosition before = TypeName
       | n `Set.member` typeNames, before == Just OpenParen, maybe False inTypePosition before2 = TypeName
       | n == "of", before == Just (Identifier "List") = TypeName

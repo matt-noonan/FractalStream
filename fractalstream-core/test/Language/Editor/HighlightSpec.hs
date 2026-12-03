@@ -162,6 +162,13 @@ spec = describe "highlighting scripts" $ do
     classOf src "shortcut" 0 `shouldBe` Just Keyword
     classOf src "f" 0 `shouldBe` Just Keyword
 
+  it "knows a button's `enabled if`" $ do
+    let src = "@config \"C\"\nk : Z := 0\n\n@viewer \"V\"\npass\n\n@overlay for \"V\"\n"
+           ++ "button \"Fill\" with shortcut f enabled if k > 0\non button \"Fill\":\n  pass\n"
+    classOf src "enabled" 0 `shouldBe` Just Keyword
+    classOf src "if" 0 `shouldBe` Just Keyword
+    classOf src "k" 1 `shouldBe` Just Parameter
+
   it "knows a real viewer's coordinates and pixel dimensions, in it and its tools" $ do
     let src = "@viewer \"V\" over (a, b)\ncolor <- if a < b and pixel_height > 0 then red else blue\n\n"
            ++ "@tool \"T\"\non click:\n  (a, b) := click\n  write text(pixel_width) at (a, b)\n"
