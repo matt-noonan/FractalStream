@@ -816,7 +816,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
         runToolHandler :: Tool -> HandlerRun -> IO Bool
         runToolHandler theTool@Tool{..} run = do
           tname <- getDynamic (tiName toolInfo) <&> fromRight "--"
-          runWithProgress f tname run >>= \case
+          runWithProgress f (ToolRunning tname) run >>= \case
             RunFinished apply -> guardTool theTool apply
             RunFailed err -> guardTool theTool (throwIO err)
             RunStopped toNavigate -> False <$ when toNavigate (dropToNavigate theTool)
@@ -883,6 +883,24 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
             showToolConfig False
             vDrawCmdsChanged >>= \tf -> when tf triggerRepaint
 
+        -- One of the overlay's buttons: it runs whatever tool is
+        -- selected, which stays selected.
+        pressOverlayButton buttonLabel = do
+          Model _ pxDims _ <- get model value
+          let failed (err :: SomeException)
+                | Just (_ :: SomeAsyncException) <- fromException err = throwIO err
+                | otherwise = errorDialog f "Button error" $
+                    "\"" ++ buttonLabel ++ "\" stopped because of an error:\n\n" ++ describeToolError err
+          vOverlayButton pxDims buttonLabel >>= \case
+            Nothing -> pure ()
+            Just run -> do
+              runWithProgress f (ButtonRunning buttonLabel) run >>= \case
+                RunFinished apply -> try apply >>= either failed pure
+                RunFailed err -> failed err
+                RunStopped _ -> pure ()
+                RunSkipped -> pure ()
+              vDrawCmdsChanged >>= \tf -> when tf triggerRepaint
+
         setupToolPicker tools0 = do
           -- TODO FIXME remove all menu items first
           void $ menuItem toolPickerMenu [ text := "Navigate\tn"
@@ -905,6 +923,12 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
           void $ menuItem toolPickerMenu [ text := "Debug\t?"
                                          , on command := activateDebugTool
                                          ]
+          -- (the overlay's buttons: pressed, not selected)
+          unless (null vOverlayButtons) $ do
+            menuLine toolPickerMenu
+            forM_ vOverlayButtons $ \(buttonLabel, key') ->
+              menuItem toolPickerMenu [ text := buttonLabel ++ (if null key' then "" else "\t" ++ key')
+                                      , on command := pressOverlayButton buttonLabel ]
 
     wxWatchDynamic1 host vTools setupToolPicker
 
@@ -913,6 +937,8 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
       forM tools $ \tool -> getDynamic (tiShortcut $ toolInfo tool) <&> \case
         (c : "") -> Map.singleton (toLower c) (activateTool tool)
         _        -> Map.empty
+    -- (and the overlay's buttons' keys: the script can't give a key to both)
+    let buttonShortcuts = Map.fromList [ (toLower c, pressOverlayButton b) | (b, [c]) <- vOverlayButtons ]
 
     -------------------------------------------------------
     -- Main view
@@ -2110,7 +2136,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
                        KeyChar 'n' -> activateNavTool
                        KeyChar 'N' -> activateNavTool
                        KeyChar '?' -> activateDebugTool
-                       KeyChar c   -> Map.findWithDefault (old k) (toLower c) toolShortcuts
+                       KeyChar c   -> Map.findWithDefault (old k) (toLower c) (toolShortcuts <> buttonShortcuts)
                        _ -> old k
                 else old k
           ]

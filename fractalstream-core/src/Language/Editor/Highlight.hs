@@ -322,6 +322,9 @@ lineSpans s defs l
     identifier n before before2
       -- (`drag start` and `drag end`, a handler's points)
       | n `elem` ["start", "end"], before == Just DragKeyword = BuiltinValue
+      -- (an overlay's button's key: `button "Fill" with shortcut f`)
+      | n == "shortcut", before == Just (Identifier "with") = Keyword
+      | before == Just (Identifier "shortcut"), before2 == Just (Identifier "with") = Keyword
       | n `Set.member` typeNames || n == "List" || n == "Table", maybe False inTypePosition before = TypeName
       | n `Set.member` typeNames, before == Just OpenParen, maybe False inTypePosition before2 = TypeName
       | n == "of", before == Just (Identifier "List") = TypeName

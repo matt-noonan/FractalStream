@@ -17,6 +17,7 @@ time: another one that's asked for meanwhile is skipped.
 -}
 module UI.ToolProgress
   ( RunOutcome(..)
+  , Running(..)
   , runWithProgress
   ) where
 
@@ -50,6 +51,16 @@ data RunOutcome
   | RunSkipped
     -- ^ another handler was running, so this one didn't run
 
+-- | What's running: a tool's handler (by the tool's name), or an
+-- overlay's button's (by its label), which has no tool to switch from.
+data Running = ToolRunning String | ButtonRunning String
+
+-- | How the window names what's running.
+runningName :: Running -> String
+runningName = \case
+  ToolRunning name -> "the \"" ++ name ++ "\" tool"
+  ButtonRunning name -> "\"" ++ name ++ "\""
+
 -- | Whether a tool handler is running, anywhere in the app.
 handlerRunning :: IORef Bool
 handlerRunning = unsafePerformIO (newIORef False)
@@ -59,10 +70,10 @@ handlerRunning = unsafePerformIO (newIORef False)
 patience :: Int
 patience = 250000  -- microseconds
 
--- | Run a tool's handler (the tool's name is for the window, over the
--- given one), as the module's description says.
-runWithProgress :: Window a -> String -> HandlerRun -> IO RunOutcome
-runWithProgress owner name run = do
+-- | Run a tool's handler, or an overlay button's (which is named in the
+-- window, over the given one), as the module's description says.
+runWithProgress :: Window a -> Running -> HandlerRun -> IO RunOutcome
+runWithProgress owner what run = do
   busy <- atomicModifyIORef' handlerRunning (\b -> (True, b))
   if busy then pure RunSkipped else go `finally` writeIORef handlerRunning False
   where
@@ -71,7 +82,7 @@ runWithProgress owner name run = do
       worker <- async (startHandlerRun run flag)
       timeout patience (waitCatch worker) >>= \case
         Just result -> pure (outcomeOf result)
-        Nothing -> showRunning owner name worker (cancelRun flag)
+        Nothing -> showRunning owner what worker (cancelRun flag)
 
 outcomeOf :: Either SomeException (IO ()) -> RunOutcome
 outcomeOf = \case
@@ -81,20 +92,23 @@ outcomeOf = \case
 
 -- | The modal window shown while a handler runs, until it finishes or is
 -- stopped.
-showRunning :: Window a -> String -> Async (IO ()) -> IO () -> IO RunOutcome
-showRunning owner name worker stopWorker = do
-  d <- dialog owner [ text := "Running a tool" ]
+showRunning :: Window a -> Running -> Async (IO ()) -> IO () -> IO RunOutcome
+showRunning owner what worker stopWorker = do
+  d <- dialog owner [ text := case what of { ToolRunning _ -> "Running a tool"; ButtonRunning _ -> "Running" } ]
   p <- panel d []
-  message <- staticText p [ text := "Running the \"" ++ name ++ "\" tool..." ]
+  message <- staticText p [ text := "Running " ++ runningName what ++ "..." ]
   spinner <- spinnerRing p
   seconds <- staticText p [ text := "0 s" ]
   stopButton <- button p [ text := "Stop" ]
   navigateButton <- button p [ text := "Stop and switch to Navigate" ]
+  -- (a button has no tool to switch from)
+  let isTool = case what of { ToolRunning _ -> True; ButtonRunning _ -> False }
+  unless isTool $ set navigateButton [ visible := False ]
   set d [ layout := container p $ margin 12 $ column 10
             [ row 8 [ hfill (minsize (sz 360 (-1)) (widget message))
                     , widget spinner
                     , valignCenter (widget seconds) ]
-            , row 8 [ hglue, widget stopButton, widget navigateButton ] ] ]
+            , row 8 ([ hglue, widget stopButton ] ++ [ widget navigateButton | isTool ]) ] ]
   started <- getCurrentTime
   -- Whether the handler has been asked to stop, and if so, whether to
   -- switch to Navigate afterwards.
@@ -108,7 +122,7 @@ showRunning owner name worker stopWorker = do
           -- notice its flag: so not from the UI thread)
           stopWorker
           void (forkIO (cancel worker))
-          set message [ text := "Stopping the \"" ++ name ++ "\" tool..." ]
+          set message [ text := "Stopping " ++ runningName what ++ "..." ]
           set stopButton [ enabled := False ]
           set navigateButton [ enabled := False ]
   result <- showModal d $ \done -> do

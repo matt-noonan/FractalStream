@@ -194,6 +194,7 @@ scope.addEventListener("message", async (e: MessageEvent<Request>) => {
       case "selectTool": await engine.fs_select_tool(r.viewer, r.name); break;
       case "event": await engine.fs_event(r.viewer, r.kind, r.x1, r.y1, r.x2, r.y2); break;
       case "button": await engine.fs_button(r.viewer, r.label); break;
+      case "overlayButton": await engine.fs_overlay_button(r.viewer, r.label); break;
       case "setTool": await engine.fs_set_tool(r.viewer, r.name, r.text); break;
       case "stop": await engine.fs_stop(r.viewer, r.navigate); break;
       case "analyze": await engine.fs_analyze(r.id, r.text); break;

@@ -219,7 +219,7 @@ row:
 on button "Go":
   pass
 |] $ \case
-        [ToolStanza{tsConfig = [ConfigRow [ConfigText "hi", ConfigButton _ "Go"]]}] -> pure ()
+        [ToolStanza{tsConfig = [ConfigRow [ConfigText "hi", ConfigButton _ "Go" _]]}] -> pure ()
         other -> expectationFailure ("did not match expected tool stanza: " ++ show (length other) ++ " stanzas")
 
     it "groups consecutive tab: blocks into one set of tabs" $
@@ -479,7 +479,43 @@ on refresh:
 r : R := 1
 on refresh:
   pass
-|] `shouldFailWith` "An overlay can't declare settings of its own"
+|] `shouldFailWith` "An overlay only declares buttons"
+
+    it "parses an overlay's buttons, with their shortcuts" $
+      shouldParseTo [r|
+@overlay for "V"
+button "Fill" with shortcut f
+button "Reset"
+on button "Fill":
+  pass
+on button "Reset":
+  pass
+|] $ \case
+        [ToolStanza{tsOverlay = True, tsConfig = [ConfigButton _ "Fill" "f", ConfigButton _ "Reset" ""]}] -> pure ()
+        other -> expectationFailure ("unexpected stanzas: " ++ show (length other))
+
+    it "rejects an overlay's `on button` block without its button" $
+      [r|
+@overlay
+on button "Fill":
+  pass
+|] `shouldFailWith` "has an `on button \"Fill\":` block, but no `button` with that label"
+
+    it "rejects an overlay's button without its `on button` block" $
+      [r|
+@overlay
+button "Fill"
+on refresh:
+  pass
+|] `shouldFailWith` "needs an `on button \"Fill\":` block"
+
+    it "rejects a shortcut on a tool's button" $
+      [r|
+@tool "T"
+button "Go" with shortcut g
+on button "Go":
+  pass
+|] `shouldFailWith` "Only an `@overlay`'s buttons have shortcuts"
 
     it "rejects an overlay's blocks other than `on refresh:`" $
       [r|

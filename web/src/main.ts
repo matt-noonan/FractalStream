@@ -823,7 +823,8 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// A tool's shortcut key (and n for Navigate) picks it, for the active viewer.
+// A tool's shortcut key (and n for Navigate) picks it, for the active
+// viewer; an overlay's button's key presses it.
 document.addEventListener("keydown", (e) => {
   const v = activeViewer;
   if (!v || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -837,7 +838,9 @@ document.addEventListener("keydown", (e) => {
   if (navigation[e.key]) { e.preventDefault(); navigation[e.key](); return; }
   const key = e.key.toLowerCase();
   const tool = v.info.tools.find((t) => t.shortcut && t.shortcut.toLowerCase() === key);
+  const button = v.info.overlayButtons.find((b) => b.shortcut && b.shortcut.toLowerCase() === key);
   if (tool) { e.preventDefault(); v.selectTool(tool.name); }
+  else if (button) { e.preventDefault(); v.pressOverlayButton(button.label); }
   else if (key === "n") { e.preventDefault(); v.selectTool(null); }
 });
 
@@ -1471,7 +1474,7 @@ class ViewerView {
     this.boxEl = el("div", { className: "zoom-box", hidden: true });
     this.element = el("div", { className: "viewer" }, this.canvas, this.boxEl, this.errorEl, this.preparingEl, this.runEl, this.pointerEl);
     this.toolLabel = el("span", { className: "tool-chooser-label", textContent: "Navigate" });
-    this.toolChooser = info.tools.length === 0 && !info.animates ? null : menuButton(() => [
+    this.toolChooser = info.tools.length === 0 && !info.animates && info.overlayButtons.length === 0 ? null : menuButton(() => [
       { kind: "toggle", label: "Navigate", on: this.toolName === null && !this.pathTool, shortcut: "n",
         help: "Drag to move around; scroll or pinch to zoom", toggle: () => this.selectTool(null) },
       ...info.tools.map((t): MenuItem => ({ kind: "toggle", label: t.name, on: this.toolName === t.name,
@@ -1480,6 +1483,10 @@ class ViewerView {
       ...(info.animates ? [{ kind: "toggle", label: PATH_TOOL, on: this.pathTool,
                              help: `Drag a path for ${info.animates} to move along, in a movie`,
                              toggle: () => this.selectPathTool() } as MenuItem] : []),
+      // (the overlay's buttons: pressed, not selected)
+      ...(info.overlayButtons.length === 0 ? [] : [{ kind: "separator" } as MenuItem]),
+      ...info.overlayButtons.map((b): MenuItem => ({ kind: "action", label: b.label, shortcut: b.shortcut || undefined,
+                                                     run: () => this.pressOverlayButton(b.label) })),
     ], { content: [this.toolLabel, el("span", { className: "tool-chooser-arrow", textContent: "▾" })],
          className: "tool-chooser", title: "Tool" });
     this.toolChooser?.classList.add("tool-chooser-wrap");
@@ -1559,6 +1566,11 @@ class ViewerView {
     this.toolChosen = true;
     this.setPathTool(false);
     send({ type: "selectTool", viewer: this.info.id, name: name ?? "" });
+  }
+
+  /** Press one of the overlay's buttons (the tool stays as it is). */
+  pressOverlayButton(label: string) {
+    send({ type: "overlayButton", viewer: this.info.id, label });
   }
 
   /** Choose "Animate along path" (the engine's tool, if any, put down). */
@@ -1673,15 +1685,16 @@ class ViewerView {
 
   /** A handler has been running for a while: say so, with a spinner and
       the time since it started, and buttons to stop it. */
-  showRunning(what: "tool" | "overlay", name: string | null) {
+  showRunning(what: "tool" | "overlay" | "button", name: string | null) {
     const started = performance.now() - 250;
     // (a turning ring, as the page's loading screen has, and the seconds)
     const seconds = el("span");
     const spinner = el("span", { className: "spinner" }, el("span", { className: "spinner-ring" }), seconds);
     const message = el("span", { className: "message",
-      textContent: what === "tool" ? `Running the “${name}” tool…` : "Running the overlay…" });
+      textContent: what === "tool" ? `Running the “${name}” tool…`
+                 : what === "button" ? `Running “${name}”…` : "Running the overlay…" });
     const stop = el("button", { type: "button", textContent: "Stop",
-      title: what === "tool" ? "Stop it (its changes and drawing are dropped)"
+      title: what !== "overlay" ? "Stop it (its changes and drawing are dropped)"
                              : "Stop it, and turn the overlay off until the project's opened again" });
     const buttons: HTMLButtonElement[] = [stop];
     const stopping = (navigate: boolean) => {

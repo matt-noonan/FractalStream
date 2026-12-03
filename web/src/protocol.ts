@@ -124,6 +124,8 @@ export type Request =
       or one finished. */
   | { type: "event"; viewer: number; kind: EventKind; x1: number; y1: number; x2: number; y2: number }
   | { type: "button"; viewer: number; label: string }
+  /** Press one of a viewer's overlay's buttons. */
+  | { type: "overlayButton"; viewer: number; label: string }
   /** Set a field of a viewer's tool's panel. */
   | { type: "setTool"; viewer: number; name: string; text: string }
   /** Stop the viewer's running handler (its tool's, or its overlay's);
@@ -235,6 +237,9 @@ export interface ViewerInfo {
   /** Its colorizer menu, if it has one. */
   colorizer: ColorizerMenu | null;
   tools: ToolInfo[];
+  /** Its overlay's buttons, pressed from its tool menu (or with their
+      keys), whatever tool is selected. */
+  overlayButtons: { label: string; shortcut: string }[];
   /** What "Animate along path" moves (the viewer's coordinate, as the
       project names it), if it can: null if it isn't a configuration
       variable. */
@@ -414,7 +419,7 @@ export type Message =
   | { type: "drawing"; viewer: number; layers: Shape[][]; points: Float64Array }
   | { type: "eventDone"; viewer: number }
   /** A viewer's handler has been running for a while (and until runDone). */
-  | { type: "running"; viewer: number; what: "tool" | "overlay"; name: string | null }
+  | { type: "running"; viewer: number; what: "tool" | "overlay" | "button"; name: string | null }
   | { type: "runDone"; viewer: number }
   /** A viewer couldn't be drawn (its next frame clears this). */
   | { type: "viewerError"; viewer: number; message: string }

@@ -163,6 +163,8 @@ tables (@tables:@) it was saved with, and is saved with its own.
   finished. A tool's drag handler is given the pointer's position, then
   where it started, as on the desktop.
 * @fs_button(viewer, label)@: a button of the viewer's tool's panel.
+* @fs_overlay_button(viewer, label)@: one of the viewer's overlay's
+  buttons (whatever tool is selected, which stays selected).
 * @fs_set_tool(viewer, name, text)@: set a field of the viewer's tool's
   panel; the tool is refreshed.
 * @fs_stop(viewer, navigate)@: stop the viewer's running handler (its
@@ -188,7 +190,7 @@ contents), which the worker forwards to the page.
 Messages:
 
 > { "type": "library", "sections": [ { "name", "startingPoints", "entries": [ { "title", "description", "preview", "id" } ] } ] }
-> { "type": "project", "title", "fileName", "library": <whether it's from the library>, "new": <whether it's a new project, with no file of its own yet (a starting point's, or a translation)>, "edit": <whether to open its script editor>, "notes": [ <a translation's notes> ], "panel": <layout> or null, "viewers": [ { "id", "title", "width", "height", "sphere", "disk", "halfPlane", "visible": <its show_if= holds>, "tools": [ { "name", "shortcut", "help" } ] } ], "views": <the file's web-properties> or null }
+> { "type": "project", "title", "fileName", "library": <whether it's from the library>, "new": <whether it's a new project, with no file of its own yet (a starting point's, or a translation)>, "edit": <whether to open its script editor>, "notes": [ <a translation's notes> ], "panel": <layout> or null, "viewers": [ { "id", "title", "width", "height", "sphere", "disk", "halfPlane", "visible": <its show_if= holds>, "tools": [ { "name", "shortcut", "help" } ], "overlayButtons": [ { "label", "shortcut" } ] } ], "views": <the file's web-properties> or null }
 > { "type": "share", "library": <a library project's id> or null, "state": <its state> or null, "file": <the whole project file> or null, "fileName" }
 > { "type": "details", "title", "description", "preview": <a PNG, base64-encoded> or null, "fileName", "fromViewer": <whether it's from "Use this as preview"> }
 > { "type": "unsaved", "on" }   (whether the open project has changes to save, as the desktop app counts them, whenever that changes)
@@ -218,7 +220,7 @@ where a field's key is its name, in the project's panel, and
 @tool:<viewer>:<name>@ in a tool's.
 > { "type": "tool", "viewer", "name": <the selected tool> or null, "panel": <its layout> or null, "handles": [ "click" | "doubleClick" | "drag" | "dragDone" ] }
 > { "type": "eventDone", "viewer" }   (an fs_event has been handled)
-> { "type": "running", "viewer", "what": "tool" | "overlay", "name": <the tool's> }
+> { "type": "running", "viewer", "what": "tool" | "overlay" | "button", "name": <the tool's, or the button's label> }
 > { "type": "runDone", "viewer" }
 > { "type": "toolError", "viewer", "message" }   (a tool's handler failed: the viewer navigates again)
 > { "type": "drawing", "viewer", "layers": [ [ <shape> ] ] }   (see "Drawing")
@@ -640,6 +642,7 @@ foreign export javascript "fs_colorizer_answers" colorizerAnswers :: Int -> JSSt
 foreign export javascript "fs_select_tool" selectTool :: Int -> JSString -> IO ()
 foreign export javascript "fs_event" toolEvent :: Int -> Int -> Double -> Double -> Double -> Double -> IO ()
 foreign export javascript "fs_button" toolButton :: Int -> JSString -> IO ()
+foreign export javascript "fs_overlay_button" overlayButton :: Int -> JSString -> IO ()
 foreign export javascript "fs_set_tool" setToolField :: Int -> JSString -> JSString -> IO ()
 foreign export javascript "fs_stop" stopRun :: Int -> Bool -> IO ()
 foreign export javascript "fs_analyze" analyze :: Int -> JSString -> IO ()
@@ -982,7 +985,9 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
     tiled <- traverse getDynamic (vTiled viewer)
     pure (Aeson.object [ "id" .= k, "title" .= title, "width" .= w, "height" .= h, "sphere" .= sphere, "disk" .= disk
                        , "halfPlane" .= halfPlane, "visible" .= visible, "tiled" .= tiled
-                       , "tools" .= tools, "complex" .= complex, "smooth" .= smooth, "colorizer" .= colorizer
+                       , "tools" .= tools
+                       , "overlayButtons" .= [ Aeson.object [ "label" .= l, "shortcut" .= key' ] | (l, key') <- vOverlayButtons viewer ]
+                       , "complex" .= complex, "smooth" .= smooth, "colorizer" .= colorizer
                        , "animates" .= animates, "backends" .= map backendKey (viewerBackends viewer)
                        , "drawWith" .= fmap backendKey override ])
   let translated = case how of Translated _ -> True; _ -> False
@@ -1246,7 +1251,7 @@ drawingLoop vs = forever $ do
   takeMVar (vsDraw vs)
   overlayToo <- atomicModifyIORef' (vsOverlayRefresh vs) (False,)
   when overlayToo $ withMVar (vsLock vs) $ \_ ->
-    withProgress vs Nothing (\flag -> cssPixelDims (vsViewer vs) >>= vRefreshOverlay (vsViewer vs) flag)
+    withProgress vs OverlayRunning (\flag -> cssPixelDims (vsViewer vs) >>= vRefreshOverlay (vsViewer vs) flag)
   toolToo <- atomicModifyIORef' (vsToolRefresh vs) (False,)
   when toolToo (void (fire vs Refresh))
   began <- getMonotonicTime
@@ -2058,7 +2063,7 @@ fire vs@ViewerState{..} ev = readIORef vsTool >>= \case
       -- lock goes to another handler waiting for it)
       Just run -> try (withMVar vsLock $ \_ -> readIORef vsTool >>= \case
                     Just ActiveTool{ atName = current } | current == atName ->
-                      withProgress vs (Just atName) (startHandlerRun run >=> id) `catch` \(Stopped toNavigate) -> do
+                      withProgress vs (ToolRunning atName) (startHandlerRun run >=> id) `catch` \(Stopped toNavigate) -> do
                         when toNavigate $ do
                           dropTool vs
                           postTool vs Nothing Aeson.Null
@@ -2070,14 +2075,23 @@ fire vs@ViewerState{..} ev = readIORef vsTool >>= \case
           | otherwise -> False <$ toolFailed vs (atName ++ ": " ++ displayException e)
         Right () -> True <$ postFieldChanges
 
--- | Run a viewer's handler (its tool's, named, or its overlay's), with
--- a cancel flag for 'stopRun'; and if it's still running after a quarter
--- of a second, say so, and say when it's done.
-withProgress :: ViewerState -> Maybe String -> (CancelFlag -> IO a) -> IO a
-withProgress ViewerState{..} name act = do
+-- | What's running in a viewer: its tool's handler (by the tool's name),
+-- its overlay's refresh, or one of its overlay's buttons (by its label).
+data Running = ToolRunning String | OverlayRunning | ButtonRunning String
+
+-- | Run a viewer's handler, with a cancel flag for 'stopRun'; and if it's
+-- still running after a quarter of a second, say so, and say when it's
+-- done.
+withProgress :: ViewerState -> Running -> (CancelFlag -> IO a) -> IO a
+withProgress ViewerState{..} running act = do
   flag <- newCancelFlag
   toNavigate <- newIORef False
-  writeIORef vsRun (Just (flag, isNothing name, toNavigate))
+  let (what, name) = case running of
+        ToolRunning n -> ("tool", Just n)
+        OverlayRunning -> ("overlay", Nothing)
+        ButtonRunning l -> ("button" :: Text.Text, Just l)
+      isOverlay = case running of { OverlayRunning -> True; _ -> False }
+  writeIORef vsRun (Just (flag, isOverlay, toNavigate))
   -- (0 running, 1 announced, 2 done: changed, and posted, under the lock,
   -- so the page hears of them in order)
   stage <- newMVar (0 :: Int)
@@ -2086,8 +2100,7 @@ withProgress ViewerState{..} name act = do
     modifyMVar_ stage $ \case
       0 -> do
         post $ Aeson.object [ "type" .= ("running" :: Text.Text), "viewer" .= vsId
-                            , "what" .= (if isJust name then "tool" else "overlay" :: Text.Text)
-                            , "name" .= name ]
+                            , "what" .= what, "name" .= name ]
         pure 1
       st -> pure st
   (act flag `catch` \HandlerCancelled -> readIORef toNavigate >>= throwIO . Stopped) `finally` do
@@ -2161,6 +2174,22 @@ toolEvent k kind x1 y1 x2 y2 = withViewerState k $ \vs -> do
 toolButton :: Int -> JSString -> IO ()
 toolButton k label = withViewerState k $ \vs -> do
   void (fire vs (ButtonPressed (fromJSString label)))
+  postDrawings vs
+
+-- | One of the overlay's buttons: it runs whatever tool is selected, which
+-- stays selected (a stopped or failed button has no effect).
+overlayButton :: Int -> JSString -> IO ()
+overlayButton k jlabel = withViewerState k $ \vs@ViewerState{..} -> do
+  let label = fromJSString jlabel
+  dims <- cssPixelDims vsViewer
+  vOverlayButton vsViewer dims label >>= mapM_ (\run ->
+    try (withMVar vsLock $ \_ -> withProgress vs (ButtonRunning label) (startHandlerRun run >=> id)) >>= \case
+      Left (e :: SomeException)
+        | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
+        | Just (Stopped _) <- fromException e -> pure ()
+        | otherwise -> post $ Aeson.object [ "type" .= ("toolError" :: Text.Text), "viewer" .= vsId
+                                           , "message" .= (label ++ ": " ++ displayException e) ]
+      Right () -> postFieldChanges)
   postDrawings vs
 
 setToolField :: Int -> JSString -> JSString -> IO ()

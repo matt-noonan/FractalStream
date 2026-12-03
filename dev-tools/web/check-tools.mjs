@@ -17,7 +17,9 @@
 //   sweep     every tool of every library project compiles; and none is
 //             left running once its project's closed (dev-tools/web/quiet.fs)
 //   stop      a handler that never finishes (dev-tools/web/endless.fs):
-//             the bar, Stop, Stop and switch to Navigate, and an overlay
+//             the bar, Stop, Stop and switch to Navigate, an overlay's
+//             button (and one pressed by its key, the tool kept), and an
+//             overlay
 //   editor    the script editor: coloring, an error marked, symbols, and
 //             rebuilding (windows, views and tools kept), or failing to
 //   density   pixel_size, in a viewer's code, is a CSS pixel's size, on any
@@ -798,8 +800,32 @@ async function stop() {
   await page.waitForTimeout(800);
   c.check(await bar(V).isHidden(), "and it doesn't run again");
 
+  // the overlay's buttons: pressed by key, or from the tool menu, the tool
+  // staying selected; Stop only, which leaves the overlay on
+  await app.activate(W);
+  await app.pressTool("m", "Mark");
+  const before = Number(await count.inputValue());
+  await page.keyboard.press("b");
+  await page.waitForFunction(([n]) => document.querySelector(".panel .field input[type=text]")?.value === String(n),
+                             [before + 10], { timeout: 5000 }).catch(() => {});
+  c.check(Number(await count.inputValue()) === before + 10 && (await app.pressed()) === "Mark",
+          `an overlay's button's key presses it, leaving the tool selected (count ${before} → ${await count.inputValue()}, ${await app.pressed()})`);
+  await page.locator(".window.active .tool-chooser").first().click();
+  const items = await page.locator(".window.active .window-menu button").allInnerTexts();
+  c.check(items.some((t) => /Bump/.test(t) && /b/.test(t)) && items.some((t) => /Spin/.test(t)),
+          `the tool menu lists the overlay's buttons (${JSON.stringify(items)})`);
+  await page.locator(".window.active .window-menu button", { hasText: "Spin" }).first().click();
+  await bar(W).waitFor({ state: "visible", timeout: 5000 });
+  c.check((await bar(W).locator("button").count()) === 1 && /Running “Spin”/.test(await bar(W).innerText()),
+          `a button that doesn't finish shows the bar, with Stop only (${JSON.stringify(await bar(W).innerText())})`);
+  await bar(W).locator("button").click();
+  await bar(W).waitFor({ state: "hidden", timeout: 5000 });
+  await page.waitForTimeout(300);
+  c.check(Number(await count.inputValue()) === before + 10 && (await app.pressed()) === "Mark",
+          `Stop ends it, with no effect, the tool still selected (count = ${await count.inputValue()})`);
+
   // the overlay: Stop only; Stop turns it off
-  c.check((await app.drawing(W))?.length === 1, "the overlay draws");
+  c.check((await app.drawing(W))?.length === 1, "the overlay draws, after the button's stopped");
   const hang = page.locator(".panel input[type=checkbox]");
   await hang.check();
   await bar(W).waitFor({ state: "visible", timeout: 5000 });
