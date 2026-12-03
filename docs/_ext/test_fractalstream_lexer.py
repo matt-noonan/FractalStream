@@ -157,6 +157,12 @@ def test_overlay_sees_what_a_tool_sees():
     assert class_of(viewer + '@overlay for "V"' + body, "for") is Name.Attribute
 
 
+def test_overlay_button_shortcut():
+    src = '@viewer "V"\npass\n\n@overlay for "V"\nbutton "Fill" with shortcut f\non button "Fill":\n  pass\n'
+    assert class_of(src, "shortcut") is Keyword
+    assert class_of(src, "f") is Keyword
+
+
 def test_composition_and_standard_library():
     src = "x := (sin ∘ sq)(compose(sq, 2, min(1, 2)))"
     assert class_of(src, "∘") is Operator

@@ -605,6 +605,12 @@ def _classify_identifier(tok, before, before2, defs):
     if (n in ("start", "end") and before is not None
             and before.kind == "reserved" and before.name == "drag"):
         return Name.Builtin.Pseudo
+    # (an overlay's button's key: `button "Fill" with shortcut f`)
+    if n == "shortcut" and before is not None and before.is_ident("with"):
+        return Keyword
+    if (before is not None and before.is_ident("shortcut")
+            and before2 is not None and before2.is_ident("with")):
+        return Keyword
     # (a name the script defines is its own, even a built-in's)
     if n in defs:
         return _DEFINED_TOKENS[defs[n]]
