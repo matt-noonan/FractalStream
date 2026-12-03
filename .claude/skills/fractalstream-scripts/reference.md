@@ -736,7 +736,10 @@ colorizer's setting), `resize viewer to 800x600`,
 `press button "L"`, `trigger refresh`, `trigger timer "name"`,
 `capture viewer "T" to "f.png"` (with tool drawings),
 `capture viewer "T" base to "f.png"` (without),
-`assert viewer "T" pixel (px, py) is (r, g, b) [within tol]`.
+`assert viewer "T" pixel (px, py) is (r, g, b) [within tol]`,
+`print <expr>` (prints a value worked out from the configuration, tables
+included, and the selected tool's own fields, but not `@common`'s
+definitions; e.g. `print text("n = ", n)`, `print T @ (3, 4)`).
 
 A project can also carry a `metadata:` key, for FractalStream's library of
 projects: a `title`, a plain-text `description`, and `preview-commands`
@@ -762,9 +765,11 @@ the defaults, model point 0 is pixel (300, 300) and one unit is 128 pixels.
 Errors: a parse or type error anywhere, including in tool handlers, stops
 loading with a message pointing at the line (shown with a caret). Runtime
 errors in a tool (e.g. a list index out of range) only show up when the
-handler runs, so exercise each tool. A failed assert
-prints the actual color, which is a handy way to probe values: make the
-viewer color a pixel by a condition and assert on it.
+handler runs, so exercise each tool. To look at a
+value, `print` it (configuration variables, including ones a tool's
+handler set, and the selected tool's own fields); for a value only a
+viewer computes, a failed assert prints the actual color: make the viewer
+color a pixel by a condition and assert on it.
 
 ## 6. Error messages you'll see
 

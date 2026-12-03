@@ -41,16 +41,19 @@ import Actor.Viewer.Preview (renderPreview)
 import Actor.Tool (Tool(..), ToolInfo(..))
 import Actor.Configuration (Configuration(..))
 import Actor.Event (Event(..), EventArgument_, EventArgument(..), Coordinate(..), ViewKind(..),
-                    ToolDispatcher, runHandlerNow)
+                    ToolDispatcher, runHandlerNow, snapshotEventArgs)
 import Actor.Layout (Dimensions(..))
 
 import Language.Environment
   ( SomeContext(..), SomeContext'(..), Context(..)
   , FoundBinding(..), lookupSomeContextByName
+  , KnownEnvironment, EnvironmentProxy, contextToEnv, withEnvironment
   )
-import Language.Type (TypeProxy(RealType, ComplexType, PairType), FSType(..), HaskellType, withKnownType)
+import Language.Type (TypeProxy(..), FSType(..), HaskellType, SomeType(..), KnownType, withKnownType, toUserString)
 import Language.Code.Projective (lowerValueAt)
-import Language.Value.Typing (strictTypeEnv)
+import Language.Value.Typing (strictTypeEnv, synth, typeEnvOf)
+import Language.Value.Syntax (exprType)
+import Language.Value.Parser (expandStdlibCalls)
 import qualified Actor.Event as E
 import Language.Value (Value)
 import Language.Value.Typecheck (ParsedValue, atType)
@@ -67,7 +70,7 @@ import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.ByteString (ByteString)
 import Data.IORef
-import System.IO (hPutStrLn, stderr)
+import System.IO (hPutStrLn, stderr, hFlush, stdout)
 
 -- | Everything the interpreter threads from one command to the next.
 data InterpState = InterpState
@@ -319,6 +322,22 @@ execCommand st = \case
           pure (Right st)
 
 
+  PrintValue pv -> do
+    ctx <- case isCurrentTool st of
+      Nothing -> pure (Right (isEnsembleCtx st))
+      Just (toolName, _) -> withViewerTool toolName >>= \case
+        Nothing -> pure (Right (isEnsembleCtx st))
+        Just tool -> getDynamic (toolConfig tool) >>= buildToolContext (isEnsembleCtx st)
+    case ctx of
+      Left err -> pure (Left ("couldn't print: " ++ err))
+      Right someCtx -> printIn someCtx pv >>= \case
+        Left err -> pure (Left ("couldn't print: " ++ err))
+        Right txt -> putStrLn txt >> hFlush stdout >> pure (Right st)
+    where
+      withViewerTool toolName = case isCurrentViewer st of
+        Just vname | Just viewer <- Map.lookup vname (isViewers st) -> findTool viewer toolName
+        _ -> pure Nothing
+
   AssertPixel name (px, py) expected mtol -> withShownViewer st name $ \viewer -> do
     refreshOverlay viewer
     r <- withRenderedViewerBuffer viewer True $ \view dims buf -> do
@@ -485,6 +504,49 @@ resolveEventPoint viewer pt = getDynamic (vView viewer) <&> \case
 resolvePoint :: Point -> Either String (Double, Double)
 resolvePoint (CartesianPoint px py) = (,) <$> resolveReal px <*> resolveReal py
 resolvePoint (ComplexPoint pz) = (\z -> (realPart z, imagPart z)) <$> resolveComplex pz
+
+-- | Work out a value from a context's current values, and show it as a
+-- text field would (see 'toUserString'): its type is whatever the
+-- expression's is.
+printIn :: SomeContext EventArgument_ -> ParsedValue -> IO (Either String String)
+printIn (SomeContext ctx) pv = do
+  let env = contextToEnv ctx
+  snapshotEventArgs ctx >>= \case
+    Nothing -> pure (Left "a configuration value isn't set")
+    Just values -> pure $ withEnvironment env $ do
+      expanded <- tcEither (expandStdlibCalls pv)
+      texpr <- tcEither (synth (typeEnvOf env) expanded)
+      SomeType ty <- maybe (Left ("can't print a value of type " ++ show (exprType texpr))) Right
+                           (printableType (exprType texpr))
+      withKnownType ty $ do
+        v <- tcEither (atTypeIn env expanded ty)
+        Right (toUserString ty (evaluate v values))
+  where
+    tcEither :: TC a -> Either String a
+    tcEither = \case
+      TC (Left e)  -> Left (unlines (pp e))
+      TC (Right x) -> Right x
+    atTypeIn :: forall env t. (KnownEnvironment env, KnownType t)
+             => EnvironmentProxy env -> ParsedValue -> TypeProxy t -> TC (Value '(env, t))
+    atTypeIn _ = atType
+
+-- | The types `print` shows.
+printableType :: FSType -> Maybe SomeType
+printableType = \case
+  BooleanT -> Just (SomeType BooleanType)
+  IntegerT -> Just (SomeType IntegerType)
+  RealT    -> Just (SomeType RealType)
+  ComplexT -> Just (SomeType ComplexType)
+  ColorT   -> Just (SomeType ColorType)
+  TextT    -> Just (SomeType TextType)
+  Pair a b -> do
+    SomeType ta <- printableType a
+    SomeType tb <- printableType b
+    withKnownType ta (withKnownType tb (Just (SomeType (PairType ta tb))))
+  ListT a  -> do
+    SomeType ta <- printableType a
+    withKnownType ta (Just (SomeType (ListType ta)))
+  _ -> Nothing
 
 -- | Resolve a configuration variable's new value at its own declared
 -- type, and set it.
