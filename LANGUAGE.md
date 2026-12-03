@@ -1665,8 +1665,7 @@ blocks.
 
 A viewer can have one *overlay*: drawings that are always shown over the
 viewer, whichever tool is selected (or none), below every tool's own
-drawings. It's written as a tool named with the bare word `overlay` (a
-quoted `"overlay"` is an ordinary tool), with only an `on refresh:` block:
+drawings. It's an `@overlay` stanza, with an `on refresh:` block:
 
 ```
 @overlay for "Mandelbrot set"
@@ -1680,8 +1679,34 @@ Its `on refresh:` block runs when the project opens, whenever the viewer's
 view changes, and whenever any configuration value changes, so what it
 draws follows the parameters even when they're changed somewhere else
 (another viewer's tool, or the configuration window). An overlay's header
-only says which viewer it's for (it's never selected, so it has no shortcut), and
-no declarations of its own (it has no panel); a viewer has at most one.
+only says which viewer it's for (it's never selected, so it has no shortcut);
+a viewer has at most one.
+
+An overlay can also have buttons, for actions that belong to the viewer
+rather than to a tool, such as filling a table over the window. They're its
+only declarations (it has no panel, and keeps no state of its own: what a
+button computes goes in `@config` variables), each with its `on button`
+block, and an optional shortcut key:
+
+```
+@overlay for "c plane"
+button "Fill" with shortcut f
+button "Reset"
+on refresh:
+  erase
+  draw filled circle at c with radius 5 pixel_size
+on button "Fill":
+  run fill_plane
+on button "Reset":
+  reset crits to (0, 0, 0)
+```
+
+They're in the viewer's tool menu, after its tools, and a button's key
+presses it. Pressing one runs it whatever tool is selected, and that tool
+stays selected. A slow button can be stopped, as a tool's handler can, with
+no effect. A key does one thing in a viewer: two tools, or a tool and a
+button, can't share one, and `n`, `?`, `<`, `>`, `^`, `@` and `=` are the
+viewer's own. Only an overlay's buttons have keys (a tool's are in its panel).
 
 ### Drawing commands
 

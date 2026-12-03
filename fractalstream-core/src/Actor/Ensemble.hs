@@ -112,7 +112,8 @@ import qualified Data.ByteString.UTF8 as UTF8
 import qualified Data.Map as Map
 import qualified GHC.TypeNats as TN
 import Language.Table (emptyTable, freezeTable, Table(..))
-import Data.List (nub, (\\))
+import Data.List (nub, (\\), tails)
+import Data.Char (toLower)
 import Data.Typeable (Typeable)
 
 import Language.Code (usedVarsInCode)
@@ -121,7 +122,7 @@ import Actor.Viewer.Lattice (Lattice(..), LatticeSpec(..), latticeSpec, latticeF
 
 import Control.Exception (Exception, IOException, SomeException, SomeAsyncException, fromException, displayException, throwIO, try)
 import System.IO (hPutStrLn, stderr)
-import Control.Concurrent.MVar (newMVar, modifyMVar_)
+import Control.Concurrent.MVar (newMVar, modifyMVar, modifyMVar_)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Foreign.ForeignPtr (ForeignPtr)
 import System.IO.Unsafe (unsafePerformIO)
@@ -1283,6 +1284,29 @@ checkTitlesAndTargets viewerTitles tools = do
     when (length [ () | t <- tools, tfOverlay t, toolTargets viewerTitles title t ] > 1) $
       Left (NoSourceRange, "The viewer `" ++ title ++ "` has more than one `@overlay`; " ++
                            "put everything it should show in one `on refresh:` block.")
+  -- (a key does one thing in a viewer: picks a tool, or presses one of
+  -- its overlay's buttons)
+  forM_ viewerTitles $ \title -> do
+    let mine = filter (toolTargets viewerTitles title) tools
+        keys = [ (tfShortcut t, "the tool `" ++ tfName t ++ "`") | t <- mine, not (tfOverlay t) ]
+            ++ [ (k, "the overlay's button \"" ++ label ++ "\"")
+               | t <- mine, tfOverlay t, ConfigButton _ label k <- tfConfig t ]
+        given = [ (map toLower k, what) | (k, what) <- keys, not (null k) ]
+    forM_ given $ \(k, what) -> case k of
+      [c] | c `elem` viewerKeys ->
+              Left (NoSourceRange, "The shortcut " ++ k ++ " for " ++ what ++ " is taken: in a viewer, " ++
+                                   [c] ++ " " ++ fromMaybe "is the viewer's own" (lookup c viewerKeyUses) ++ ".")
+          | otherwise -> pure ()
+      _ -> Left (NoSourceRange, "The shortcut for " ++ what ++ " should be one key, not `" ++ k ++ "`.")
+    case [ (a1, a2, k) | ((k, a1) : rest) <- tails given, (k', a2) <- rest, k == k' ] of
+      (a1, a2, k) : _ -> Left (NoSourceRange, "In the viewer `" ++ title ++ "`, " ++ a1 ++ " and " ++ a2 ++
+                                              " both have the shortcut " ++ k ++ ".")
+      [] -> pure ()
+  where
+    viewerKeyUses = [ ('n', "picks Navigate"), ('?', "picks Debug"), ('<', "goes back"), ('>', "goes forward")
+                    , ('^', "goes to the original view"), ('@', "jumps to a view")
+                    , ('=', "shows the configuration") ]
+    viewerKeys = map fst viewerKeyUses
 
 -- | Whether a tool (already validated by 'checkTitlesAndTargets') targets
 -- the named viewer.
@@ -1383,7 +1407,7 @@ infixl 1 >>=?
 configStmtToLayout :: ConfigStmt -> IO (Either (SourceRange, String) Layout)
 configStmtToLayout = \case
   ConfigText s   -> Right . PlainText <$> newVariable s
-  ConfigButton _ s -> Right . Button <$> newVariable s
+  ConfigButton _ s _ -> Right . Button <$> newVariable s
   ConfigWidget w -> pure (Right (AppWidgetL w))
   ConfigDecl{..} -> buildConfigDecl cdRange cdName cdType cdPoint cdDefault cdDefaultSrc cdLabel cdChoices
   ConfigTable _ name t@(SomeType ty) -> case ty of
@@ -1812,6 +1836,8 @@ buildComplexViewer contextDyn mlattice myTools n ViewerFields{..} =
               , cvCode = cvCodeM
               , cvTools = cvToolsV
               , cvOverlay = listToMaybe overlays
+              , cvOverlayButtons = [ (label, shortcut) | t <- myTools, tfOverlay t
+                                                  , ConfigButton _ label shortcut <- tfConfig t ]
               , cvGroup = groupDyn
               , cvGroupProblem = groupProblem
               , cvVisible = maybe (pure True) (`showIfDynamic` contextDyn) mShowIfPV
@@ -2020,18 +2046,19 @@ prepareComplexViewer backend autocolorState someContext configArgs ComplexViewer
     -- their drawings.
     overlayDispatcher <- newMVar Nothing
     overlayStopped <- newIORef False
-    let vRefreshOverlay flag pxDims = forM_ cvOverlay $ \overlay ->
+    let overlayHandler overlay = \case
+          Just d -> pure d
+          Nothing -> do
+            script <- getDynamic (dyn (toolScript overlay))
+            d <- either (Left . displayException) id
+                   <$> tryNonAsync (vBuildToolHandler overlayDrawLayer configArgs script)
+            either (\err -> hPutStrLn stderr ("The overlay couldn't be built: " ++ err)) (const (pure ())) d
+            pure d
+        vRefreshOverlay flag pxDims = forM_ cvOverlay $ \overlay ->
           modifyMVar_ overlayDispatcher $ \cached -> readIORef overlayStopped >>= \case
            True -> pure cached
            False -> do
-            dispatcher <- case cached of
-              Just d -> pure d
-              Nothing -> do
-                script <- getDynamic (dyn (toolScript overlay))
-                d <- either (Left . displayException) id
-                       <$> tryNonAsync (vBuildToolHandler overlayDrawLayer configArgs script)
-                either (\err -> hPutStrLn stderr ("The overlay couldn't be built: " ++ err)) (const (pure ())) d
-                pure d
+            dispatcher <- overlayHandler overlay cached
             forM_ dispatcher $ \dispatch -> forM_ (dispatch pxDims Refresh) $ \refresh ->
               tryNonAsync (startHandlerRun refresh flag >>= \apply ->
                              -- (stopped meanwhile: no effect)
@@ -2041,6 +2068,15 @@ prepareComplexViewer backend autocolorState someContext configArgs ComplexViewer
                   | otherwise -> hPutStrLn stderr ("The overlay's `on refresh:` block failed: " ++ displayException err)
                 Right () -> pure ()
             pure (Just dispatcher)
+
+        -- (built as a refresh would build it, but run by whoever asked,
+        -- outside the lock: a long button shouldn't hold up refreshes)
+        vOverlayButton pxDims label = case cvOverlay of
+          Nothing -> pure Nothing
+          Just overlay -> modifyMVar overlayDispatcher $ \cached -> do
+            dispatcher <- overlayHandler overlay cached
+            pure (Just dispatcher, either (const Nothing) (\dispatch -> dispatch pxDims (ButtonPressed label)) dispatcher)
+        vOverlayButtons = cvOverlayButtons
 
         vStopOverlay = forM_ cvOverlay $ \_ -> do
           writeIORef overlayStopped True

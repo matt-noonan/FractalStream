@@ -141,7 +141,7 @@ draws. Tools always run on the CPU.
 | `click at <point>` | `Click` |
 | `double-click at <point>` | `DoubleClick` |
 | `drag from <point> to <point>` | one `Drag`, then `DragDone` |
-| `press button "<label>"` | `ButtonPressed` |
+| `press button "<label>"` | `ButtonPressed`: the selected tool's button, or else the button with that label in the viewer's `@overlay` (no tool need be selected). An error if neither has one. |
 | `trigger refresh` | `Refresh` |
 | `trigger timer "<name>"` | `Timer` |
 

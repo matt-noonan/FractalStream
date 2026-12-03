@@ -36,7 +36,7 @@ script: |
   images : Table 1 of ℤ × ℤ
 
   # The critical points 0., 0.0 and 0.1 followed across a parameter plane
-  # by the "Fill" tool, one in each layer, with their status, as in
+  # by the "Fill" button, one in each layer, with their status, as in
   # SaddleDrop
   @config "Parameter plane"
   plane_filled : ℤ as "Filled on the plane (1: a, 2: c)" ≔ 0
@@ -594,7 +594,7 @@ script: |
     (ok, w) ≔ critical_point(guess, pa(t, which), pc(t, which), max(|guess - here|, sigma / 1000000), max(sigma / 1000000000, fine(pa(t, which), pc(t, which))))
     refined ⟵ if ok then w else guess
 
-  # A parameter plane's color at t: where the "Fill" tool has followed 0.,
+  # A parameter plane's color at t: where the "Fill" button has followed 0.,
   # 0.0 and 0.1 here, the escape time of the slowest to escape (black past
   # "Black beyond", or if one doesn't escape): the horseshoe locus is
   # where they all escape. Dark grey where one was lost, white where one
@@ -637,7 +637,7 @@ script: |
     pad ≔ if frac < 10 then "00" else if frac < 100 then "0" else ""
     shown ⟵ text(if x < 0 and m > 0 then "-" else "", m // 1000, ".", pad, frac)
 
-  # The "Fill" tool: label the critical points at the real point in the
+  # The "Fill" button: label the critical points at the real point in the
   # window nearest this plane's parameter (it must be a real horseshoe),
   # lay the table over the window, and follow 0., 0.0 and 0.1 across it
   define fill_plane(which):
@@ -725,13 +725,11 @@ script: |
   run plane_color(a, 1)
 
   @overlay for "a plane"
+  button "Fill" with shortcut f
   on refresh:
     erase
     use red for fill
     draw filled circle at a with radius 5 pixels
-
-  @tool "Fill" for "a plane" with shortcut f
-  button "Fill"
   on button "Fill":
     run fill_plane(1)
 
@@ -754,13 +752,11 @@ script: |
   run plane_color(c, 2)
 
   @overlay for "c plane"
+  button "Fill" with shortcut f
   on refresh:
     erase
     use red for fill
     draw filled circle at c with radius 5 pixels
-
-  @tool "Fill" for "c plane" with shortcut f
-  button "Fill"
   on button "Fill":
     run fill_plane(2)
 
@@ -808,7 +804,7 @@ metadata:
   description: |-
     The monodromy of the Hénon map H(x, y) = (x² + c - a y, x) around a loop in the horseshoe locus, after the SaddleDrop program: following the loop moves the points of the Julia set around, an automorphism of the 2-shift, seen through the critical points of the Green's function on the unstable manifold of H's saddle fixed point, labelled by their itineraries (0., 0.0, 0.1, 0.00, ...).
 
-    On the a or c plane, the “Fill” tool (f) labels the critical points at the real point in view nearest that plane's parameter (it must be a real horseshoe) and follows 0., 0.0 and 0.1 across the plane, showing the horseshoe locus where they all escape. The “Monodromy” tool (m) takes a loop, clicked corner by corner from a real horseshoe on the real axis, and “Compute” follows every critical point to “Depth” around it: “Result” says which moved, “Table” lists each one's image, and the “Permutation” viewer draws it.
+    On the a or c plane, “Fill” (f, in the Tools menu) labels the critical points at the real point in view nearest that plane's parameter (it must be a real horseshoe) and follows 0., 0.0 and 0.1 across the plane, showing the horseshoe locus where they all escape. The “Monodromy” tool (m) takes a loop, clicked corner by corner from a real horseshoe on the real axis, and “Compute” follows every critical point to “Depth” around it: “Result” says which moved, “Table” lists each one's image, and the “Permutation” viewer draws it.
   preview-commands: |
     set parameter c to -3.5
     set parameter a to 0.4
@@ -816,7 +812,6 @@ metadata:
     resize viewer to 480x240
     set viewer center to 0.5491666 + 0.0058827i
     set viewer pixel size to 0.000906
-    select tool "Fill"
     press button "Fill"
     select tool "Monodromy"
     click at 0.40

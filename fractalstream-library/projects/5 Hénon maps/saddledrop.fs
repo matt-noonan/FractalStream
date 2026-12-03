@@ -10,7 +10,7 @@ script: |
   crit_c : ℂ as "found at c =" ≔ 0
   crit_found : Boolean as "Found" ≔ false
 
-  # The critical points continued over the c plane by the "Fill" tool,
+  # The critical points continued over the c plane by the "Fill" button,
   # one in each layer: `crits @ (j, k, m)` is critical point m at the c of
   # pixel (j, k), with its status (`untried`, `continued`, or `lost`, where
   # Newton's method didn't converge). The table lies over the c plane's
@@ -81,7 +81,7 @@ script: |
   # than `tol`.
   #
   # Where w doesn't get that far (within the iteration limit), n is the
-  # limit, and the search goes on: so the "Fill" tool keeps following the
+  # limit, and the search goes on: so the "Fill" button keeps following the
   # zero of F into the parameters where it escapes slowly or not at all
   # (drawn black), as the original SaddleDrop did. With "Follow only
   # critical points that escape" (`require_escape`), it gives up there.
@@ -273,7 +273,7 @@ script: |
   # Click near a critical point of the Green's function on the unstable
   # manifold to find it with Newton's method (see `critical_point`) and mark
   # it. The critical point and the c it was found at go in the
-  # configuration, as the seed for the "Fill" tool on the c plane.
+  # configuration, as the seed for the "Fill" button on the c plane.
   @tool "Critical point" for "Unstable manifold" with shortcut k
   on refresh:
     erase
@@ -302,7 +302,7 @@ script: |
     use red for fill
     draw filled circle at a with radius 5 pixels
 
-  # Where the "Fill" tool has continued a critical point picked on the
+  # Where the "Fill" button has continued a critical point picked on the
   # unstable manifold to this c (refined at this c: see `refined`), colored the way the "Unstable manifold"
   # view colors that critical point: by its escape time, as that view's
   # Rainbow colorizer does at its default settings (20 iterations per
@@ -384,10 +384,14 @@ script: |
   # `fill_layer`). "Add" continues the critical point picked now into a
   # new layer, over the same cells, keeping the ones before. "Reset"
   # clears them all.
-  @tool "Fill" for "c plane" with shortcut f
-  button "Fill"
-  button "Add"
+  @overlay for "c plane"
+  button "Fill" with shortcut f
+  button "Add" with shortcut a
   button "Reset"
+  on refresh:
+    erase
+    use red for fill
+    draw filled circle at c with radius 5 pixels
   on button "Reset":
     reset crits to (0, 0, 0)
     reset queue to 0
@@ -405,18 +409,12 @@ script: |
       resize crits to (w0, h0, n0 + 1)
     run fill_layer(n0 + 1)
     shown ⟵ n0 + 1
-
-  @overlay for "c plane"
-  on refresh:
-    erase
-    use red for fill
-    draw filled circle at c with radius 5 pixels
 metadata:
   title: SaddleDrop
   description: |-
     The complex Hénon map H(x, y) = (x² + c - a y, x), after the SaddleDrop program: the unstable manifold of H's saddle fixed point, parameterized by its tangent line, and the critical points of the Green's function on it.
 
-    On the “Unstable manifold” viewer, the “Critical point” tool (k) finds the critical point nearest a click by Newton's method. On the “c plane” viewer, the “Fill” tool (f) then follows that critical point across the parameter plane, coloring each c by its critical point's escape time; “Add” follows another into a new layer. “Coloring” colors by one layer (chosen by “Color by critical point”), by the slowest- or fastest-escaping critical point, or in three colors: yellow where they all escape, red where some do, black where none does. A critical point taking more than “Black beyond” iterations to escape is drawn black, as the original SaddleDrop drew it.
+    On the “Unstable manifold” viewer, the “Critical point” tool (k) finds the critical point nearest a click by Newton's method. On the “c plane” viewer, “Fill” (f, in the Tools menu) then follows that critical point across the parameter plane, coloring each c by its critical point's escape time; “Add” (a) follows another into a new layer. “Coloring” colors by one layer (chosen by “Color by critical point”), by the slowest- or fastest-escaping critical point, or in three colors: yellow where they all escape, red where some do, black where none does. A critical point taking more than “Black beyond” iterations to escape is drawn black, as the original SaddleDrop drew it.
   preview-commands: |
     set parameter c to -0.49714868469816 + 0.70671940894707i
     set parameter zoom to 0.01
@@ -427,7 +425,6 @@ metadata:
     resize viewer to 300x300
     set viewer center to 0
     set viewer pixel size to 0.009
-    select tool "Fill"
     press button "Fill"
     capture viewer "c plane" as preview
   preview: |

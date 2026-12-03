@@ -57,7 +57,8 @@ name : Type := default                      # a field; the type is required
 name : Type as "Label" := default           # with a display label
 mode : Z as "Mode" choice { "A", "B", "C" } := 0   # dropdown; value is 0-based index
 text "Some explanatory text"
-button "Label"                              # @tool declarations only (an error in @config)
+button "Label"                              # @tool and @overlay declarations only (an error in @config)
+button "Label" with shortcut f              # @overlay only: a key that presses it
 row:                                        # lay out the indented fields side by side
   a : R := 1
   b : R := 2
@@ -330,14 +331,22 @@ write text("z = ", z, ", n = ", n) at p # text(...) needs 2+ arguments
 write 3.5 at p                          # numbers are converted automatically
 ```
 
-A viewer can also have one **overlay**, `@overlay for "Title"`: only an
-`on refresh:` block, no declarations, nothing in its header but
+A viewer can also have one **overlay**, `@overlay for "Title"`: an
+`on refresh:` block, and buttons (`button "Fill" with shortcut f`, each with
+its `on button "Fill":`), nothing else, and nothing in its header but
 `for "Title"`. It's never selected; its drawings
 are always shown, above the viewer and below every tool's (whatever their
 `draw layer:`), and its refresh runs when the project opens, when the view
 changes, and when any configuration value changes. Use it to mark
 parameters (e.g. the current `C` on a parameter plane) that tools or other
 viewers change. In `fsrun`, it's refreshed before each capture or assert.
+Its buttons are for actions that belong to the viewer, not a tool (e.g.
+"Fill" a table over the window): they're in the viewer's tool menu, their
+keys press them whatever tool is selected (which stays selected), and
+`press button "Fill"` in `fsrun` needs no `select tool`. Don't write a tool
+that's only a button. An overlay keeps no state: put what a button computes
+in `@config`. Shortcut keys are one character, unique per viewer (tools and
+buttons together), and not `n ? < > ^ @ =`.
 
 Drawings accumulate until `erase`; most handlers start with `erase`. The pen
 starts white and keeps the last `use` color from earlier events, so set the

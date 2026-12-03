@@ -1006,20 +1006,6 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                     set `color` := Color 0 0 0
 
 
---- tool Fill
-ERROR: Only a viewer's tool knows its window: give the table's corners, `reset crits to (...) from p to q`.
-
 --- tool overlay
-  -- on refresh
-let `[internal] vanishing radius` = vanishing_radius in:
-  let `[internal] escape radius` = escape_radius in:
-    let `[internal] iteration limit` = max_iters in:
-      let `[internal] stuck` = False in:
-        let `[internal] iteration count` = 0 in:
-          let `pixel_size` = [internal] px in:
-            block:
-              erase
-              use Color 255 0 0 for line
-              draw filled circle at (c, 1.0 :+ 0.0) with radius 5:R pixels
-
+ERROR: Only a viewer's tool knows its window: give the table's corners, `reset crits to (...) from p to q`.
 

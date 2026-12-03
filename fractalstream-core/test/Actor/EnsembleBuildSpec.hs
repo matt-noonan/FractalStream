@@ -170,6 +170,58 @@ on refresh:
   pass
 |] `shouldFailWith` "has more than one `@overlay`"
 
+    it "gives a viewer its overlay's buttons, with their shortcuts" $
+      shouldBuild [r|
+@viewer "V" over z
+pass
+
+@overlay for "V"
+button "Fill" with shortcut F
+button "Reset"
+on button "Fill":
+  pass
+on button "Reset":
+  pass
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        cvOverlayButtons viewer `shouldBe` [("Fill", "F"), ("Reset", "")]
+
+    it "rejects an overlay's button with a tool's shortcut" $
+      [r|
+@viewer "V" over z
+pass
+
+@tool "Fill tool" for "V" with shortcut f
+on click:
+  pass
+
+@overlay for "V"
+button "Fill" with shortcut F
+on button "Fill":
+  pass
+|] `shouldFailWith` "the tool `Fill tool` and the overlay's button \"Fill\" both have the shortcut f"
+
+    it "rejects a shortcut the viewer uses itself" $
+      [r|
+@viewer "V" over z
+pass
+
+@overlay for "V"
+button "Next" with shortcut n
+on button "Next":
+  pass
+|] `shouldFailWith` "is taken: in a viewer, n picks Navigate"
+
+    it "rejects a shortcut longer than one key" $
+      [r|
+@viewer "V" over z
+pass
+
+@tool "T" with shortcut tt
+on click:
+  pass
+|] `shouldFailWith` "should be one key, not `tt`"
+
     it "type-checks an overlay when the project is built" $
       [r|
 @viewer "V" over z

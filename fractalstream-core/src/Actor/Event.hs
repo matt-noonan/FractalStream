@@ -919,7 +919,7 @@ toolBlocksGrammar defs = mdo
     <$> (tok "on" *> tok "deactivated" *> colon *> nl *> codeBlock)
 
   onButton' <- rule $
-    (\label body -> ParsedToolBlock "on button" [] $ \defaultCoord limits mpixel env ->
+    (\label body -> ParsedToolBlock ("on button \"" ++ label ++ "\"") [] $ \defaultCoord limits mpixel env ->
         second (\u -> noHandlers { onButton = Map.singleton label u })
           (parseUnitScript defs limits defaultCoord mpixel body env))
     <$> (tok "on" *> tok "button" *> quoted <* colon <* nl)

@@ -23,6 +23,9 @@ project = unlines
   , "color <- black"
   , ""
   , "@overlay for \"V\""
+  , "button \"Move\" with shortcut m"
+  , "on button \"Move\":"
+  , "  p <- 1/2"
   , "on refresh:"
   , "  erase"
   , "  use rgb(1, 0, 0) for fill"
@@ -31,6 +34,9 @@ project = unlines
   , "  draw filled circle at p with radius 10 pixel_size"
   , ""
   , "@tool \"Above\" for \"V\"\nsetup:\n  draw layer: -1000"
+  , "button \"Move\""
+  , "on button \"Move\":"
+  , "  p <- -1/2"
   , "on refresh:"
   , "  erase"
   , "  use rgb(0, 0, 1) for fill"
@@ -41,10 +47,14 @@ project = unlines
 
 -- | Run scenario commands against 'project'.
 scenario :: [String] -> Expectation
-scenario cmds = do
+scenario cmds = runCommands cmds >>= either expectationFailure pure
+
+-- | Run scenario commands against 'project', with what went wrong.
+runCommands :: [String] -> IO (Either String ())
+runCommands cmds = do
   ens <- buildEnsembleFromScript project >>= either (fail . snd) pure
   commands <- either (fail . snd) pure (parseScenario (unlines cmds))
-  withBackend (\backend -> runScenario backend ens commands) >>= either expectationFailure pure
+  withBackend (\backend -> runScenario backend ens commands)
 
 -- (the viewer is 600x600 with 0 in the middle, 128 pixels to a unit)
 isColor :: (Int, Int) -> String -> String
@@ -87,3 +97,22 @@ spec = describe "a viewer's overlay" $ do
     , "deselect tool"
     , isColor (300, 300) green
     ]
+
+  it "presses its buttons, with no tool selected" $ scenario
+    [ "select viewer \"V\""
+    , "press button \"Move\""
+    , isColor (364, 300) green
+    , isColor (300, 300) red
+    ]
+
+  it "leaves a button to the selected tool, when it has one with that label" $ scenario
+    [ "select viewer \"V\""
+    , "select tool \"Above\""
+    , "press button \"Move\""
+    , "deselect tool"
+    , isColor (236, 300) green
+    ]
+
+  it "says so when neither has the button" $ do
+    result <- runCommands [ "select viewer \"V\"", "press button \"Nothing\"" ]
+    either (`shouldContain` "no button \"Nothing\"") (const (expectationFailure "expected an error")) result

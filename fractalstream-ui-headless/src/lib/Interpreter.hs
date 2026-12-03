@@ -269,9 +269,16 @@ execCommand st = \case
       fireOn viewer dispatcher (DragDone xy2 xy1)
       pure (Right st)
 
-  PressButton label -> withCurrentDispatcher st $ \viewer dispatcher -> do
-    fireOn viewer dispatcher (ButtonPressed label)
-    pure (Right st)
+  -- (the selected tool's button, or else the viewer's overlay's)
+  PressButton label -> withCurrentViewer st $ \viewer -> do
+    px <- getDynamic (vPixelSize viewer)
+    aspect <- getDynamic (vAspect viewer)
+    let dims = (px, px * aspect)
+        toolsRun = isCurrentTool st >>= \(_, dispatcher) -> dispatcher dims (ButtonPressed label)
+    maybe (vOverlayButton viewer dims label) (pure . Just) toolsRun >>= \case
+      Just run -> runHandlerNow run >> pure (Right st)
+      Nothing -> pure (Left ("no button " ++ show label ++ " in the selected tool"
+                             ++ " or the viewer's overlay"))
 
   TriggerRefresh -> withCurrentDispatcher st $ \viewer dispatcher -> do
     fireOn viewer dispatcher Refresh

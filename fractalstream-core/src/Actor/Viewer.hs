@@ -327,6 +327,15 @@ data Viewer = Viewer
     --   does nothing from then on, for this build of the viewer (a
     --   frontend does this when the user stops a slow overlay, which
     --   would otherwise only run again at the next refresh).
+  , vOverlayButtons :: [(String, String)]
+    -- ^ The overlay's buttons, in order, with their shortcut keys (@""@
+    --   for none): a frontend offers them in the viewer's tools menu, and
+    --   runs one with 'vOverlayButton' (whichever tool is selected).
+  , vOverlayButton :: PixelDims -> String -> IO (Maybe HandlerRun)
+    -- ^ The run of the overlay's @on button@ block for the button with
+    --   this label, for a view with the given pixel size, to run as a
+    --   tool's handler is (its effects applied on the UI thread); nothing
+    --   without such a button, or when the overlay can't be built.
   , vListenOverlay :: IO () -> IO (IO ())
     -- ^ Run an action whenever the overlay may need refreshing because
     --   a configuration value changed (never, without an overlay);
@@ -1442,6 +1451,8 @@ cloneViewer v = do
     , vRefreshOverlay = vRefreshOverlay v
     , vStopOverlay = vStopOverlay v
     , vListenOverlay = vListenOverlay v
+    , vOverlayButtons = vOverlayButtons v
+    , vOverlayButton = vOverlayButton v
     , vCodeWithArgs = vCodeWithArgs v
     , vBackendOverride = newOverride
     , vDrawCmds = vDrawCmds v
