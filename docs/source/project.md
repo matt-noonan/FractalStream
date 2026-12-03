@@ -584,6 +584,27 @@ no effect. A key does one thing in a viewer: two tools, or a tool and a button, 
 `n`, `?`, `<`, `>`, `^`, `@` and `=` are the viewer's own. Only an overlay's buttons have keys (a
 tool's buttons are in its panel).
 
+An overlay can have timers too, `on timer "name" every N ms:` blocks, as a tool can. A tool's
+timers tick only while it's selected; an overlay's tick whatever tool is selected, while the viewer
+can be seen (its window is open and not minimized, and its `show if:` holds), and not while a movie
+is being recorded. An overlay keeps no state of its own, so an animation keeps what changes in
+`@config` variables:
+
+```{code-block} fs
+@config "Animation"
+phase : R := 0
+
+@overlay for "Dynamical plane"
+on timer "spin" every 50 ms:
+  phase <- phase + 0.1
+on refresh:
+  erase
+  draw filled circle at exp(i phase) with radius 5 pixels
+```
+
+A tick that runs long can be stopped, which stops the overlay's timers until the project is opened
+again (as does one that fails).
+
 (colorizers)=
 ## Colorizers
 
