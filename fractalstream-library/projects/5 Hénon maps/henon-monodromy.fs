@@ -630,14 +630,36 @@ script: |
       else:
         color ⟵ rainbow(slowest / 20)
 
-  # The "Fill" tool: label the critical points at this plane's parameter
-  # (it must be a real horseshoe), lay the table over the window, and
-  # follow 0., 0.0 and 0.1 across it
+  # x to three places, as text
+  define short(x):
+    m ≔ round(1000 |x|)
+    frac ≔ mod(m, 1000)
+    pad ≔ if frac < 10 then "00" else if frac < 100 then "0" else ""
+    shown ⟵ text(if x < 0 and m > 0 then "-" else "", m // 1000, ".", pad, frac)
+
+  # The "Fill" tool: label the critical points at the real point in the
+  # window nearest this plane's parameter (it must be a real horseshoe),
+  # lay the table over the window, and follow 0., 0.0 and 0.1 across it
   define fill_plane(which):
     problem : Text ≔ ""
-    run label_base(if which = 1 then a else c, which)
-    outcome ⟵ problem
-    if labelled ≥ 0:
+    shown : Text ≔ ""
+    other ≔ if which = 1 then c else a
+    half_w ≔ (viewer_width / 2 - 1) pixel_size
+    half_h ≔ viewer_height pixel_size / 2
+    left ≔ re(viewer_center) - half_w
+    right ≔ re(viewer_center) + half_w
+    t ≔ min(max(re(if which = 1 then a else c), left), right)
+    ready ≔ false
+    if |im other| > 0:
+      outcome ⟵ if which = 1 then "c isn't real: Fill needs a real c." else "a isn't real: Fill needs a real a."
+    else if |im viewer_center| > half_h:
+      outcome ⟵ "The real axis isn't in view."
+    else:
+      run label_base(t + 0 i, which)
+      run short(t)
+      ready ⟵ labelled ≥ 0
+      outcome ⟵ if ready then "" else text(if which = 1 then "At a = " else "At c = ", shown, ": ", problem)
+    if ready:
       reset crits to (viewer_width, viewer_height, 3)
       reset queue to (viewer_width viewer_height)
       for each L in range(1, 3):
@@ -786,7 +808,7 @@ metadata:
   description: |-
     The monodromy of the Hénon map H(x, y) = (x² + c - a y, x) around a loop in the horseshoe locus, after the SaddleDrop program: following the loop moves the points of the Julia set around, an automorphism of the 2-shift, seen through the critical points of the Green's function on the unstable manifold of H's saddle fixed point, labelled by their itineraries (0., 0.0, 0.1, 0.00, ...).
 
-    On the a or c plane, the “Fill” tool (f) labels the critical points at that plane's parameter (a real horseshoe) and follows 0., 0.0 and 0.1 across the plane, showing the horseshoe locus where they all escape. The “Monodromy” tool (m) takes a loop, clicked corner by corner from a real horseshoe on the real axis, and “Compute” follows every critical point to “Depth” around it: “Result” says which moved, “Table” lists each one's image, and the “Permutation” viewer draws it.
+    On the a or c plane, the “Fill” tool (f) labels the critical points at the real point in view nearest that plane's parameter (it must be a real horseshoe) and follows 0., 0.0 and 0.1 across the plane, showing the horseshoe locus where they all escape. The “Monodromy” tool (m) takes a loop, clicked corner by corner from a real horseshoe on the real axis, and “Compute” follows every critical point to “Depth” around it: “Result” says which moved, “Table” lists each one's image, and the “Permutation” viewer draws it.
   preview-commands: |
     set parameter c to -3.5
     set parameter a to 0.4
