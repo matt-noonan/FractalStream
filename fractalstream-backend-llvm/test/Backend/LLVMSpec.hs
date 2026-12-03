@@ -12,7 +12,7 @@ import Data.DynamicValue
 import Data.Color
 import Language.Table (newTable, writeCell, freezeTable)
 import Data.IORef
-import Data.List (isInfixOf, intercalate)
+import Data.List (isInfixOf, isPrefixOf, intercalate)
 import Control.Exception (IOException, ErrorCall(..), SomeException, try, throwIO)
 import Control.Concurrent (forkIO, killThread, threadDelay)
 import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
@@ -23,6 +23,7 @@ import Actor.Viewer (ViewerFunction(..), runViewerFunction, ViewerArgs(..), View
 import Actor.Viewer.Types (ViewerEnv)
 import Foreign (allocaBytes, peekArray, Word8)
 import Backend.LLVM
+import Backend.LLVM.Code (compile)
 import Language.Value.Arithmetic (euclidDiv, euclidMod, euclidModReal, roundHalfAway)
 import Data.Int (Int32)
 import Actor.Autocolor (AutocolorLookup, autocolorLookupFromFunction)
@@ -59,6 +60,23 @@ spec = do
         f2 <- invoke' env ColorType f 1.5 2 black 0 0 False 0 0
         f1 `shouldBe` (rgbToColor (round (255 * 5 / 5.5 :: Double), 0, 0))
         f2 `shouldBe` (rgbToColor (round (255 * 2 / 2.5 :: Double), 0, 0))
+
+    it "gives back a for-each body's stack space after each pass" $ do
+      -- A declaration in a loop body is an `alloca` there, which -O2
+      -- doesn't always remove: unless each pass gives its stack space
+      -- back (as `while` loops do), a long `for each` overflows the stack.
+      let env = declare @"x" RealType
+              $ declare @"y" RealType
+              $ declare @"color" ColorType
+              $ endOfDecls
+          restores src = case parseCode env noCommonDefs src of
+            Left _ -> error ("doesn't compile: " ++ src)
+            Right code -> case compile (Proxy @"color") ColorType code of
+              Left err -> error err
+              Right m -> countOccurrences "llvm.stackrestore" (show m)
+          straight = "\nt := x + 1\ny <- t\ncolor <- rgb(y, 0, 0)\n"
+          looped = "\nfor each k in [1, 2, 3]:\n  t := x + k\n  y <- t\ncolor <- rgb(y, 0, 0)\n"
+      restores looped `shouldSatisfy` (> restores straight)
 
     it "clamps rgb's components to [0, 1]" $ do
       let env = declare @"x" RealType
@@ -831,3 +849,12 @@ noDrawing = DrawSink
   { dsClear = pure (), dsStroke = const (pure ()), dsFill = const (pure ())
   , dsPoint = const (pure ()), dsLine = \_ _ -> pure (), dsCircle = \_ _ _ _ -> pure ()
   , dsRect = \_ _ _ -> pure (), dsWrite = \_ _ -> pure () }
+
+-- | How many times a string occurs in another (overlaps counted).
+countOccurrences :: String -> String -> Int
+countOccurrences needle = go
+  where
+    go [] = 0
+    go hay@(_ : rest)
+      | needle `isPrefixOf` hay = 1 + go rest
+      | otherwise = go rest

@@ -790,6 +790,9 @@ compileCode getExtern arena mvtable = indexedFold @(OperandPtrContext m) $ \case
     lift $ store kAlloca 0 (C.int32 0)
     -- Allocate a stack slot for the current element.
     elemSlot <- lift $ allocaOp itemTy
+    -- As in `DoWhile`: give back the stack the body allocates (its `Let`s)
+    -- after each pass, or a long loop overflows the stack.
+    stackPtr <- lift $ call (getExtern "stacksave") []
     mdo
       lift $ br loopHead
 
@@ -804,6 +807,7 @@ compileCode getExtern arena mvtable = indexedFold @(OperandPtrContext m) $ \case
       lift $ storeOperand elem_ elemSlot
       -- Run the body with the element bound in the context.
       lift $ runReaderT body (Bind itemName itemTy elemSlot ctx)
+      _ <- lift $ call (getExtern "stackrestore") [(stackPtr, [])]
       lift $ add k (C.int32 1) >>= store kAlloca 0
       lift $ br loopHead
 
@@ -820,6 +824,7 @@ compileCode getExtern arena mvtable = indexedFold @(OperandPtrContext m) $ \case
     kAlloca <- lift $ alloca AST.i32 Nothing 0
     lift $ store kAlloca 0 (C.int32 0)
     elemSlot <- lift $ allocaOp itemTy
+    stackPtr <- lift $ call (getExtern "stacksave") []
     mdo
       lift $ br loopHead
 
@@ -839,6 +844,7 @@ compileCode getExtern arena mvtable = indexedFold @(OperandPtrContext m) $ \case
       lift $ condBr testBit foundBlock nextIter
 
       nextIter <- block `named` "lookup_next"
+      _ <- lift $ call (getExtern "stackrestore") [(stackPtr, [])]
       lift $ add k (C.int32 1) >>= store kAlloca 0
       lift $ br loopHead
 
