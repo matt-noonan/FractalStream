@@ -57,7 +57,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                   use Color 255 255 255 for line
                   use Color 255 255 255 for line
                   block:
-                    let `[list at 692:4]` = range(1, ((2 ^ (labelled + 1)) - 1)) in:
+                    let `[list at 714:4]` = range(1, ((2 ^ (labelled + 1)) - 1)) in:
                       block:
                         {TODO: ForEach}
               else:
@@ -153,7 +153,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
 
 
 --- tool Fill
-ERROR: Only a viewer's tool knows its window: give the table's corners, `reset base_w to (...) from p to q`.
+ERROR: `diff` can't follow `x` back to `w`: it's worked out from `w`, but isn't a number.
 
 --- tool Monodromy
 ERROR: Only a viewer's tool knows its window: give the table's corners, `reset base_w to (...) from p to q`.
@@ -261,7 +261,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
 
 
 --- tool Fill
-ERROR: Only a viewer's tool knows its window: give the table's corners, `reset base_w to (...) from p to q`.
+ERROR: `diff` can't follow `x` back to `w`: it's worked out from `w`, but isn't a number.
 
 --- tool Monodromy
 ERROR: Only a viewer's tool knows its window: give the table's corners, `reset base_w to (...) from p to q`.
