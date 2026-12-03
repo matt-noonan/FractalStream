@@ -206,6 +206,8 @@ export interface FieldLayout {
   options?: string[];
   /** A color field's value, as #rrggbb. */
   color?: string | null;
+  /** A text field for a Text value: one that wraps, and scrolls past five lines. */
+  long?: boolean;
 }
 
 export interface ViewerInfo {

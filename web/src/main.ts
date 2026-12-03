@@ -543,7 +543,7 @@ document.addEventListener("drop", async (e) => { e.preventDefault(); openFile(aw
 // A project
 
 /** Each field's input, by its key (see FieldLayout). */
-const fieldInputs = new Map<string, { input: HTMLInputElement | HTMLSelectElement; error: HTMLElement;
+const fieldInputs = new Map<string, { input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement; error: HTMLElement;
                                       swatch?: HTMLInputElement; setText: (text: string) => void }>();
 const viewers = new Map<number, ViewerView>();
 /** The viewer the tool shortcuts and the tool's panel are for: the one
@@ -1188,9 +1188,34 @@ function colorizerElement(viewerTitle: string): Node {
 
 function fieldElement(f: FieldLayout, actions: PanelActions): Node {
   const error = el("span", { className: "field-error" });
-  let input: HTMLInputElement | HTMLSelectElement;
+  let input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
   let setText: (text: string) => void;
-  switch (f.kind) {
+  switch (f.long ? "long" : f.kind) {
+    case "long": {
+      // (Text: wrapped, as tall as it is up to five lines, then scrolling;
+      // Enter commits it, as in the other fields)
+      const box = el("textarea", { value: f.text, spellcheck: false, rows: 1 });
+      const fit = () => {
+        box.style.height = "auto";
+        box.style.height = `${box.scrollHeight + box.offsetHeight - box.clientHeight}px`;
+      };
+      let committed = f.text;
+      const commit = () => {
+        if (box.value !== committed) {
+          committed = box.value;
+          actions.set(f.name, box.value);
+        }
+      };
+      box.addEventListener("input", fit);
+      box.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); commit(); }
+      });
+      box.addEventListener("blur", commit);
+      new ResizeObserver(fit).observe(box);
+      input = box;
+      setText = (text) => { committed = text; box.value = text; fit(); };
+      break;
+    }
     case "check": {
       const box = el("input", { type: "checkbox", checked: f.text === "true" });
       box.addEventListener("change", () => actions.set(f.name, box.checked ? "true" : "false"));

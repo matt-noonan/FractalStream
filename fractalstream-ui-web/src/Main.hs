@@ -286,7 +286,7 @@ import Actor.Colorizer (Colorizer(..), ViewerColorizer(..), choiceName, choiceAr
 import Actor.Event (Coordinate(..), showCoordinate)
 import Data.List (find)
 import Language.Value.Parser (parseConstant)
-import Language.Type (TypeProxy(RealType, ComplexType), SomeType(..))
+import Language.Type (TypeProxy(RealType, ComplexType, TextType), SomeType(..))
 import Language.Table (Table)
 import Actor.Autocolor (AutocolorGroup(..), AutocolorGroupId(..), autocolorGroups, showAutocolorPoint,
                         setAutocolorLocked, setAutocolorBlendMisses, setAutocolorTolerance, setAutocolorMissColor,
@@ -2308,7 +2308,11 @@ layoutJSON keyOf colors texts = go
       Selection l name _ options -> do
         opts <- getDynamic options
         field "select" l name [ "options" .= opts ]
-      TextBox l UIVariable{..} -> field "text" l exprName []
+      TextBox l UIVariable{..} -> do
+        long <- getDynamic exprType <&> \case
+          Right (SomeType TextType) -> True
+          _ -> False
+        field "text" l exprName [ "long" .= long | long ]
     children k xs = do
       cs <- forM' xs go
       pure (Aeson.object [ kind k, "children" .= cs ])
