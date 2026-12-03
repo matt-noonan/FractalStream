@@ -2,7 +2,9 @@
 # finish (a click, an `on refresh:`, an overlay's button, an overlay's
 # timer once `tick_mode` is 2, and an overlay, once `hang` is set), and
 # ones that do (Count, the overlay's Bump, and its timer counting `ticks`
-# while `tick_mode` is 1), to see that clicks work after a stop. (A
+# while `tick_mode` is 1), to see that clicks work after a stop; and
+# buttons greyed out by their `enabled if` (the overlay's Cap, and Gate's
+# Go). (A
 # `while` loop stops at the iteration limit unless it says `up to N times`;
 # nested, these two never finish in practice.)
 format: 1
@@ -22,6 +24,7 @@ script: |
   @overlay for "W"
   button "Bump" with shortcut b
   button "Spin"
+  button "Cap" with shortcut k enabled if count < 50
   on refresh:
     erase
     x : R := 0
@@ -31,6 +34,8 @@ script: |
     draw point at 0
   on button "Bump":
     count <- count + 10
+  on button "Cap":
+    count <- count + 1
   on timer "tick" every 50 ms:
     if tick_mode = 1:
       ticks <- ticks + 1
@@ -49,6 +54,12 @@ script: |
   @tool "Mark" for "W" with shortcut m
   on click:
     pass
+
+  @tool "Gate" for "W" with shortcut g
+  open : Boolean as "Open" := false
+  button "Go" enabled if open
+  on button "Go":
+    count <- count + 100
 
   @tool "Loop" for "V" with shortcut l
   on click:

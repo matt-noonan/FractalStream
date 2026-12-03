@@ -59,6 +59,7 @@ mode : Z as "Mode" choice { "A", "B", "C" } := 0   # dropdown; value is 0-based 
 text "Some explanatory text"
 button "Label"                              # @tool and @overlay declarations only (an error in @config)
 button "Label" with shortcut f              # @overlay only: a key that presses it
+button "Label" enabled if length(path) > 0  # greyed out unless it holds (config values, the tool's own)
 row:                                        # lay out the indented fields side by side
   a : R := 1
   b : R := 2
@@ -351,6 +352,13 @@ is selected, while the viewer's window is shown (not minimized, its
 `show if:` holding), so an animation that should always run goes in the
 overlay, its state (a phase, a frame count) in `@config`; in `fsrun`,
 `trigger timer "name"` needs no `select tool`.
+
+A button that can't do anything yet (a tool's "Compute" before there's a
+path, "Step" while "Run" is running) should say so with `enabled if`
+(`button "Compute" enabled if length(path) >= 3`, after any shortcut): it's
+greyed out until the condition holds, which can use `@config` values,
+`@common`, and a tool's own values, rather than its handler explaining why
+it did nothing. `press button` in `fsrun` fails while it's greyed out.
 
 Drawings accumulate until `erase`; most handlers start with `erase`. The pen
 starts white and keeps the last `use` color from earlier events, so set the

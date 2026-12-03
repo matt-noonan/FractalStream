@@ -10,7 +10,7 @@ import Actor.Viewer.Complex (ComplexViewer(..))
 import Actor.Viewer.Lattice (Lattice(..), foldLatticePoint)
 import Actor.Tool (Tool(..), ToolInfo(..))
 import Actor.Script (overlayDrawLayer)
-import Actor.Layout (Dimensions(..), Layout(..), Label(..), UIVariable(..), TabItem(..), Field(..), layoutTables)
+import Actor.Layout (Dimensions(..), Layout(..), Label(..), UIVariable(..), TabItem(..), Field(..), layoutTables, ButtonState(..), OverlayButton(..))
 import Language.Table (newTable, tableCellCount, writeCell, readCell, tableDims, tableOrigin)
 import Actor.SavedTables
 import Data.Zip (isZip, readZip, writeZip, Packing(..))
@@ -43,7 +43,8 @@ import qualified Data.Text.Encoding as TE
 import qualified Data.Vector as V
 import System.Directory (getTemporaryDirectory, removeFile)
 import System.FilePath ((</>))
-import Control.Monad (forM_, void)
+import Control.Monad (forM_, void, (>=>))
+import Data.Functor ((<&>))
 import Actor.Metadata (ProjectMetadata(..))
 import Codec.Picture (encodePng, generateImage, PixelRGB8(..))
 import qualified Data.ByteString as BS
@@ -184,7 +185,84 @@ on button "Reset":
   pass
 |] $ \ens -> do
         [viewer] <- getDynamic (ensembleViewers ens)
-        cvOverlayButtons viewer `shouldBe` [("Fill", "F"), ("Reset", "")]
+        [ (obLabel b, obShortcut b) | b <- cvOverlayButtons viewer ] `shouldBe` [("Fill", "F"), ("Reset", "")]
+
+    it "greys out an overlay's button by its `enabled if`, as the configuration changes" $
+      shouldBuild [r|
+@config "C"
+k : Z := 0
+
+@viewer "V" over z
+pass
+
+@overlay for "V"
+button "Fill" with shortcut f enabled if k = 1
+on button "Fill":
+  pass
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        [b] <- pure (cvOverlayButtons viewer)
+        bsNeeds (obState b) `shouldBe` Just "k = 1"
+        getDynamic (bsEnabled (obState b)) `shouldReturn` False
+        Just cfg <- getDynamic (ensembleConfiguration ens)
+        (k : _) <- textBoxes (coContents cfg)
+        setValue k "1"
+        getDynamic (bsEnabled (obState b)) `shouldReturn` True
+
+    it "greys out a tool's button by its `enabled if`, as the tool's values change" $
+      shouldBuild [r|
+@viewer "V" over z
+pass
+
+@tool "T" for "V"
+path : List of C := []
+button "Compute" enabled if length(path) >= 2
+button "Clear"
+on button "Compute":
+  pass
+on button "Clear":
+  path <- []
+|] $ \ens -> do
+        [viewer] <- getDynamic (ensembleViewers ens)
+        [tool] <- getDynamic (cvTools viewer)
+        Just cfg <- getDynamic (toolConfig tool)
+        leaves <- layoutLeaves (coContents cfg)
+        [(compute, computeState), (_, clearState)] <- sequence [ (,st) <$> getDynamic l | Button l st <- leaves ]
+        compute `shouldBe` "Compute"
+        bsNeeds clearState `shouldBe` Nothing
+        bsNeeds computeState `shouldBe` Just "length(path) >= 2"
+        getDynamic (bsEnabled computeState) `shouldReturn` False
+        [path] <- textBoxes (coContents cfg)
+        setValue path "[1, 2]"
+        getDynamic (bsEnabled computeState) `shouldReturn` True
+
+    it "rejects a button's `enabled if` that isn't a truth value" $
+      [r|
+@viewer "V" over z
+pass
+
+@tool "T" for "V"
+n : Z := 0
+button "Go" enabled if n + 1
+on button "Go":
+  pass
+|] `shouldFailWith` "`enabled if` says when it can be pressed"
+
+    it "rejects an overlay's button's `enabled if` that reads a tool's values" $
+      [r|
+@viewer "V" over z
+pass
+
+@tool "T" for "V"
+n : Z := 0
+on refresh:
+  pass
+
+@overlay for "V"
+button "Go" enabled if n > 0
+on button "Go":
+  pass
+|] `shouldFailWith` "from the configuration's values, so"
 
     it "gives a viewer its overlay's timers" $
       shouldBuild [r|
@@ -1932,3 +2010,18 @@ withProjectFile contents action = do
   result <- action path
   removeFile path
   pure result
+
+-- | A layout's leaves (not its rows, columns, panels and tabs), in order.
+layoutLeaves :: Layout -> IO [Layout]
+layoutLeaves = \case
+  Vertical xs -> getDynamic xs >>= fmap concat . mapM layoutLeaves
+  Horizontal xs -> getDynamic xs >>= fmap concat . mapM layoutLeaves
+  Panel _ lo -> getDynamic lo >>= layoutLeaves
+  Tabbed ts -> getDynamic ts >>= fmap concat . mapM (getDynamic . tiBody >=> layoutLeaves)
+  leaf -> pure [leaf]
+
+-- | A layout's text boxes' values (as their text), in order; but not the
+-- implicit iteration settings'.
+textBoxes :: Layout -> IO [Variable String]
+textBoxes lo = layoutLeaves lo <&> \ls ->
+  [ source v | TextBox _ UIVariable{exprValue = v} <- ls ]

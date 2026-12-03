@@ -27,7 +27,7 @@ import Data.Char (toLower)
 
 import Actor.SavedTables (applySavedTables)
 import Actor.Ensemble (Ensemble(..), runEnsemble, ensembleTables, ensembleCommonDefs, buildToolContext, layoutToArgs, ensembleFields, FieldOwner(..))
-import Actor.Layout (Field(..))
+import Actor.Layout (Field(..), ButtonState(..), OverlayButton(..), layoutButtons)
 import Actor.UI (UI(..))
 import Actor.Viewer
   ( Backend, Viewer(..)
@@ -269,7 +269,11 @@ execCommand st = \case
       fireOn viewer dispatcher (DragDone xy2 xy1)
       pure (Right st)
 
-  PressButton label -> toolOrOverlay st (ButtonPressed label) ("no button " ++ show label)
+  PressButton label -> withCurrentViewer st $ \viewer -> buttonState st viewer label >>= \case
+    Just ButtonState{..} -> getDynamic bsEnabled >>= \case
+      True -> toolOrOverlay st (ButtonPressed label) ("no button " ++ show label)
+      False -> pure (Left ("the button " ++ show label ++ " is greyed out: it needs " ++ fromMaybe "?" bsNeeds))
+    Nothing -> toolOrOverlay st (ButtonPressed label) ("no button " ++ show label)
 
   TriggerRefresh -> withCurrentDispatcher st $ \viewer dispatcher -> do
     fireOn viewer dispatcher Refresh
@@ -392,6 +396,17 @@ withCurrentTool st k = case (isCurrentViewer st, isCurrentTool st) of
 -- | Run the selected tool's handler for an event (a button, a timer), or
 -- else the viewer's overlay's; an error (saying what's missing) if
 -- neither has one.
+-- | The button the selected tool's panel, or else the viewer's overlay,
+-- has with this label (as 'toolOrOverlay' would press it).
+buttonState :: InterpState -> Viewer -> String -> IO (Maybe ButtonState)
+buttonState st viewer label = do
+  toolButtons <- case isCurrentTool st of
+    Nothing -> pure []
+    Just (name, _) -> findTool viewer name >>= \case
+      Nothing -> pure []
+      Just tool -> getDynamic (toolConfig tool) >>= maybe (pure []) (layoutButtons . coContents)
+  pure (lookup label (toolButtons ++ [ (obLabel b, obState b) | b <- vOverlayButtons viewer ]))
+
 toolOrOverlay :: InterpState -> Event -> String -> IO (Either String InterpState)
 toolOrOverlay st event missing = withCurrentViewer st $ \viewer -> do
   px <- getDynamic (vPixelSize viewer)

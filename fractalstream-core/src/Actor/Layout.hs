@@ -1,6 +1,9 @@
 {-# language UndecidableInstances, OverloadedStrings, TemplateHaskell #-}
 module Actor.Layout
   ( Layout(..)
+  , ButtonState(..)
+  , alwaysEnabled
+  , OverlayButton(..)
   , AppWidget(..)
   , Label(..)
   , TabItem(..)
@@ -13,6 +16,7 @@ module Actor.Layout
   , SomeUIExpr(..)
   , Field(..)
   , layoutFields
+  , layoutButtons
   , layoutTables
   , layoutBindings
   , layoutEnv
@@ -71,13 +75,43 @@ data SomeUIExpr where
 
 type Parsed t = Mapped String (Either String t)
 
+-- | Whether a button can be pressed now: its @enabled if@ condition's
+-- value (always 'True' without one), and the condition as the script
+-- writes it, to say what it needs (a frontend shows it on hover).
+data ButtonState = ButtonState
+  { bsEnabled :: Dynamic Bool
+  , bsNeeds   :: Maybe String
+  }
+
+-- | A button with no @enabled if@.
+alwaysEnabled :: ButtonState
+alwaysEnabled = ButtonState (pure True) Nothing
+
+-- | A layout's buttons, in order, by their labels.
+layoutButtons :: Layout -> IO [(String, ButtonState)]
+layoutButtons = \case
+  Vertical xs -> concat <$> (mapM layoutButtons =<< getDynamic xs)
+  Horizontal xs -> concat <$> (mapM layoutButtons =<< getDynamic xs)
+  Panel _ lo -> layoutButtons =<< getDynamic lo
+  Tabbed items -> concat <$> (mapM (layoutButtons <=< getDynamic . tiBody) =<< getDynamic items)
+  Button label st -> getDynamic label <&> \l -> [(l, st)]
+  _ -> pure []
+
+-- | One of an overlay's buttons: its label, its shortcut key (@""@ for
+-- none), and whether it can be pressed now.
+data OverlayButton = OverlayButton
+  { obLabel    :: String
+  , obShortcut :: String
+  , obState    :: ButtonState
+  }
+
 data Layout
   = Vertical (Variable [Layout])
   | Horizontal (Variable [Layout])
   | Panel (Variable Label) (Variable Layout)
   | Tabbed (Variable [TabItem])
   | PlainText (Variable String)
-  | Button (Variable String)
+  | Button (Variable String) ButtonState
   | AppWidgetL AppWidget
     -- ^ Something the app itself draws and runs (see 'AppWidget'),
     -- rather than a field of the project's

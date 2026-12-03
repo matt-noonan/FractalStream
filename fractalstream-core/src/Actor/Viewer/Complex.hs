@@ -73,8 +73,7 @@ data ComplexViewer = ComplexViewer
     -- but never offered for selection (see 'Actor.Viewer.vRefreshOverlay').
   , cvOverlayTimers :: [(String, Int)]
     -- ^ Its overlay's timers, by name, with their intervals in ms.
-  , cvOverlayButtons :: [(String, String)]
-    -- ^ Its overlay's buttons, in order, with their shortcut keys (@""@
-    -- for none).
+  , cvOverlayButtons :: [OverlayButton]
+    -- ^ Its overlay's buttons, in order.
   }
 

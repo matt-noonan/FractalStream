@@ -219,7 +219,7 @@ row:
 on button "Go":
   pass
 |] $ \case
-        [ToolStanza{tsConfig = [ConfigRow [ConfigText "hi", ConfigButton _ "Go" _]]}] -> pure ()
+        [ToolStanza{tsConfig = [ConfigRow [ConfigText "hi", ConfigButton _ "Go" _ _]]}] -> pure ()
         other -> expectationFailure ("did not match expected tool stanza: " ++ show (length other) ++ " stanzas")
 
     it "groups consecutive tab: blocks into one set of tabs" $
@@ -491,7 +491,7 @@ on button "Fill":
 on button "Reset":
   pass
 |] $ \case
-        [ToolStanza{tsOverlay = True, tsConfig = [ConfigButton _ "Fill" "f", ConfigButton _ "Reset" ""]}] -> pure ()
+        [ToolStanza{tsOverlay = True, tsConfig = [ConfigButton _ "Fill" "f" Nothing, ConfigButton _ "Reset" "" Nothing]}] -> pure ()
         other -> expectationFailure ("unexpected stanzas: " ++ show (length other))
 
     it "rejects an overlay's `on button` block without its button" $
@@ -516,6 +516,19 @@ on timer "tick" every 50 ms:
   pass
 |] $ \case
         [ToolStanza{tsOverlay = True}] -> pure ()
+        other -> expectationFailure ("unexpected stanzas: " ++ show (length other))
+
+    it "parses a button's `enabled if`, after its shortcut" $
+      shouldParseTo [r|
+@overlay for "V"
+button "Fill" with shortcut f enabled if k = 1 and not done
+button "Reset" enabled if (k > 0)
+on button "Fill":
+  pass
+on button "Reset":
+  pass
+|] $ \case
+        [ToolStanza{tsConfig = [ConfigButton _ "Fill" "f" (Just "k = 1 and not done"), ConfigButton _ "Reset" "" (Just "(k > 0)")]}] -> pure ()
         other -> expectationFailure ("unexpected stanzas: " ++ show (length other))
 
     it "rejects a shortcut on a tool's button" $

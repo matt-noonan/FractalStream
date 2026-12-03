@@ -884,8 +884,9 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
             vDrawCmdsChanged >>= \tf -> when tf triggerRepaint
 
         -- One of the overlay's buttons: it runs whatever tool is
-        -- selected, which stays selected.
-        pressOverlayButton buttonLabel = do
+        -- selected, which stays selected. (Not while it's greyed out:
+        -- its key does nothing then.)
+        pressOverlayButton OverlayButton{obLabel = buttonLabel, obState} = getDynamic (bsEnabled obState) >>= \on' -> when on' $ do
           Model _ pxDims _ <- get model value
           let failed (err :: SomeException)
                 | Just (_ :: SomeAsyncException) <- fromException err = throwIO err
@@ -926,9 +927,10 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
           -- (the overlay's buttons: pressed, not selected)
           unless (null vOverlayButtons) $ do
             menuLine toolPickerMenu
-            forM_ vOverlayButtons $ \(buttonLabel, key') ->
-              menuItem toolPickerMenu [ text := buttonLabel ++ (if null key' then "" else "\t" ++ key')
-                                      , on command := pressOverlayButton buttonLabel ]
+            forM_ vOverlayButtons $ \b@OverlayButton{obLabel = buttonLabel, obShortcut = key', obState} -> do
+              menuEntry <- menuItem toolPickerMenu [ text := buttonLabel ++ (if null key' then "" else "\t" ++ key')
+                                              , on command := pressOverlayButton b ]
+              wxWatchDynamic1 host (bsEnabled obState) $ \on' -> set menuEntry [ enabled := on' ]
 
     wxWatchDynamic1 host vTools setupToolPicker
 
@@ -938,7 +940,7 @@ makeWxComplexViewer projectWindow wxLayout addMenuBar ProjectMenuActions{..} rai
         (c : "") -> Map.singleton (toLower c) (activateTool tool)
         _        -> Map.empty
     -- (and the overlay's buttons' keys: the script can't give a key to both)
-    let buttonShortcuts = Map.fromList [ (toLower c, pressOverlayButton b) | (b, [c]) <- vOverlayButtons ]
+    let buttonShortcuts = Map.fromList [ (toLower c, pressOverlayButton b) | b@OverlayButton{obShortcut = [c]} <- vOverlayButtons ]
 
     -- The overlay's timers: they tick whatever tool is selected, while the
     -- viewer's shown (its window open and not minimized, and its `show if:`

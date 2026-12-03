@@ -735,8 +735,8 @@ script: |
 
   @tool "Monodromy" for "a plane" with shortcut m
   path : List of ℂ ≔ []
-  button "Compute"
-  button "Clear"
+  button "Compute" enabled if length(path) ≥ 3
+  button "Clear" enabled if length(path) > 0
   on refresh:
     run draw_path
   on click:
@@ -762,8 +762,8 @@ script: |
 
   @tool "Monodromy" for "c plane" with shortcut m
   path : List of ℂ ≔ []
-  button "Compute"
-  button "Clear"
+  button "Compute" enabled if length(path) ≥ 3
+  button "Clear" enabled if length(path) > 0
   on refresh:
     run draw_path
   on click:

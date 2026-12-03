@@ -190,7 +190,9 @@ export type Layout =
   | { kind: "panel"; title: string; body: Layout }
   | { kind: "tabs"; tabs: { label: string; body: Layout }[] }
   | { kind: "plain"; text: string }
-  | { kind: "button"; label: string }
+  /** A button: greyed out unless it's `enabled`, and what it `needs`
+      (its `enabled if`), for its hover text. */
+  | { kind: "button"; label: string; enabled: boolean; needs: string | null }
   /** A table: what it is and its size (updated by "tableText"), and
       whether it can be exported and imported as CSV. */
   | { kind: "table"; name: string; summary: string; csv: boolean }
@@ -242,7 +244,7 @@ export interface ViewerInfo {
   tools: ToolInfo[];
   /** Its overlay's buttons, pressed from its tool menu (or with their
       keys), whatever tool is selected. */
-  overlayButtons: { label: string; shortcut: string }[];
+  overlayButtons: { label: string; shortcut: string; enabled: boolean; needs: string | null }[];
   /** What "Animate along path" moves (the viewer's coordinate, as the
       project names it), if it can: null if it isn't a configuration
       variable. */
@@ -374,6 +376,9 @@ export type Message =
   | { type: "view"; viewer: number; cx: number; cy: number; px: number; py: number; sphere: boolean; disk: boolean; halfPlane: boolean }
   /** A viewer's `show_if=` came to hold (`on`), or stopped holding. */
   | { type: "visible"; viewer: number; on: boolean }
+  /** A button of a viewer's tool's panel, or of its overlay, can be
+      pressed now (`on`), or is greyed out (its `enabled if` doesn't hold). */
+  | { type: "buttonEnabled"; viewer: number; overlay: boolean; label: string; on: boolean }
   /** Where a viewer is, as "Jump to view…" shows it: x is null for ∞, and
       turn null on the plane. */
   | { type: "where"; viewer: number; x: number | null; y: number; turn: number | null; pixelSize: number;

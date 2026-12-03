@@ -520,6 +520,10 @@ data ActiveTool = ActiveTool
   , atTimers :: [ThreadId]
   , atFields :: [Field]
   , atColors :: Map.Map String (IO (Maybe String))
+  , atButtons :: [(String, ButtonState)]
+    -- ^ its panel's buttons (pressed only while their @enabled if@ holds)
+  , atUnwatch :: IO ()
+    -- ^ stop telling the page when they're greyed out
   , atToken :: Unique
     -- ^ this selection of it: its timers start once its Activated
     --   handler's done, and only if it's still selected (see 'activateTool')
@@ -956,6 +960,9 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
     -- hold, and shows it again when it does)
     unshow <- watchDynamic (vVisible viewer) $ \shown ->
       post $ Aeson.object [ "type" .= ("visible" :: Text.Text), "viewer" .= k, "on" .= shown ]
+    -- (and greys out the overlay's buttons while their `enabled if` doesn't)
+    unbuttons <- fmap sequence_ . forM (vOverlayButtons viewer) $ \OverlayButton{..} ->
+      watchDynamic (bsEnabled obState) $ \on' -> post (buttonEnabledMessage vs True obLabel on')
     -- (the overlay's timers: whatever tool is selected, while the viewer
     -- can be seen, and not while a movie's recorded, which sets the values
     -- itself)
@@ -964,7 +971,7 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
       waiting <- or <$> sequence [ readIORef paused, readIORef timersOff, readIORef recordingRef
                                  , not <$> getDynamic (vVisible viewer) ]
       unless waiting (overlayTimer vs timer)
-    pure ((k, vs), (tid, killThread drawTid >> mapM_ killThread timerTids >> unwatch >> unlisten >> unshow >> dropTool vs))
+    pure ((k, vs), (tid, killThread drawTid >> mapM_ killThread timerTids >> unwatch >> unlisten >> unshow >> unbuttons >> dropTool vs))
   unwatchValues <- newIORef (pure ())
   let stop = do
         forM_ (map snd loops) $ \(tid, unwatch) -> killThread tid >> unwatch
@@ -1000,12 +1007,14 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
     override <- getDynamic (vBackendOverride viewer)
     let disk = isJust (hyperbolicDisplay kind)
         halfPlane = kind == HalfPlaneView
+    overlayButtons <- forM (vOverlayButtons viewer) $ \OverlayButton{..} -> getDynamic (bsEnabled obState) <&> \on' ->
+      Aeson.object [ "label" .= obLabel, "shortcut" .= obShortcut, "enabled" .= on', "needs" .= bsNeeds obState ]
     visible <- getDynamic (vVisible viewer)
     tiled <- traverse getDynamic (vTiled viewer)
     pure (Aeson.object [ "id" .= k, "title" .= title, "width" .= w, "height" .= h, "sphere" .= sphere, "disk" .= disk
                        , "halfPlane" .= halfPlane, "visible" .= visible, "tiled" .= tiled
                        , "tools" .= tools
-                       , "overlayButtons" .= [ Aeson.object [ "label" .= l, "shortcut" .= key' ] | (l, key') <- vOverlayButtons viewer ]
+                       , "overlayButtons" .= overlayButtons
                        , "complex" .= complex, "smooth" .= smooth, "colorizer" .= colorizer
                        , "animates" .= animates, "backends" .= map backendKey (viewerBackends viewer)
                        , "drawWith" .= fmap backendKey override ])
@@ -1991,8 +2000,8 @@ activateTool vs@ViewerState{..} name = do
           Left err -> toolFailed vs ("couldn't select " ++ name ++ ": " ++ err)
           Right dispatch -> do
             -- its panel
-            (panel, fields, colors) <- case mcfg of
-              Nothing -> pure (Aeson.Null, [], Map.empty)
+            (panel, fields, colors, buttons) <- case mcfg of
+              Nothing -> pure (Aeson.Null, [], Map.empty, [])
               Just Configuration{..} -> do
                 fs <- layoutFields coContents
                 texts <- Map.fromList <$> mapM (\f -> (fieldName f,) <$> fieldText f) fs
@@ -2005,10 +2014,16 @@ activateTool vs@ViewerState{..} name = do
                 let titled = case coContents of
                       Panel{} -> body
                       _ -> Aeson.object [ "kind" .= ("panel" :: Text.Text), "title" .= title, "body" .= body ]
-                pure (titled, fs, cs)
+                bs <- layoutButtons coContents
+                pure (titled, fs, cs, bs)
             token <- newUnique
-            writeIORef vsTool (Just (ActiveTool name dispatch [] fields colors token))
+            -- (its buttons, greyed out while their `enabled if` doesn't hold)
+            unwatch <- fmap sequence_ . forM buttons $ \(label, st) -> watchDynamic (bsEnabled st) $ \on' ->
+              post (buttonEnabledMessage vs False label on')
+            writeIORef vsTool (Just (ActiveTool name dispatch [] fields colors buttons unwatch token))
             postTool vs (Just name) panel
+            -- (as they are now: one may have changed since the panel was made)
+            forM_ buttons $ \(label, st) -> getDynamic (bsEnabled st) >>= post . buttonEnabledMessage vs False label
             activated <- fire vs Activated
             refreshFirst <- getDynamic (toolRefreshOnActivate tool)
             ok <- if activated && refreshFirst then fire vs Refresh else pure activated
@@ -2043,7 +2058,14 @@ stopTimers vs = readIORef (vsTool vs) >>= mapM_ (mapM_ killThread . atTimers)
 -- | No tool selected now, and its timers stopped (in one step, so that
 -- none start in between: see 'activateTool').
 dropTool :: ViewerState -> IO ()
-dropTool vs = atomicModifyIORef' (vsTool vs) (Nothing,) >>= mapM_ (mapM_ killThread . atTimers)
+dropTool vs = atomicModifyIORef' (vsTool vs) (Nothing,) >>= mapM_ (\t -> mapM_ killThread (atTimers t) >> atUnwatch t)
+
+-- | Tell the page that a button of a tool's panel, or of the overlay, is
+-- greyed out (or isn't, any more).
+buttonEnabledMessage :: ViewerState -> Bool -> String -> Bool -> Aeson.Value
+buttonEnabledMessage vs overlay label on' = Aeson.object
+  [ "type" .= ("buttonEnabled" :: Text.Text), "viewer" .= vsId vs, "overlay" .= overlay
+  , "label" .= label, "on" .= on' ]
 
 postTool :: ViewerState -> Maybe String -> Aeson.Value -> IO ()
 postTool vs name panel = do
@@ -2192,16 +2214,26 @@ toolEvent k kind x1 y1 x2 y2 = withViewerState k $ \vs -> do
   post $ Aeson.object [ "type" .= ("eventDone" :: Text.Text), "viewer" .= k ]
 
 toolButton :: Int -> JSString -> IO ()
-toolButton k label = withViewerState k $ \vs -> do
-  void (fire vs (ButtonPressed (fromJSString label)))
-  postDrawings vs
+toolButton k jlabel = withViewerState k $ \vs -> do
+  let label = fromJSString jlabel
+  -- (not while it's greyed out)
+  usable <- readIORef (vsTool vs) >>= \case
+    Just ActiveTool{atButtons} | Just st <- lookup label atButtons -> getDynamic (bsEnabled st)
+    _ -> pure True
+  when usable $ do
+    void (fire vs (ButtonPressed label))
+    postDrawings vs
 
 -- | One of the overlay's buttons: it runs whatever tool is selected, which
 -- stays selected (a stopped or failed button has no effect).
 overlayButton :: Int -> JSString -> IO ()
 overlayButton k jlabel = withViewerState k $ \vs -> do
   let label = fromJSString jlabel
-  void (runOverlayHandler vs (ButtonRunning label) (ButtonPressed label) label)
+  usable <- case [ obState b | b <- vOverlayButtons (vsViewer vs), obLabel b == label ] of
+    st : _ -> getDynamic (bsEnabled st)
+    [] -> pure True
+  when usable $
+    void (runOverlayHandler vs (ButtonRunning label) (ButtonPressed label) label)
 
 -- | A tick of one of the overlay's timers: a stopped or failed one stops
 -- them all, for this build of the project (rather than failing each tick).
@@ -2359,7 +2391,10 @@ layoutJSON keyOf colors texts = go
           pure (Aeson.object [ "label" .= l, "body" .= body ])
         pure (Aeson.object [ kind "tabs", "tabs" .= tabs ])
       PlainText t -> getDynamic t <&> \s -> Aeson.object [ kind "plain", "text" .= s ]
-      Button t -> getDynamic t <&> \l -> Aeson.object [ kind "button", "label" .= l ]
+      Button t ButtonState{..} -> do
+        l <- getDynamic t
+        on' <- getDynamic bsEnabled
+        pure (Aeson.object [ kind "button", "label" .= l, "enabled" .= on', "needs" .= bsNeeds ])
       AppWidgetL (ColorizerChooser viewer) -> pure (Aeson.object [ kind "colorizer", "viewer" .= viewer ])
       AppWidgetL AutocolorEditor -> pure (Aeson.object [ kind "autocolor" ])
       TableField name st@(SomeType ty) v -> getDynamic v <&> \t -> Aeson.object

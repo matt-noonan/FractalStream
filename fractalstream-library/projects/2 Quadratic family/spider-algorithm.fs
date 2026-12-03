@@ -317,7 +317,7 @@ script: |
     refresh can update: true
   row:
     button "Restart"
-    button "Step"
+    button "Step" enabled if not running
     button "Run"
   on activated:
     if not spider_is_for(p, q):

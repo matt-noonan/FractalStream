@@ -78,7 +78,7 @@ import Actor.Viewer.Types
 import FractalStream.Backends
 import Actor.Autocolor (AutocolorLookup)
 import Data.DynamicValue
-import Actor.Layout (Dimensions(..))
+import Actor.Layout (Dimensions(..), OverlayButton(..))
 import Actor.Tool
 import Actor.Event ( ToolRunner(..), defaultToolRunner, EventArgument_, ParsedToolScript
                    , Coordinate(..), ViewKind(..), hyperbolicDisplay, hyperbolicModel, bindOrDeclare, RealIn(..), bindFreshReals
@@ -327,9 +327,9 @@ data Viewer = Viewer
     --   does nothing from then on, for this build of the viewer (a
     --   frontend does this when the user stops a slow overlay, which
     --   would otherwise only run again at the next refresh).
-  , vOverlayButtons :: [(String, String)]
-    -- ^ The overlay's buttons, in order, with their shortcut keys (@""@
-    --   for none): a frontend offers them in the viewer's tools menu, and
+  , vOverlayButtons :: [OverlayButton]
+    -- ^ The overlay's buttons, in order, with their shortcut keys, and
+    --   whether each can be pressed now: a frontend offers them in the viewer's tools menu, and
     --   runs one with 'vOverlayHandler' (whichever tool is selected).
   , vOverlayTimers :: [(String, Int)]
     -- ^ The overlay's @on timer@ blocks, by name, with their intervals in

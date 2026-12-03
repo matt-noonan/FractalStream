@@ -87,13 +87,13 @@ import Language.Code.Syntax (Stmt(..), StmtF(SBlock, SDecl, SFun, SFunction, SPr
 import Language.Code.Parser (noCommonDefs, ParsedCode, CommonDefs(..), withUsedCommon)
 import Language.Code.Typecheck.Functions (FunDef(..), expandCalls)
 import qualified Data.Set as Set
-import Language.Value.Builtins (viewKindName, viewPixelSizeName, viewMobiusNames)
+import Language.Value.Builtins (viewKindName, viewPixelSizeName, viewMobiusNames, internalVanishingRadius)
 import Language.Code.Typecheck (hyperbolicToolName, runExpandedCodeFor)
 import Language.Code.Hoist (Split(..))
 import Language.Parser.SourceRange
 import Language.Parser (parse)
 import Language.Parser.Tokenizer (tokenize)
-import Language.Value.Syntax (Syn(..), ExprF(ELet, ECast))
+import Language.Value.Syntax (Syn(..), ExprF(ELet, ECast, EVar))
 import Data.Color (black, grey)
 
 import Data.Aeson (Value(..))
@@ -113,7 +113,7 @@ import qualified Data.Map as Map
 import qualified GHC.TypeNats as TN
 import Language.Table (emptyTable, freezeTable, Table(..))
 import Data.List (nub, (\\), tails)
-import Data.Char (toLower)
+import Data.Char (toLower, toUpper)
 import Data.Typeable (Typeable)
 
 import Language.Code (usedVarsInCode)
@@ -121,7 +121,7 @@ import Language.Value.Evaluator (evaluate, evaluateInContext, HaskellValue)
 import Actor.Viewer.Lattice (Lattice(..), LatticeSpec(..), latticeSpec, latticeFoldCode, foldLatticePoint, tiledValueName, fundamentalDomainShade, latticeMoved)
 
 import Control.Exception (Exception, IOException, SomeException, SomeAsyncException, fromException, displayException, throwIO, try)
-import System.IO (hPutStrLn, stderr)
+import System.IO (fixIO, hPutStrLn, stderr)
 import Control.Concurrent.MVar (newMVar, modifyMVar, modifyMVar_)
 import Data.IORef (IORef, newIORef, readIORef, writeIORef)
 import Foreign.ForeignPtr (ForeignPtr)
@@ -784,8 +784,10 @@ buildEnsembleWithColorizers choices0 scriptText = case parseColorized choices0 s
           _ <- withImplicitSettings stanzas0
           checkTitlesAndTargets viewerTitles tools
           configEnv <- checkConfigGroup configGroups
-          forM_ viewers $ \v ->
-            checkViewerTools configEnv [ t | t <- tools, toolTargets viewerTitles (vfTitle v) t ] v
+          forM_ viewers $ \v -> do
+            let mine = [ t | t <- tools, toolTargets viewerTitles (vfTitle v) t ]
+            checkButtonConditions (vfCommon v) configEnv mine
+            checkViewerTools configEnv mine v
 
     case checkTools of
       Left err -> pure (Left err)
@@ -989,6 +991,7 @@ checkViewer configEnv env myTools ViewerFields{..} = do
         | null viewEntries = checkMainAndTools env
         | otherwise = withEnvFromMap (Map.fromList (configEnv ++ viewEntries)) checkMainAndTools
   viewerCheck
+  checkButtonConditions vfCommon configEnv myTools
   checkViewerTools configEnv myTools ViewerFields{..}
 
 -- | What a viewer's code is given besides its configuration: its
@@ -1156,7 +1159,7 @@ buildWithValidTargets :: [(String, [ConfigStmt])]
                        -> [String]
                        -> IO (Either (SourceRange, String) Ensemble)
 buildWithValidTargets configGroups viewers tools viewerTitles = do
-  eConfigConfig <- buildMaybeConfiguration AsTabs "Configuration" configGroups
+  eConfigConfig <- buildMaybeConfiguration (const (pure True)) AsTabs "Configuration" configGroups
   case eConfigConfig of
     Left err -> pure (Left err)
     Right configConfig -> do
@@ -1290,7 +1293,7 @@ checkTitlesAndTargets viewerTitles tools = do
     let mine = filter (toolTargets viewerTitles title) tools
         keys = [ (tfShortcut t, "the tool `" ++ tfName t ++ "`") | t <- mine, not (tfOverlay t) ]
             ++ [ (k, "the overlay's button \"" ++ label ++ "\"")
-               | t <- mine, tfOverlay t, ConfigButton _ label k <- tfConfig t ]
+               | t <- mine, tfOverlay t, ConfigButton _ label k _ <- tfConfig t ]
         given = [ (map toLower k, what) | (k, what) <- keys, not (null k) ]
     forM_ given $ \(k, what) -> case k of
       [c] | c `elem` viewerKeys ->
@@ -1404,23 +1407,26 @@ infixl 1 >>=?
 -- Configuration -> Layout
 ------------------------------------------------------------
 
-configStmtToLayout :: ConfigStmt -> IO (Either (SourceRange, String) Layout)
-configStmtToLayout = \case
+-- | A config\/tool statement's layout. A button's @enabled if@ is
+-- given its value by @enabledOf@ (see 'buttonEnabledOf').
+configStmtToLayout :: (String -> Dynamic Bool) -> ConfigStmt -> IO (Either (SourceRange, String) Layout)
+configStmtToLayout enabledOf = \case
   ConfigText s   -> Right . PlainText <$> newVariable s
-  ConfigButton _ s _ -> Right . Button <$> newVariable s
+  ConfigButton _ s _ mc -> Right . (`Button` maybe alwaysEnabled (\c -> ButtonState (enabledOf c) (Just c)) mc)
+                             <$> newVariable s
   ConfigWidget w -> pure (Right (AppWidgetL w))
   ConfigDecl{..} -> buildConfigDecl cdRange cdName cdType cdPoint cdDefault cdDefaultSrc cdLabel cdChoices
   ConfigTable _ name t@(SomeType ty) -> case ty of
     TableType n _ -> Right . TableField name t <$> newVariable (emptyTable (fromIntegral (TN.fromSNat n)))
     _ -> pure (Left (NoSourceRange, "INTERNAL ERROR: `" ++ name ++ "` isn't a table"))
   ConfigRow stmts -> do
-    results <- mapM configStmtToLayout stmts
+    results <- mapM (configStmtToLayout enabledOf) stmts
     case sequence results of
       Left err      -> pure (Left err)
       Right layouts -> Right . Horizontal <$> newVariable layouts
   ConfigTabs tabs -> do
     results <- forM tabs $ \(label, stmts) -> do
-      pages <- sequence <$> mapM configStmtToLayout stmts
+      pages <- sequence <$> mapM (configStmtToLayout enabledOf) stmts
       forM pages $ \layouts -> do
         tiLabel <- newVariable (Label label)
         tiBody  <- newVariable . Vertical =<< newVariable layouts
@@ -1513,9 +1519,9 @@ buildConfigDecl sr name (SomeType (ty :: TypeProxy t)) mpoint defaultValue defau
 
 
 -- | One @\@config@ stanza's statements, stacked vertically.
-buildStanzaBody :: [ConfigStmt] -> IO (Either (SourceRange, String) Layout)
-buildStanzaBody stmts = do
-  results <- mapM configStmtToLayout stmts
+buildStanzaBody :: (String -> Dynamic Bool) -> [ConfigStmt] -> IO (Either (SourceRange, String) Layout)
+buildStanzaBody enabledOf stmts = do
+  results <- mapM (configStmtToLayout enabledOf) stmts
   case sequence results of
     Left err      -> pure (Left err)
     Right layouts -> Right . Vertical <$> newVariable layouts
@@ -1529,13 +1535,13 @@ data ConfigArrangement = AsTabs | AsPanels
 -- 'Configuration'. 'Nothing' when there are no groups at all (so the
 -- ensemble ends up with no configuration panel). Groups sharing a title
 -- are merged, in order, into the first one's place.
-buildMaybeConfiguration :: ConfigArrangement -> String -> [(String, [ConfigStmt])]
+buildMaybeConfiguration :: (String -> Dynamic Bool) -> ConfigArrangement -> String -> [(String, [ConfigStmt])]
                          -> IO (Either (SourceRange, String) (Maybe Configuration))
-buildMaybeConfiguration _ _ [] = pure (Right Nothing)
-buildMaybeConfiguration arrangement overallTitle stanzaGroups = do
+buildMaybeConfiguration _ _ _ [] = pure (Right Nothing)
+buildMaybeConfiguration enabledOf arrangement overallTitle stanzaGroups = do
   let titles = nub (map fst stanzaGroups)
       merged = [ (t, concat [ b | (t', b) <- stanzaGroups, t' == t ]) | t <- titles ]
-  bodyResults <- mapM (buildStanzaBody . snd) merged
+  bodyResults <- mapM (buildStanzaBody enabledOf . snd) merged
   case sequence bodyResults of
     Left err -> pure (Left err)
     Right bodies -> do
@@ -1804,8 +1810,8 @@ buildComplexViewer contextDyn mlattice myTools n ViewerFields{..} =
     case codeResult of
       Left err -> pure (Left err)
       Right _ -> do
-        eTools <- mapM (buildTool vfCoord toolLimits vfPixelVar) (filter (not . tfOverlay) myTools)
-        eOverlay <- mapM (buildTool vfCoord toolLimits vfPixelVar) (filter tfOverlay myTools)
+        eTools <- mapM (buildTool vfCommon contextDyn vfCoord toolLimits vfPixelVar) (filter (not . tfOverlay) myTools)
+        eOverlay <- mapM (buildTool vfCommon contextDyn vfCoord toolLimits vfPixelVar) (filter tfOverlay myTools)
         case (,) <$> sequence eTools <*> sequence eOverlay of
           Left err -> pure (Left err)
           Right (toolList, overlays) -> do
@@ -1837,8 +1843,10 @@ buildComplexViewer contextDyn mlattice myTools n ViewerFields{..} =
               , cvTools = cvToolsV
               , cvOverlay = listToMaybe overlays
               , cvOverlayTimers = [ timer | t <- myTools, tfOverlay t, timer <- toolBlockTimers (tfBlocks t) ]
-              , cvOverlayButtons = [ (label, shortcut) | t <- myTools, tfOverlay t
-                                                  , ConfigButton _ label shortcut <- tfConfig t ]
+              , cvOverlayButtons = [ OverlayButton label shortcut
+                                       (maybe alwaysEnabled (\c -> ButtonState (buttonEnabledOf vfCommon contextDyn c) (Just c)) mc)
+                                   | t <- myTools, tfOverlay t
+                                   , ConfigButton _ label shortcut mc <- tfConfig t ]
               , cvGroup = groupDyn
               , cvGroupProblem = groupProblem
               , cvVisible = maybe (pure True) (`showIfDynamic` contextDyn) mShowIfPV
@@ -1859,12 +1867,24 @@ buildComplexViewer contextDyn mlattice myTools n ViewerFields{..} =
 -- 'toolConfig' with the ensemble context before running the tool's
 -- script, for a classic YAML tool's @configuration:@ key exactly the
 -- same way.
-buildTool :: Coordinate -> (ParsedValue, ParsedValue, ParsedValue) -> Maybe String -> ToolFields
+--
+-- Its buttons' @enabled if@ conditions read the configuration's values
+-- (@contextDyn@) and the tool's own (which only exist once its panel is
+-- built, hence the 'fixIO': nothing reads a condition's value before
+-- then).
+buildTool :: CommonDefs -> Dynamic (Either String (SomeContext DynamicValue))
+          -> Coordinate -> (ParsedValue, ParsedValue, ParsedValue) -> Maybe String -> ToolFields
           -> IO (Either (SourceRange, String) Tool)
-buildTool coord limits mpixel ToolFields{..} = do
-  eToolConfig <- if null tfConfig
-                 then pure (Right Nothing)
-                 else buildMaybeConfiguration AsPanels tfName [(tfName, tfConfig)]
+buildTool defs contextDyn coord limits mpixel ToolFields{..} = do
+  (eToolConfig, _) <- fixIO $ \ ~(_, toolContext) -> do
+    e <- if null tfConfig
+         then pure (Right Nothing)
+         else buildMaybeConfiguration (buttonEnabledOf defs toolContext) AsPanels tfName [(tfName, tfConfig)]
+    let ownContext = case e of
+          Right (Just cfg) -> layoutContext (coContents cfg)
+          _ -> pure (Right (SomeContext EmptyContext))
+        both a b = case SomeContext' a <> SomeContext' b of SomeContext' c -> c
+    pure (e, both <$> ownContext <*> contextDyn)
   case eToolConfig of
     Left err -> pure (Left err)
     Right toolConfigValue -> do
@@ -2216,7 +2236,7 @@ layoutToArgs = \case
                               (Just (\_ t -> freezeTable t >> setValue' v t))
       in SomeContext' $ Right $ SomeContext $ Bind name ty arg EmptyContext
     _ -> SomeContext' (Left "expected a table type")
-  Button _      -> pure mempty
+  Button{}     -> pure mempty
   AppWidgetL{} -> pure mempty
   Selection _ n x _ -> getDynamic (dyn n) <&> \case
     Left err -> SomeContext' (Left err)
@@ -2342,7 +2362,14 @@ groupFoldDyn model cache src contextDyn = case src of
 -- | A viewer's @show if:@, as an expression: what it uses of the
 -- project's @\@common@ (values, and one-line functions) put in place.
 showIfExpr :: CommonDefs -> String -> Either (SourceRange, String) ParsedValue
-showIfExpr defs src = do
+showIfExpr = conditionExpr "a viewer's `show if:`"
+
+-- | A condition worked out apart from any code (@what@, in messages): a
+-- viewer's @show if:@, or a button's @enabled if@. It can use @common's
+-- values and one-line functions, and compares numbers up to the
+-- configuration's @vanishing_radius@, as code does.
+conditionExpr :: String -> CommonDefs -> String -> Either (SourceRange, String) ParsedValue
+conditionExpr what defs src = do
   e <- left (errorLocation &&& unlines . pp)
             (parse (valueGrammarWithFunctions (funNames defs) Set.empty) (tokenize src))
   let shown = "[internal] shown"
@@ -2360,19 +2387,55 @@ showIfExpr defs src = do
         Stmt _ (SFunction f _ _) : _ -> notOneLine f
         Stmt _ (SProc f _ _) : _ -> notOneLine f
         _ : rest -> bindAll funs rest
-      notOneLine f = Left ("`" ++ f ++ "` has a body, and a viewer's `show if:` is worked out apart from any \
+      notOneLine f = Left ("`" ++ f ++ "` has a body, and " ++ what ++ " is worked out apart from any \
                            \code, so it can only use @common's values and one-line functions.")
   (funs, e') <- left (NoSourceRange,) (bindAll Map.empty stmts)
   case expandCalls funs e' of
-    TC (Left err) -> Left (NoSourceRange, "A viewer's `show if:` can't be worked out: " ++ ppError err)
-    TC (Right x) -> Right x
+    TC (Left err) -> Left (NoSourceRange, capitalized what ++ " can't be worked out: " ++ ppError err)
+    TC (Right x) -> Right (Syn NoSourceRange (ELet internalVanishingRadius (Syn NoSourceRange (EVar "vanishing_radius")) x))
+  where
+    capitalized = \case { c : cs -> toUpper c : cs; "" -> "" }
 
 showIfValue :: forall env. KnownEnvironment env => ParsedValue -> EnvironmentProxy env
             -> Either String (Language.Value.Value '(env, 'BooleanT))
-showIfValue pv _ = case expandStdlibCalls pv >>= \e -> atType e BooleanType of
-  TC (Left err) -> Left ("A viewer's `show if:` says whether it's shown, from the configuration's \
-                         \values, so it must be a truth value that only uses them: " ++ ppError err)
+showIfValue = truthValue "A viewer's `show if:` says whether it's shown, from the configuration's \
+                         \values, so it must be a truth value that only uses them: "
+
+-- | A truth value, as a value over @env@; or why it isn't one (after
+-- @why@).
+truthValue :: forall env. KnownEnvironment env => String -> ParsedValue -> EnvironmentProxy env
+           -> Either String (Language.Value.Value '(env, 'BooleanT))
+truthValue why pv _ = case expandStdlibCalls pv >>= \e -> atType e BooleanType of
+  TC (Left err) -> Left (why ++ ppError err)
   TC (Right v) -> Right v
+
+-- | Whether a button with this @enabled if@ can be pressed, as the values
+-- it reads change (see 'showIfDynamic'). A condition that doesn't make
+-- sense leaves it enabled ('checkButtonConditions' reports it).
+buttonEnabledOf :: CommonDefs -> Dynamic (Either String (SomeContext DynamicValue)) -> String -> Dynamic Bool
+buttonEnabledOf defs contextDyn src = case conditionExpr "a button's `enabled if`" defs src of
+  Left _ -> pure True
+  Right pv -> showIfDynamic pv contextDyn
+
+-- | A viewer's tools' and overlay's buttons' @enabled if@ conditions are
+-- truth values, over the configuration's values (and a tool's own).
+checkButtonConditions :: CommonDefs -> [(String, SomeType)] -> [ToolFields] -> Either (SourceRange, String) ()
+checkButtonConditions defs configEnv myTools = forM_ myTools $ \t -> do
+  own <- if tfOverlay t then pure [] else checkConfigStmts (tfConfig t)
+  let buttons = concatMap buttonsIn (tfConfig t)
+      buttonsIn = \case
+        ConfigButton sr label _ (Just c) -> [(sr, label, c)]
+        ConfigRow xs -> concatMap buttonsIn xs
+        ConfigTabs ts -> concatMap (concatMap buttonsIn . snd) ts
+        _ -> []
+      reads' = if tfOverlay t then "the configuration's values" else "the configuration's values and its tool's"
+  forM_ buttons $ \(sr, label, c) -> do
+    pv <- left (\(_, err) -> (sr, err)) (conditionExpr "a button's `enabled if`" defs c)
+    withEnvFromMap (Map.fromList (configEnv ++ own)) $ \cenv -> withEnvironment cenv $
+      case truthValue ("The button \"" ++ label ++ "\"'s `enabled if` says when it can be pressed, from " ++
+                       reads' ++ ", so it must be a truth value that only uses them: ") pv cenv of
+        Left err -> Left (sr, err)
+        Right _ -> Right ()
 
 -- | A viewer's lattice (`modulo the lattice`, and @centered at@), if it has one;
 -- only a viewer of the plane can.
