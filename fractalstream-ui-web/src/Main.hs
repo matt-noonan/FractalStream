@@ -165,6 +165,8 @@ tables (@tables:@) it was saved with, and is saved with its own.
 * @fs_button(viewer, label)@: a button of the viewer's tool's panel.
 * @fs_overlay_button(viewer, label)@: one of the viewer's overlay's
   buttons (whatever tool is selected, which stays selected).
+* @fs_paused(viewer, on)@: whether the viewer's window can't be seen
+  (minimized, or the page hidden): its overlay's timers wait meanwhile.
 * @fs_set_tool(viewer, name, text)@: set a field of the viewer's tool's
   panel; the tool is refreshed.
 * @fs_stop(viewer, navigate)@: stop the viewer's running handler (its
@@ -220,7 +222,7 @@ where a field's key is its name, in the project's panel, and
 @tool:<viewer>:<name>@ in a tool's.
 > { "type": "tool", "viewer", "name": <the selected tool> or null, "panel": <its layout> or null, "handles": [ "click" | "doubleClick" | "drag" | "dragDone" ] }
 > { "type": "eventDone", "viewer" }   (an fs_event has been handled)
-> { "type": "running", "viewer", "what": "tool" | "overlay" | "button", "name": <the tool's, or the button's label> }
+> { "type": "running", "viewer", "what": "tool" | "overlay" | "button" | "timer", "name": <the tool's, the button's label, or the timer's> }
 > { "type": "runDone", "viewer" }
 > { "type": "toolError", "viewer", "message" }   (a tool's handler failed: the viewer navigates again)
 > { "type": "drawing", "viewer", "layers": [ [ <shape> ] ] }   (see "Drawing")
@@ -491,6 +493,12 @@ data ViewerState = ViewerState
   , vsHistory :: IORef (Maybe History)
     -- ^ its views, for "Last view" and "Next view" (none yet, until a
     --   step is recorded)
+  , vsPaused :: IORef Bool
+    -- ^ whether the page says its window can't be seen (minimized, or the
+    --   page's tab hidden): its overlay's timers wait
+  , vsTimersOff :: IORef Bool
+    -- ^ whether its overlay's timers were stopped (a slow tick stopped,
+    --   or a failed one): for good, for this build of the project
   }
 
 -- | What a viewer keeps through a rebuild of the project (by its title):
@@ -643,6 +651,7 @@ foreign export javascript "fs_select_tool" selectTool :: Int -> JSString -> IO (
 foreign export javascript "fs_event" toolEvent :: Int -> Int -> Double -> Double -> Double -> Double -> IO ()
 foreign export javascript "fs_button" toolButton :: Int -> JSString -> IO ()
 foreign export javascript "fs_overlay_button" overlayButton :: Int -> JSString -> IO ()
+foreign export javascript "fs_paused" setPaused :: Int -> Bool -> IO ()
 foreign export javascript "fs_set_tool" setToolField :: Int -> JSString -> JSString -> IO ()
 foreign export javascript "fs_stop" stopRun :: Int -> Bool -> IO ()
 foreign export javascript "fs_analyze" analyze :: Int -> JSString -> IO ()
@@ -932,7 +941,9 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
     preparing <- newIORef Nothing
     pictures <- newIORef noPictures
     overlayRefresh <- newIORef False
-    let vs = ViewerState k viewer signal cause pictures parameters fill pictureOf preparing moving tool draw overlayRefresh toolRefresh running lock posting renders smooth history
+    paused <- newIORef False
+    timersOff <- newIORef False
+    let vs = ViewerState k viewer signal cause pictures parameters fill pictureOf preparing moving tool draw overlayRefresh toolRefresh running lock posting renders smooth history paused timersOff
     tid <- forkIO (renderLoop vs)
     drawTid <- forkIO (drawingLoop vs)
     unwatch <- onParameterChanges viewer $ do
@@ -945,7 +956,15 @@ startProject how projectTitle fileName rebuilt carried ensemble = do
     -- hold, and shows it again when it does)
     unshow <- watchDynamic (vVisible viewer) $ \shown ->
       post $ Aeson.object [ "type" .= ("visible" :: Text.Text), "viewer" .= k, "on" .= shown ]
-    pure ((k, vs), (tid, killThread drawTid >> unwatch >> unlisten >> unshow >> dropTool vs))
+    -- (the overlay's timers: whatever tool is selected, while the viewer
+    -- can be seen, and not while a movie's recorded, which sets the values
+    -- itself)
+    timerTids <- forM (vOverlayTimers viewer) $ \(timer, ms) -> forkIO $ forever $ do
+      threadDelay (1000 * max 10 ms)
+      waiting <- or <$> sequence [ readIORef paused, readIORef timersOff, readIORef recordingRef
+                                 , not <$> getDynamic (vVisible viewer) ]
+      unless waiting (overlayTimer vs timer)
+    pure ((k, vs), (tid, killThread drawTid >> mapM_ killThread timerTids >> unwatch >> unlisten >> unshow >> dropTool vs))
   unwatchValues <- newIORef (pure ())
   let stop = do
         forM_ (map snd loops) $ \(tid, unwatch) -> killThread tid >> unwatch
@@ -2077,7 +2096,7 @@ fire vs@ViewerState{..} ev = readIORef vsTool >>= \case
 
 -- | What's running in a viewer: its tool's handler (by the tool's name),
 -- its overlay's refresh, or one of its overlay's buttons (by its label).
-data Running = ToolRunning String | OverlayRunning | ButtonRunning String
+data Running = ToolRunning String | OverlayRunning | ButtonRunning String | TimerRunning String
 
 -- | Run a viewer's handler, with a cancel flag for 'stopRun'; and if it's
 -- still running after a quarter of a second, say so, and say when it's
@@ -2090,6 +2109,7 @@ withProgress ViewerState{..} running act = do
         ToolRunning n -> ("tool", Just n)
         OverlayRunning -> ("overlay", Nothing)
         ButtonRunning l -> ("button" :: Text.Text, Just l)
+        TimerRunning t -> ("timer", Just t)
       isOverlay = case running of { OverlayRunning -> True; _ -> False }
   writeIORef vsRun (Just (flag, isOverlay, toNavigate))
   -- (0 running, 1 announced, 2 done: changed, and posted, under the lock,
@@ -2179,18 +2199,35 @@ toolButton k label = withViewerState k $ \vs -> do
 -- | One of the overlay's buttons: it runs whatever tool is selected, which
 -- stays selected (a stopped or failed button has no effect).
 overlayButton :: Int -> JSString -> IO ()
-overlayButton k jlabel = withViewerState k $ \vs@ViewerState{..} -> do
+overlayButton k jlabel = withViewerState k $ \vs -> do
   let label = fromJSString jlabel
+  void (runOverlayHandler vs (ButtonRunning label) (ButtonPressed label) label)
+
+-- | A tick of one of the overlay's timers: a stopped or failed one stops
+-- them all, for this build of the project (rather than failing each tick).
+overlayTimer :: ViewerState -> String -> IO ()
+overlayTimer vs timer = runOverlayHandler vs (TimerRunning timer) (Timer timer) ("The overlay's " ++ show timer ++ " timer")
+  >>= \ok -> unless ok (writeIORef (vsTimersOff vs) True)
+
+-- | Run the overlay's handler for an event, if it has one, as a tool's is
+-- run; False if it was stopped, or failed (saying so, as what's named).
+runOverlayHandler :: ViewerState -> Running -> Event -> String -> IO Bool
+runOverlayHandler vs@ViewerState{..} running event what = do
   dims <- cssPixelDims vsViewer
-  vOverlayButton vsViewer dims label >>= mapM_ (\run ->
-    try (withMVar vsLock $ \_ -> withProgress vs (ButtonRunning label) (startHandlerRun run >=> id)) >>= \case
+  ok <- vOverlayHandler vsViewer dims event >>= \case
+    Nothing -> pure True
+    Just run -> try (withMVar vsLock $ \_ -> withProgress vs running (startHandlerRun run >=> id)) >>= \case
       Left (e :: SomeException)
         | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
-        | Just (Stopped _) <- fromException e -> pure ()
-        | otherwise -> post $ Aeson.object [ "type" .= ("toolError" :: Text.Text), "viewer" .= vsId
-                                           , "message" .= (label ++ ": " ++ displayException e) ]
-      Right () -> postFieldChanges)
+        | Just (Stopped _) <- fromException e -> pure False
+        | otherwise -> False <$ post (Aeson.object [ "type" .= ("toolError" :: Text.Text), "viewer" .= vsId
+                                                   , "message" .= (what ++ ": " ++ displayException e) ])
+      Right () -> True <$ postFieldChanges
   postDrawings vs
+  pure ok
+
+setPaused :: Int -> Bool -> IO ()
+setPaused k on = withViewerState k $ \vs -> writeIORef (vsPaused vs) on
 
 setToolField :: Int -> JSString -> JSString -> IO ()
 setToolField k name text = withViewerState k $ \vs -> readIORef (vsTool vs) >>= mapM_ (\ActiveTool{..} -> do

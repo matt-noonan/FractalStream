@@ -20,6 +20,8 @@ export interface WindowOptions {
   onResize?: (width: number, height: number) => void;
   /** Whether it starts minimized. */
   minimized?: boolean;
+  /** It's been minimized, or restored (and how it starts). */
+  onMinimize?: (on: boolean) => void;
   /** Its menu's items, as they are when it's opened. */
   menu?: () => MenuItem[];
   /** Something more in its title bar, after its title. */
@@ -110,6 +112,7 @@ export class Desk {
       minimize.textContent = on ? "▢" : "–";
       minimize.title = on ? "Restore" : "Minimize to the title bar";
       minimize.setAttribute("aria-label", minimize.title);
+      options.onMinimize?.(on);
     };
     setMinimized(options.minimized ?? false);
     minimize.addEventListener("pointerdown", (e) => e.stopPropagation());

@@ -1175,27 +1175,29 @@ validateOverlayHeader sr attrs = do
               "that gets selected, and it's always drawn above the viewer and below its tools.")
   pure (lookupAttr "for" attrs)
 
--- | An overlay has an @on refresh:@ block, and buttons (each with its
--- @on button@ block), and nothing else: no settings of its own.
+-- | An overlay has an @on refresh:@ block, buttons (each with its
+-- @on button@ block), and @on timer@ blocks, and nothing else: no
+-- settings of its own.
 validateOverlayBody :: SourceRange -> [ConfigStmt] -> [ParsedToolBlock] -> Either (SourceRange, String) ()
 validateOverlayBody sr decls blocks = do
   buttons <- forM decls $ \case
     ConfigButton bsr label _ -> pure (bsr, label)
     _ -> Left (sr, "An overlay only declares buttons: it has no panel, since it's never selected. " ++
                    "Declare its settings in a `@config` stanza instead.")
-  let handled = [ ev | ev <- map toolBlockEvent blocks, ev /= "on refresh" ]
+  let handled = [ ev | ev <- map toolBlockEvent blocks, ev `notElem` ["on refresh", "on timer"] ]
       handlerFor label = "on button \"" ++ label ++ "\""
   forM_ handled $ \ev -> unless (ev `elem` map (handlerFor . snd) buttons) $
     Left (sr, if "on button" `isPrefixOf` ev
                 then "This overlay has an `" ++ ev ++ ":` block, but no `button` with that label."
-                else "An overlay only has an `on refresh:` block and its buttons' `on button` blocks; " ++
+                else "An overlay only has an `on refresh:` block, its buttons' `on button` blocks, " ++
+                     "and `on timer` blocks; " ++
                      "it can't have an `" ++ ev ++ ":` block.")
   forM_ buttons $ \(bsr, label) -> unless (handlerFor label `elem` handled) $
     Left (bsr, "The button \"" ++ label ++ "\" needs an `" ++ handlerFor label ++ ":` block, to say what it does.")
   forM_ (buttons \\ nubBy ((==) `on` snd) buttons) $ \(bsr, label) ->
     Left (bsr, "This overlay has two buttons labelled \"" ++ label ++ "\".")
   when (null blocks) $
-    Left (sr, "An overlay needs an `on refresh:` block, to draw what it shows, or a button.")
+    Left (sr, "An overlay needs an `on refresh:` block, to draw what it shows, a button, or a timer.")
 
 -- | Only an overlay's buttons have shortcuts: a tool's buttons are in its
 -- panel, and its shortcut selects the tool.

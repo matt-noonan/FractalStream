@@ -126,6 +126,9 @@ export type Request =
   | { type: "button"; viewer: number; label: string }
   /** Press one of a viewer's overlay's buttons. */
   | { type: "overlayButton"; viewer: number; label: string }
+  /** Whether a viewer's window can't be seen (minimized, or the page
+      hidden): its overlay's timers wait meanwhile. */
+  | { type: "paused"; viewer: number; on: boolean }
   /** Set a field of a viewer's tool's panel. */
   | { type: "setTool"; viewer: number; name: string; text: string }
   /** Stop the viewer's running handler (its tool's, or its overlay's);
@@ -419,7 +422,7 @@ export type Message =
   | { type: "drawing"; viewer: number; layers: Shape[][]; points: Float64Array }
   | { type: "eventDone"; viewer: number }
   /** A viewer's handler has been running for a while (and until runDone). */
-  | { type: "running"; viewer: number; what: "tool" | "overlay" | "button"; name: string | null }
+  | { type: "running"; viewer: number; what: "tool" | "overlay" | "button" | "timer"; name: string | null }
   | { type: "runDone"; viewer: number }
   /** A viewer couldn't be drawn (its next frame clears this). */
   | { type: "viewerError"; viewer: number; message: string }

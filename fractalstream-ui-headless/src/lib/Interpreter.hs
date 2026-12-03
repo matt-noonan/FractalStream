@@ -269,24 +269,13 @@ execCommand st = \case
       fireOn viewer dispatcher (DragDone xy2 xy1)
       pure (Right st)
 
-  -- (the selected tool's button, or else the viewer's overlay's)
-  PressButton label -> withCurrentViewer st $ \viewer -> do
-    px <- getDynamic (vPixelSize viewer)
-    aspect <- getDynamic (vAspect viewer)
-    let dims = (px, px * aspect)
-        toolsRun = isCurrentTool st >>= \(_, dispatcher) -> dispatcher dims (ButtonPressed label)
-    maybe (vOverlayButton viewer dims label) (pure . Just) toolsRun >>= \case
-      Just run -> runHandlerNow run >> pure (Right st)
-      Nothing -> pure (Left ("no button " ++ show label ++ " in the selected tool"
-                             ++ " or the viewer's overlay"))
+  PressButton label -> toolOrOverlay st (ButtonPressed label) ("no button " ++ show label)
 
   TriggerRefresh -> withCurrentDispatcher st $ \viewer dispatcher -> do
     fireOn viewer dispatcher Refresh
     pure (Right st)
 
-  TriggerTimer name -> withCurrentDispatcher st $ \viewer dispatcher -> do
-    fireOn viewer dispatcher (Timer name)
-    pure (Right st)
+  TriggerTimer name -> toolOrOverlay st (Timer name) ("no timer " ++ show name)
 
   WaitForViewer name
     | Map.member name (isViewers st) -> pure (Right st)
@@ -399,6 +388,19 @@ withCurrentTool st k = case (isCurrentViewer st, isCurrentTool st) of
   (Just vname, Just (toolName, _)) -> k (isViewers st Map.! vname) toolName
   (Nothing, _) -> pure (Left "no viewer selected (use `select viewer \"...\"`)")
   (_, Nothing) -> pure (Left "no tool selected (use `select tool \"...\"`)")
+
+-- | Run the selected tool's handler for an event (a button, a timer), or
+-- else the viewer's overlay's; an error (saying what's missing) if
+-- neither has one.
+toolOrOverlay :: InterpState -> Event -> String -> IO (Either String InterpState)
+toolOrOverlay st event missing = withCurrentViewer st $ \viewer -> do
+  px <- getDynamic (vPixelSize viewer)
+  aspect <- getDynamic (vAspect viewer)
+  let dims = (px, px * aspect)
+      toolsRun = isCurrentTool st >>= \(_, dispatcher) -> dispatcher dims event
+  maybe (vOverlayHandler viewer dims event) (pure . Just) toolsRun >>= \case
+    Just run -> runHandlerNow run >> pure (Right st)
+    Nothing -> pure (Left (missing ++ " in the selected tool or the viewer's overlay"))
 
 withCurrentDispatcher
   :: InterpState

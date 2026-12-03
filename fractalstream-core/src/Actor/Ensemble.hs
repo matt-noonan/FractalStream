@@ -1836,6 +1836,7 @@ buildComplexViewer contextDyn mlattice myTools n ViewerFields{..} =
               , cvCode = cvCodeM
               , cvTools = cvToolsV
               , cvOverlay = listToMaybe overlays
+              , cvOverlayTimers = [ timer | t <- myTools, tfOverlay t, timer <- toolBlockTimers (tfBlocks t) ]
               , cvOverlayButtons = [ (label, shortcut) | t <- myTools, tfOverlay t
                                                   , ConfigButton _ label shortcut <- tfConfig t ]
               , cvGroup = groupDyn
@@ -2071,12 +2072,13 @@ prepareComplexViewer backend autocolorState someContext configArgs ComplexViewer
 
         -- (built as a refresh would build it, but run by whoever asked,
         -- outside the lock: a long button shouldn't hold up refreshes)
-        vOverlayButton pxDims label = case cvOverlay of
+        vOverlayHandler pxDims event = case cvOverlay of
           Nothing -> pure Nothing
           Just overlay -> modifyMVar overlayDispatcher $ \cached -> do
             dispatcher <- overlayHandler overlay cached
-            pure (Just dispatcher, either (const Nothing) (\dispatch -> dispatch pxDims (ButtonPressed label)) dispatcher)
+            pure (Just dispatcher, either (const Nothing) (\dispatch -> dispatch pxDims event) dispatcher)
         vOverlayButtons = cvOverlayButtons
+        vOverlayTimers = cvOverlayTimers
 
         vStopOverlay = forM_ cvOverlay $ \_ -> do
           writeIORef overlayStopped True

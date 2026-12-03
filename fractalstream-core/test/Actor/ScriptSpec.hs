@@ -509,6 +509,15 @@ on refresh:
   pass
 |] `shouldFailWith` "needs an `on button \"Fill\":` block"
 
+    it "parses an overlay with only a timer" $
+      shouldParseTo [r|
+@overlay for "V"
+on timer "tick" every 50 ms:
+  pass
+|] $ \case
+        [ToolStanza{tsOverlay = True}] -> pure ()
+        other -> expectationFailure ("unexpected stanzas: " ++ show (length other))
+
     it "rejects a shortcut on a tool's button" $
       [r|
 @tool "T"

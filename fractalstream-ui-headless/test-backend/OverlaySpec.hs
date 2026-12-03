@@ -26,6 +26,8 @@ project = unlines
   , "button \"Move\" with shortcut m"
   , "on button \"Move\":"
   , "  p <- 1/2"
+  , "on timer \"step\" every 50 ms:"
+  , "  p <- p + 1/4"
   , "on refresh:"
   , "  erase"
   , "  use rgb(1, 0, 0) for fill"
@@ -111,6 +113,13 @@ spec = describe "a viewer's overlay" $ do
     , "press button \"Move\""
     , "deselect tool"
     , isColor (236, 300) green
+    ]
+
+  it "ticks its timers, with no tool selected" $ scenario
+    [ "select viewer \"V\""
+    , "trigger timer \"step\""
+    , "trigger timer \"step\""
+    , isColor (364, 300) green
     ]
 
   it "says so when neither has the button" $ do
