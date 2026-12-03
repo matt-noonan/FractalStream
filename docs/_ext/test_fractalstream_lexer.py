@@ -163,6 +163,14 @@ def test_overlay_button_shortcut():
     assert class_of(src, "f") is Keyword
 
 
+def test_button_enabled_if():
+    src = ('@config "C"\nk : Z := 0\n\n@viewer "V"\npass\n\n@overlay for "V"\n'
+           'button "Fill" with shortcut f enabled if k > 0\nbutton "Reset" enabled if k > 1\n'
+           'on button "Fill":\n  pass\non button "Reset":\n  pass\n')
+    assert class_of(src, "enabled") is Keyword
+    assert class_of(src, "enabled", 1) is Keyword
+
+
 def test_composition_and_standard_library():
     src = "x := (sin ∘ sq)(compose(sq, 2, min(1, 2)))"
     assert class_of(src, "∘") is Operator

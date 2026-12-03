@@ -611,6 +611,11 @@ def _classify_identifier(tok, before, before2, defs):
     if (before is not None and before.is_ident("shortcut")
             and before2 is not None and before2.is_ident("with")):
         return Keyword
+    # (and when a button can be pressed: `button "Go" enabled if ...`,
+    # after its label or its key)
+    if n == "enabled" and before is not None and (
+            before.kind == "string" or (before2 is not None and before2.is_ident("shortcut"))):
+        return Keyword
     # (a name the script defines is its own, even a built-in's)
     if n in defs:
         return _DEFINED_TOKENS[defs[n]]

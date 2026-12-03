@@ -584,6 +584,19 @@ no effect. A key does one thing in a viewer: two tools, or a tool and a button, 
 `n`, `?`, `<`, `>`, `^`, `@` and `=` are the viewer's own. Only an overlay's buttons have keys (a
 tool's buttons are in its panel).
 
+A button, a tool's or an overlay's, can say when it can be pressed, with `enabled if` and a truth
+value (after its key, if it has one). It's greyed out while that doesn't hold, and its key does
+nothing; on hover, a tool's button (and, on the web, an overlay's menu item) shows what it needs.
+The condition can use the configuration's values, `@common`'s values and one-line functions, and
+`escapes` and `vanishes`; a tool's button can use the tool's own values too:
+
+```{code-block} fs
+@tool "Monodromy" for "a plane" with shortcut m
+path : List of C := []
+button "Compute" enabled if length(path) >= 3
+button "Clear" enabled if length(path) > 0
+```
+
 An overlay can have timers too, `on timer "name" every N ms:` blocks, as a tool can. A tool's
 timers tick only while it's selected; an overlay's tick whatever tool is selected, while the viewer
 can be seen (its window is open and not minimized, and its `show if:` holds), and not while a movie
