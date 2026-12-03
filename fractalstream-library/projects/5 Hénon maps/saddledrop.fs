@@ -89,6 +89,14 @@ script: |
       n ≔ iterations + 2
       critical_point ⟵ capped_newton_root(u ⟼ green_gradient(u, cc, n), w, cap, 100, (u1, u2) ⟼ |u1 - u2| < tol)
 
+  # The critical point at the parameter cc, from `here`, the one the table
+  # holds for cc's cell (found at the cell's center): refined by Newton's
+  # method at cc itself, so that colors don't jump from cell to cell. Where
+  # the search fails, it's `here`.
+  function refined(here, cc):
+    (ok, w) ≔ critical_point(here, cc, 1, tolerance / 100)
+    refined ⟵ if ok then w else here
+
   # The fill's worklist, `queue`, is a binary heap of `size` cells, each
   # `(step, j, k)`, the one with the smallest step on top: `heap_push(entry)`
   # adds one, `heap_pop` takes the top one off, into `top`. (`size` and
@@ -202,7 +210,7 @@ script: |
       (here, status) ≔ crits @ (point c, layer) else (0, untried)
       if status = continued:
         use (if layer = shown then blue else grey) for fill
-        draw filled circle at here with radius 4 pixels
+        draw filled circle at refined(here, c) with radius 4 pixels
 
   @tool "Orbit" for "Unstable manifold"
   on refresh:
@@ -251,7 +259,7 @@ script: |
     draw filled circle at a with radius 5 pixels
 
   # Where the "Fill" tool has continued a critical point picked on the
-  # unstable manifold to this c, colored the way the "Unstable manifold"
+  # unstable manifold to this c (refined at this c: see `refined`), colored the way the "Unstable manifold"
   # view colors that critical point: by its escape time, as that view's
   # Rainbow colorizer does at its default settings (20 iterations per
   # color cycle; this viewer doesn't follow changes to them), black if it
@@ -279,7 +287,7 @@ script: |
     if shown ≥ 1 and shown ≤ layers:
       here, status ⟵ crits @ (point c, shown) else (0, untried)
     if status = continued:
-      x, y ≔ γc(here, c)
+      x, y ≔ γc(refined(here, c), c)
       iterate (x, y) ⟼ Hc(x, y, c) until (x, y) escapes
       color ⟵ if stuck or iterations > black_beyond then black else rainbow(iterations / 20)
     else if status = lost:
@@ -298,7 +306,7 @@ script: |
     for each layer in range(1, layers):
       (here, status) ≔ crits @ (point c, layer) else (0, untried)
       if status = continued:
-        x, y ≔ γc(here, c)
+        x, y ≔ γc(refined(here, c), c)
         iterate (x, y) ⟼ Hc(x, y, c) until (x, y) escapes
         if stuck or iterations > black_beyond:
           n_trapped ⟵ n_trapped + 1
