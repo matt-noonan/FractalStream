@@ -825,6 +825,14 @@ declares itself; give the function a parameter for those instead. A function's p
 separate from any variables with the same name, so the parameter `z` of `f` above has nothing to do
 with the viewer's own `z`. Functions don't need type annotations: `f(2)` and `f(z)` both work.
 
+A parameter is a copy of what it's given, so `diff` by one is by the copy, which nothing depends on.
+To differentiate by the variable a parameter is given, write the parameter with `&`, as in
+`g(w, &x) := diff(w, x)`: then `g(t^2, t)` is `2 t` (see {ref}`by-name-parameters`). Without the
+`&`, that's an error, saying so. A function can't change an `&` parameter, and a function with one
+can only be called, with a variable for it written where it's called: it can't be given to another
+function or a script fragment, or composed with `∘`, and a parameter of a function written in place
+(the `w` of `w -> g(w^2, w)`) isn't a variable it can be given.
+
 A function that takes more than one expression to work out can be written as a block, starting
 with `function`. It gives its result by assigning to its own name:
 
@@ -1184,7 +1192,8 @@ Here `out <- ...` sets `d`, and `diff(w, x)` is with respect to `t`. A run does 
 fragment's code would do written out in place, with each `&` parameter replaced by the variable it's
 given. (Two `&` parameters can be given the same variable: then they're the same variable.) Without
 the `&`, `x` would be a copy of `t`, made after `w` was worked out, so nothing would depend on it,
-and the derivative would be 0.
+and the derivative would be 0: that's an error, saying to make the parameter `&x`. A function's
+parameters can be written with `&` too (see {ref}`functions`).
 
 
 (lists)=

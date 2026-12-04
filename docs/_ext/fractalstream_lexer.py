@@ -467,11 +467,16 @@ def _definitions(stanza):
 
 def _function_definition(toks):
     """Whether tokens (after a name) are ``(x, y) :=``: a function's
-    parameters and the start of its body."""
+    parameters (``&x`` is one too) and the start of its body."""
     if not toks or not toks[0].is_symbol("("):
         return False
     k = 1
-    while k + 1 < len(toks) and toks[k].is_ident():
+    while k + 1 < len(toks):
+        if toks[k].is_symbol("&"):
+            k += 1
+            continue
+        if not toks[k].is_ident():
+            return False
         nxt = toks[k + 1]
         if nxt.is_symbol(")"):
             return k + 2 < len(toks) and _symbol_key(toks[k + 2].text) == ":="
