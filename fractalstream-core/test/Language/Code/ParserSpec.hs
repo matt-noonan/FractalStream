@@ -597,6 +597,44 @@ x <- total|] `shouldBe` Right 41
       runWithX (Scalar RealType 0) "p : R × R := (1.5, 2)\nx <- (1.5 : R) × 2" `shouldBe` Right 3.0
       runWithX (Scalar RealType 0) "p : R x R := (1.5, 2)\nx <- 2 * 1.5" `shouldBe` Right 3.0
 
+  describe "arithmetic on tuples" $ do
+
+    let gives input v = runWithX (Scalar RealType 0) input `shouldBe` Right v
+        failsWith input needle =
+          runWithX (Scalar RealType 0) input `shouldSatisfy` either (needle `isInfixOf`) (const False)
+
+    it "adds, subtracts and negates tuples part by part" $ do
+      "(a, b) := (1, 2.5) + (3, 4)\nx <- a + 10 b" `gives` 69
+      "(a, b, c) := (1, 2, 3) - (0.5, 1, 1.5)\nx <- a + 10 b + 100 c" `gives` 160.5
+      "(a, b) := -(1, 2.5)\nx <- a + 10 b" `gives` (-26)
+      "v := (1.0, 2.0)\nv <- v + v - (0.5, 0.5)\n(a, b) := v\nx <- a + 10 b" `gives` 36.5
+      -- (nested tuples too, and complex parts)
+      "((a, b), c) := ((1, 2), i) + ((3, 4), 2 i)\nx <- a + 10 b + 100 im c" `gives` 364
+      "(a, w) := (1, 2 + i) + (1.5, i)\nx <- a + 10 re w + 100 im w" `gives` 222.5
+
+    it "scales a tuple by a number, on either side" $ do
+      "(a, b) := 2 (1, 2.5)\nx <- a + 10 b" `gives` 52
+      "(a, b) := (1, 2.5) 2\nx <- a + 10 b" `gives` 52
+      "h := 0.5\n(a, b, c) := h (2, 4, 6) / 4\nx <- a + 10 b + 100 c" `gives` 80.25
+      "(a, w) := i (1, 2)\nx <- im a + 10 im w" `gives` 21
+      "((a, b), c) := ((1, 2), 3) / 2\nx <- a + 10 b + 100 c" `gives` 160.5
+      "(a, b) := (1, 2) / 2\nx <- a + 10 b" `gives` 10.5
+
+    it "measures a tuple by its length" $ do
+      "x <- |(3, 4)|" `gives` 5
+      "x <- |((3, 0), 4 i)|" `gives` 5
+      "v := (1.0, 2.0)\nw := (4.0, 6.0)\nx <- |v - w|" `gives` 5
+
+    it "says what it can't do" $ do
+      failsWith "(a, b) := (1, 2) (3, 4)\nx <- a" "Two tuples can't be multiplied."
+      failsWith "(a, b) := (1, 2) + 3\nx <- a" "A tuple and a number can't be added."
+      failsWith "(a, b) := 3 - (1, 2)\nx <- a" "A tuple and a number can't be subtracted."
+      failsWith "(a, b) := 1 / (1, 2)\nx <- a" "A number can't be divided by a tuple."
+      failsWith "(a, b) := (1, 2) + (1, 2, 3)\nx <- a" "These tuples have different shapes."
+      failsWith "(a, b) := (1, true) + (1, false)\nx <- a" "Only tuples of numbers have arithmetic."
+      failsWith "x <- |(1, red)|" "Only tuples of numbers have arithmetic."
+      failsWith "(a, b) := (1, 2)^2\nx <- a" "I expected a number"
+
   describe "functions with a body" $ do
 
     let gives input v = runWithX (Scalar RealType 0) input `shouldBe` Right v

@@ -677,6 +677,7 @@ synthBin env sr op x y = case op of
   OpAdd -> arith Nothing
   OpSub -> arith Nothing
   OpMul -> arith Nothing
+  OpDiv -> arith (Just RealT)
   -- (a power of integers is an integer, unless its exponent is a
   -- negative constant: then it's a fraction, so it's real)
   OpPow -> do
@@ -685,7 +686,6 @@ synthBin env sr op x y = case op of
       advise (synRange y) "A power of a point of Ĉ needs a whole number for its exponent, \
                           \written as a number: `w^2`, or `w^-1`."
     done (if t == IntegerT && maybe False (< 0) (constantInteger y) then RealT else t) x' y'
-  OpDiv -> arith (Just RealT)
 
   OpIDiv -> do
     x' <- check env IntegerT x
@@ -721,6 +721,9 @@ synthBin env sr op x y = case op of
     numericPair = do
       x' <- synth env x
       y' <- synth env y
+      numericPairOf x' y'
+
+    numericPairOf x' y' =
       case joinType (exprType x') (exprType y') of
         Just t | isNumeric t -> pure (x', y', t)
         -- arithmetic in Ĉ (see "Language.Code.Projective")
@@ -730,10 +733,7 @@ synthBin env sr op x y = case op of
                         \(`[a : b] := p` and construct a new point `[F : G]` with both parts of the same degree), \
                         \or make it a point of Ĉ, `(p : Ĉ)`."
         _ | (bad : _) <- filter (isProjective . exprType) [x', y'] -> onTheSphere bad
-        _ | OpMul <- op, Syn _ (EVar n) <- x, isOwnableBuiltin n ->
-              -- (`max(a, b)`, with the script's own `max`)
-              advise sr ("`" ++ n ++ "` is this script's own variable here, not the built-in, \
-                         \so `" ++ n ++ "(...)` multiplies it by what's in the parentheses.")
+        _ | OpMul <- op, Syn _ (EVar n) <- x, isOwnableBuiltin n -> ownBuiltin n
         _ -> throwError $ case filter (not . isNumeric . exprType) [x', y'] of
           bad : _ -> mismatchNumeric bad
           [] -> mismatch y' (exprType x')
@@ -747,13 +747,25 @@ synthBin env sr op x y = case op of
         then pure (x', y', ExtComplexT)
         else numericPair
 
+    ownBuiltin :: String -> TC a
+    ownBuiltin n = advise sr ("`" ++ n ++ "` is this script's own variable here, not the built-in, \
+                              \so `" ++ n ++ "(...)` multiplies it by what's in the parentheses.")
+
     mismatchNumeric t = Surprise (synRange t) (describe (synNode t))
                           (anType (exprType t)) (Expected "a number")
 
+    -- (tuples of numbers: part by part, see 'tupleArith')
     arith atLeast = do
-      (x', y', t0) <- numericPair
-      let t = fromMaybe t0 (atLeast >>= joinType t0)
-      done t x' y'
+      x0 <- synth env x
+      y0 <- synth env y
+      case (op, x, synNode y) of
+        -- (`max(a, b)`, with the script's own `max`: not a product)
+        (OpMul, Syn _ (EVar n), EPair{}) | isOwnableBuiltin n -> ownBuiltin n
+        _ -> pure ()
+      if isPairT (exprType x0) || isPairT (exprType y0) then tupleArith env sr op x0 y0 else do
+        (x', y', t0) <- numericPairOf x0 y0
+        let t = fromMaybe t0 (atLeast >>= joinType t0)
+        done t x' y'
 
     logical = do
       x' <- check env BooleanT x
@@ -804,12 +816,13 @@ synthUn :: TypeEnv -> SourceRange -> UnOp -> Expr -> TC TExpr
 synthUn env sr op x = case op of
   OpNeg -> do
     x' <- synth env x
-    when (exprType x' == ProjectiveT) $
-      advise sr "A point of ℙ¹ has no arithmetic: negate one of its homogeneous coordinates, \
-                \or make it a point of Ĉ, `(p : Ĉ)`."
-    unless (isNumeric (exprType x') || exprType x' == ExtComplexT) $ throwError
-      (Surprise sr "the result of negation" (anType (exprType x')) (Expected "of some numeric type"))
-    done (exprType x') x'
+    if isPairT (exprType x') then tupleUnary env sr x' (Syn sr . EUn OpNeg) else do
+     when (exprType x' == ProjectiveT) $
+       advise sr "A point of ℙ¹ has no arithmetic: negate one of its homogeneous coordinates, \
+                 \or make it a point of Ĉ, `(p : Ĉ)`."
+     unless (isNumeric (exprType x') || exprType x' == ExtComplexT) $ throwError
+       (Surprise sr "the result of negation" (anType (exprType x')) (Expected "of some numeric type"))
+     done (exprType x') x'
 
   OpNot -> check env BooleanT x >>= done BooleanT
 
@@ -819,6 +832,8 @@ synthUn env sr op x = case op of
       IntegerT -> done IntegerT x'
       RealT    -> done RealT x'
       ComplexT -> done RealT x'
+      -- (a tuple of numbers: its length, as in the plane)
+      Pair{} -> tupleNorm env sr x'
       t | isProjective t -> onTheSphere x'
       _ -> advise sr "The argument to |·| is not a real or complex number"
 
@@ -857,6 +872,103 @@ synthUn env sr op x = case op of
                     | otherwise = EBin OpLt len2 r2
             synth env (Syn sr (ELet n x (Syn sr cmp)))
           _ -> notNumber
+
+------------------------------------------------------
+-- Tuple arithmetic
+------------------------------------------------------
+
+-- Arithmetic on tuples of numbers (nested pairs of integers, reals and
+-- complex numbers) is done part by part: `v + w` and `v - w` for tuples
+-- of the same shape, `h v`, `v h` and `v / h` for a number h, `-v`, and
+-- `|v|` for the length. Each tuple is held in a fresh local, of the type
+-- it already has, so that it's computed (and typed) once; only the
+-- part-by-part expression made from the locals is typed here.
+
+isPairT :: FSType -> Bool
+isPairT = \case { Pair{} -> True; _ -> False }
+
+-- | @v + w@, @v - w@, @h v@, @v h@, or @v / h@, with at least one of the
+-- operands (already typed) a tuple.
+tupleArith :: TypeEnv -> SourceRange -> BinOp -> TExpr -> TExpr -> TC TExpr
+tupleArith env sr op x' y' = withLocals2 env sr x' y' $ \a b ->
+  case (op, isPairT tx, isPairT ty) of
+    _ | not (all numbers [tx, ty]) -> notNumbers sr
+    (_, True, True) | op `elem` [OpAdd, OpSub] ->
+      maybe (advise sr "These tuples have different shapes.") pure (zipParts sr bin tx ty a b)
+    (OpMul, True, True) -> advise sr "Two tuples can't be multiplied."
+    (_, True, False) | op `elem` [OpMul, OpDiv], isNumeric ty -> scaled tx (`bin` b) a
+    (OpMul, False, True) | isNumeric tx -> scaled ty (a `bin`) b
+    (OpDiv, False, True) -> advise sr "A number can't be divided by a tuple."
+    _ | op `elem` [OpAdd, OpSub] ->
+      advise sr ("A tuple and a number can't be " ++ (if op == OpAdd then "added." else "subtracted."))
+    _ -> notNumbers sr
+  where
+    tx = exprType x'
+    ty = exprType y'
+    bin p q = Syn sr (EBin op p q)
+    numbers t = isJust (numericParts sr t (Syn sr (EVar "")))
+    scaled t f v = maybe (notNumbers sr) pure (mapParts sr f t v)
+
+-- | @-v@, for a tuple (already typed): the function on each part.
+tupleUnary :: TypeEnv -> SourceRange -> TExpr -> (Expr -> Expr) -> TC TExpr
+tupleUnary env sr x' f = withLocal env sr x' $ \a ->
+  maybe (notNumbers sr) pure (mapParts sr f (exprType x') a)
+
+-- | @|v|@, for a tuple (already typed): its length.
+tupleNorm :: TypeEnv -> SourceRange -> TExpr -> TC TExpr
+tupleNorm env sr x' = withLocal env sr x' $ \a ->
+  case numericParts sr (exprType x') a of
+    Just parts -> pure (Syn sr (EApp "sqrt" (sumOfSquares sr parts)))
+    Nothing -> notNumbers sr
+
+notNumbers :: SourceRange -> TC a
+notNumbers sr = advise sr "Only tuples of numbers have arithmetic."
+
+-- | Values (already typed) held in fresh locals for an expression built
+-- from them: a variable is used as it is, anything else gets a local,
+-- named so as not to shadow a name it (or the other values) uses.
+withLocal :: TypeEnv -> SourceRange -> TExpr -> (Expr -> TC Expr) -> TC TExpr
+withLocal env sr v build = withLocals env sr [v] $ \case
+  [a] -> build a
+  _ -> error "withLocal"
+
+withLocals2 :: TypeEnv -> SourceRange -> TExpr -> TExpr -> (Expr -> Expr -> TC Expr) -> TC TExpr
+withLocals2 env sr v w build = withLocals env sr [v, w] $ \case
+  [a, b] -> build a b
+  _ -> error "withLocals2"
+
+withLocals :: TypeEnv -> SourceRange -> [TExpr] -> ([Expr] -> TC Expr) -> TC TExpr
+withLocals env sr vals build = do
+  let used = foldMap exprNames vals
+      names = [ n | n <- freshLocals env, Set.notMember n used ]
+      go [] _ = pure ([], [])
+      go (v : vs) ns = case synNode v of
+        EVar n -> do { (es, ls) <- go vs ns; pure (Syn sr (EVar n) : es, ls) }
+        _ | n : ns' <- ns -> do { (es, ls) <- go vs ns'; pure (Syn sr (EVar n) : es, (n, v) : ls) }
+          | otherwise -> error "withLocals: no fresh names"
+  (refs, locals) <- go vals names
+  env' <- foldM (\e (n, v) -> bind sr n (exprType v) e) env locals
+  body <- build refs >>= synth env'
+  pure (foldr (\(n, v) b -> Syn (sr, exprType b) (ELet n v b)) body locals)
+
+-- | A function on each number in a tuple of numbers of the given type.
+mapParts :: SourceRange -> (Expr -> Expr) -> FSType -> Expr -> Maybe Expr
+mapParts sr f t e = case t of
+  Pair a b -> (\p q -> Syn sr (EPair p q)) <$> mapParts sr f a (Syn sr (EProj False e))
+                                           <*> mapParts sr f b (Syn sr (EProj True e))
+  _ | isNumeric t -> Just (f e)
+    | otherwise -> Nothing
+
+-- | A function on the numbers in the same places of two tuples of
+-- numbers of the same shape.
+zipParts :: SourceRange -> (Expr -> Expr -> Expr) -> FSType -> FSType -> Expr -> Expr -> Maybe Expr
+zipParts sr f s t x y = case (s, t) of
+  (Pair a b, Pair c d) ->
+    (\p q -> Syn sr (EPair p q)) <$> zipParts sr f a c (proj False x) (proj False y)
+                                 <*> zipParts sr f b d (proj True x) (proj True y)
+  _ | isNumeric s, isNumeric t -> Just (f x y)
+    | otherwise -> Nothing
+  where proj isSecond e = Syn sr (EProj isSecond e)
 
 ------------------------------------------------------
 -- Utilities
