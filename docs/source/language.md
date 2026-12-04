@@ -690,6 +690,33 @@ means.
 | `domain_color(z)` | The usual domain coloring of the complex number `z` |
 | `pixel_size_at(p)` | The size of a screen pixel at the point `p` of the viewer, in its own coordinates |
 
+(priority-queue)=
+#### A priority queue
+
+The standard library also has two script fragments, for `run`, that keep a binary heap in a table
+(see {ref}`language-tables`): the first `size` cells of `heap`, each an entry, the one with the
+smallest `key(entry)` (a real number) first. Their `&` parameters (see {ref}`by-name-parameters`)
+are the caller's variables.
+
+| Fragment | What it does |
+| -------- | ------------ |
+| `heap_push(&heap, &size, entry, key)` | Adds `entry`, and adds 1 to `size` |
+| `heap_pop(&heap, &size, &top, key)` | Takes off the entry with the smallest key, into `top`, and takes 1 from `size` |
+
+The table must be big enough for every entry at once: pushing past its end is an error. For the
+largest first, negate the key. A flood fill that goes on from the nearest cell first, say:
+
+```
+reset queue to cols rows
+size := 0
+top := (0.0, j0, k0)
+run heap_push(queue, size, (0.0, j0, k0), cell -> proj1(cell))
+while size > 0:
+  run heap_pop(queue, size, top, cell -> proj1(cell))
+  (dist, j, k) := top
+  ...
+```
+
 (elliptic)=
 #### Elliptic functions
 
@@ -1084,6 +1111,7 @@ and smaller as the view zooms; give the radius in `pixels` for a marker that's a
 In a viewer whose scale varies across the window (the sphere, or the hyperbolic plane),
 `pixel_size_at(p)` is the size of a screen pixel at the point `p`, in the viewer's own units.
 
+(script-fragments)=
 ### Script fragments
 
 Sometimes different scripts in a project want to share some code in common. In those cases, the
@@ -1136,6 +1164,27 @@ outside. The variables a fragment declares itself (with `:=`) are its own too, m
 run: they can have the same names as variables where it's run (which they leave alone), the code that
 runs it can't see them afterwards, and a fragment it runs in turn can use them as its own caller's.
 To hand back a value, write a function with a body instead.
+
+(by-name-parameters)=
+#### `&` parameters
+
+A parameter written with `&` isn't a copy: it's the variable it's given, by another name, so its
+argument has to be a variable.
+
+```
+define deriv(w, &x, &out):
+  out <- diff(w, x)
+
+t := 3.0
+d := 0.0
+run deriv(t^2, t, d)      # d is now 6
+```
+
+Here `out <- ...` sets `d`, and `diff(w, x)` is with respect to `t`. A run does exactly what the
+fragment's code would do written out in place, with each `&` parameter replaced by the variable it's
+given. (Two `&` parameters can be given the same variable: then they're the same variable.) Without
+the `&`, `x` would be a copy of `t`, made after `w` was worked out, so nothing would depend on it,
+and the derivative would be 0.
 
 
 (lists)=

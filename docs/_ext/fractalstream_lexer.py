@@ -107,7 +107,8 @@ _KEYWORDS = {
 # Language.Value.Builtins (realFunctions, commonFunctions,
 # complexFunctions, roundingFunctions), the standard library's functions
 # (Language.Stdlib.stdlibFunctionNames: fractalstream-core/stdlib/standard.fs,
-# less its `internal_` names), and the extras listed there.
+# less its `internal_` names), its blocks of code
+# (Language.Stdlib.stdlibCodeNames), and the extras listed there.
 _BUILTIN_FUNCTIONS = {
     # realFunctions
     "arccos", "arcsin", "arctan", "acos", "asin", "atan",
@@ -128,7 +129,10 @@ _BUILTIN_FUNCTIONS = {
     "min", "max", "clamp", "compose", "newton_root", "full_newton_root",
     "capped_newton_root", "S", "find_cycle", "preperiod_and_period",
     "riemann_sum", "residue", "winding_number", "polygon_winding_number",
-    "closest", "reverse", "drop",
+    "closest", "reverse", "drop", "lift_path", "cycle_period",
+    "external_ray", "full_external_ray", "rk4",
+    # the standard library's blocks of code (Language.Stdlib.stdlibCodeNames)
+    "heap_push", "heap_pop",
     "theta1", "theta2", "theta3", "theta4", "lattice_basis",
     "lattice_reduce_by", "lattice_reduce", "wp", "℘", "wp_prime", "g2", "g3",
     "klein_j",
@@ -171,7 +175,7 @@ _OPERATORS = [
     "+", "-", "*", "×", "//", "/", "^", "|", ":=", "≔", "'", "′",
     ">", "<", "===", "≡", "==", "=", ">=", "<=", "≥", "≤",
     "!=", "=/=", "≠", "->", "<-", "⭢", "⭠", "→", "←", "⟼", "↦", "⟶", "⟵",
-    "@", "@@", "∘",
+    "@", "@@", "∘", "&",
 ]
 # (∂ and ⅆ start a derivative written as a fraction, ∂f/∂z and ⅆf/ⅆz,
 # and are classed as built-in functions; ∞ is a built-in value)
@@ -486,6 +490,9 @@ def _code_definitions(toks):
         for t in ts:
             if t.is_symbol(")"):
                 break
+            # (a `define`'s `&x` is a parameter x too)
+            if t.is_symbol("&"):
+                continue
             if t.is_ident() and (prev is None or prev.is_symbol("(", ",")):
                 out.append((t.name, VARIABLE))
             prev = t

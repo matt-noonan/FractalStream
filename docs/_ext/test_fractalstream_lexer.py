@@ -178,6 +178,15 @@ def test_composition_and_standard_library():
     assert class_of(src, "min") is Name.Builtin
 
 
+def test_by_name_parameters_and_heap():
+    src = "define bump(&a, b):\n  a <- a + b\nn := 0\nrun heap_pop(Q, n, top, w -> re w)\nrun bump(n, 1)"
+    assert class_of(src, "&") is Operator
+    assert class_of(src, "a") is Name.Variable
+    assert class_of(src, "a", 1) is Name.Variable
+    assert class_of(src, "heap_pop") is Name.Builtin
+    assert class_of("x := lift_path(p, w -> [w], 1)", "lift_path") is Name.Builtin
+
+
 def test_types_only_in_type_position():
     assert class_of("C : C := 0", "C", 1) is Keyword.Type
     assert class_of("z := C", "C") is Name
