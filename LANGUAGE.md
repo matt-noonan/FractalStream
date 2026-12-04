@@ -48,6 +48,30 @@ Numbers aren't written in scientific notation: `e` is Euler's number, so
 an error that suggests how to write what you meant: `0.035` (or
 `3.5 * 10^(-2)`), or `3.5 e - 2` with spaces to multiply by e.
 
+### Arithmetic on tuples
+
+Tuples of numbers, like a pair of reals `(x, y)` or a state
+`(α, β, pα, pβ)`, add, subtract, and scale part by part, as vectors:
+
+| Expression | Value |
+| --- | --- |
+| `v + w`, `v - w` | the sums or differences of the parts in the same places (`v` and `w` the same shape) |
+| `-v` | each part negated |
+| `h v`, `v h` | each part times the number `h` |
+| `v / h` | each part divided by the number `h` |
+| `\|v\|` | the length, √(\|v₁\|² + \|v₂\|² + …), as for `escapes` |
+
+So `(1, 2) + (3, 4.5)` is `(4, 6.5)`, `2 (1, i)` is `(2, 2i)`, and
+`|(3, 4)|` is 5. Each part's type is as for numbers: `(1, 2) / 2` is
+`(0.5, 1.0)`. Nested tuples work the same way, part by part:
+`((1, 2), 3) + ((1, 1), 1)` is `((2, 3), 4)`. A Runge-Kutta step for a
+system of any size is then written as for one equation:
+`s + h (k1 + 2 k2 + 2 k3 + k4) / 6`.
+
+There's no product of two tuples (`v w` is an error), no tuple plus a
+number, and no division by a tuple. A tuple with anything but numbers in
+it (a color, a truth value, a point of ℙ¹) has no arithmetic.
+
 
 ### Comparisons
 

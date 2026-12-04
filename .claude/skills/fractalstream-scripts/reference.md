@@ -730,8 +730,10 @@ share a multi-variable step. Variables it declares are local to each run.
 Tuples: `a, b, c` is `(a, (b, c))`. Tuples of numbers compare with `=`
 by distance (within `vanishing_radius`), and `escapes`/`vanishes`/`stops`
 measure them by length (L2), so `until (x, y) escapes` means
-x² + y² > escape_radius². There is no way to take a pair apart except a
-tuple assignment.
+x² + y² > escape_radius². Tuples of numbers (nested too) are vectors:
+`v + w`, `v - w`, `-v`, `h v`, `v h`, `v / h` part by part, `|v|` the
+length; no `v w`, no `v + 1`. Take one apart with a tuple assignment
+`(a, b) := v`, or one part with `proj1(t)` .. `proj4(t)`.
 
 ## 5. Headless runner (`fsrun`)
 
