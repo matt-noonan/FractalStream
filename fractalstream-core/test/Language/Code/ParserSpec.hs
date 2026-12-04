@@ -999,6 +999,14 @@ x <- total|] `shouldBe` Right 41
       -- (no cycle within the steps allowed)
       "(ok, μ, λ) := preperiod_and_period(t -> t + 1, 0, 50, (a, b) -> a = b)\nx <- if ok then 1 else 0" `gives` 0
 
+    it "follows external rays in to where they land, with the standard library's external_ray" $ do
+      -- (for z², the ray at angle p / q is the radius to e^(2πi p/q); for z³ too)
+      "(ok, ray) := full_external_ray((w, k) -> compose(v -> v^2, k, w), 0, 1, 2, 100.0, 10, 100, (a, b) -> |a - b| < 10^(-12), (w, last, k) -> |w - last| < 0.0001)\nx <- if ok and |ray @ -1 - 1| < 0.01 and |ray @ 1 - 100| < 10^(-9) then 1 else 0" `gives` 1
+      "ray := external_ray((w, k) -> compose(v -> v^2, k, w), 1, 4, 2, 0.0001)\nx <- if |ray @ -1 - i| < 0.01 and length(ray) > 10 then 1 else 0" `gives` 1
+      "ray := external_ray((w, k) -> compose(v -> v^3, k, w), 1, 3, 3, 0.0001)\nx <- if |ray @ -1 - e^(2 π i / 3)| < 0.01 then 1 else 0" `gives` 1
+      -- (it stops, and says so, when Newton's method fails)
+      "(ok, ray) := full_external_ray((w, k) -> compose(v -> v^2, k, w), 0, 1, 2, 100.0, 10, 1, (a, b) -> |a - b| < 10^(-12), (w, last, k) -> false)\nx <- if ok then 1 else length(ray)" `gives` 1
+
     it "winds polygons around points, and picks the closest of some values" $ do
       "x <- polygon_winding_number([1 - i, 1 + i, -1 + i, -1 - i], 0)" `gives` 1
       "x <- polygon_winding_number([1 - i, -1 - i, -1 + i, 1 + i], 0)" `gives` (-1)

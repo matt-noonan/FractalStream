@@ -16,6 +16,16 @@ script: |
   function orbit_z(z, k):
     orbit_z <- compose(w -> w² + C, k, z)
 
+  # A ray, as lines from point to point, with a dot where Newton's method
+  # gave up (if it did), `size` across.
+  define draw_ray(ray, finished, size):
+    last ≔ ray @ 1
+    for each w in drop(1, ray):
+      draw line from last to w
+      last ⭠ w
+    if not finished:
+      draw filled circle at last with radius size
+
   @viewer "Dynamical plane"
   setup:
     center: 0
@@ -51,29 +61,10 @@ script: |
   on refresh:
     erase
     for each p in ps:
-      R ≔ escape_radius
-      theta ≔ p / q
-      z ≔ R e^{2 π 𝑖 theta}
-      dist ≔ error
-      k ≔ 0
-      while dist >= error:
-        k ⭠ k + 1
-        j ≔ 0
-        while j < S and dist >= error:
-          j ⭠ j + 1
-          m ≔ (k - 1) S + j
-          r_m ≔ R^(2^(-m / S))
-          t_m ≔ r_m^(2^k) e^{2^{k+1} π 𝑖 theta}
-          (ok, c) ≔ full_newton_root(w -> orbit_c(w, k) - t_m, z, iter_limit, (a, b) -> |a - b| < error)
-          if ok:
-            # (the distance from c to the Mandelbrot set, estimated)
-            w ≔ orbit_c(c, k)
-            dist ⭠ 2 |w| log |w| / |orbit_c'(c, k)|
-            draw line from z to c
-            z ⭠ c
-          else:
-            dist ⭠ 0
-            draw filled circle at z with radius error
+      # (until the distance from c to the Mandelbrot set, estimated, is
+      # less than `error`)
+      (ok, ray) ≔ full_external_ray(orbit_c, p, q, 2, escape_radius, S, iter_limit, (a, b) -> |a - b| < error, (c, last, k) -> 2 |orbit_c(c, k)| log |orbit_c(c, k)| / |orbit_c'(c, k)| < error)
+      run draw_ray(ray, ok, error)
   on deactivated:
     erase
 
@@ -87,27 +78,8 @@ script: |
   on refresh:
     erase
     for each p in ps:
-      R ≔ escape_radius
-      theta ≔ p / q
-      z ≔ R e^{2 π 𝑖 theta}
-      dist ≔ error
-      k ≔ 0
-      while dist >= error:
-        k ⭠ k + 1
-        j ≔ 0
-        while dist >= error up to S times:
-          j ⭠ j + 1
-          m ≔ (k - 1) S + j
-          r_m ≔ R^(2^(-m / S))
-          t_m ≔ r_m^(2^k) e^{2^{k+1} π 𝑖 theta}
-          (ok, w) ≔ full_newton_root(u -> orbit_z(u, k) - t_m, z, iter_limit, (a, b) -> |a - b| < error)
-          if ok:
-            dist ⭠ |z - w|
-            draw line from z to w
-            z ⭠ w
-          else:
-            dist ⭠ 0
-            draw filled circle at z with radius error
+      (ok, ray) ≔ full_external_ray(orbit_z, p, q, 2, escape_radius, S, iter_limit, (a, b) -> |a - b| < error, (w, last, k) -> |w - last| < error)
+      run draw_ray(ray, ok, error)
   on deactivated:
     erase
 metadata:
