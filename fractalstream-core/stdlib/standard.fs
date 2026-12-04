@@ -214,6 +214,15 @@ function preperiod_and_period(f, z, max_steps, same):
       x, μ <- f(x), μ + 1
     preperiod_and_period <- true, μ, period
 
+# The period of the cycle z is on: the least n ≤ N with fⁿ(z) = z (up to
+# the vanishing radius), or 0 if there's none.
+function cycle_period(f, z, N):
+  w := z
+  repeat up to N times:
+    w <- f(w)
+  until w = z
+  cycle_period <- if stuck then 0 else iterations
+
 # ---------------------------------------------------------------------------
 # External rays
 

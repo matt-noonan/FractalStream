@@ -1006,6 +1006,14 @@ x <- total|] `shouldBe` Right 41
       "ray := external_ray((w, k) -> compose(v -> v^3, k, w), 1, 3, 3, 0.0001)\nx <- if |ray @ -1 - e^(2 π i / 3)| < 0.01 then 1 else 0" `gives` 1
       -- (it stops, and says so, when Newton's method fails)
       "(ok, ray) := full_external_ray((w, k) -> compose(v -> v^2, k, w), 0, 1, 2, 100.0, 10, 1, (a, b) -> |a - b| < 10^(-12), (w, last, k) -> false)\nx <- if ok then 1 else length(ray)" `gives` 1
+    
+    it "gives the period of the cycle a point is on, with the standard library's cycle_period" $ do
+      "x <- cycle_period(z -> z^2, 1, 10)" `gives` 1
+      "x <- cycle_period(z -> z^2 - 1, 0, 10)" `gives` 2
+      "x <- cycle_period(t -> mod(t + 2, 10), 0, 10)" `gives` 5
+      -- (not on a cycle, or not one short enough)
+      "x <- cycle_period(t -> t + 1, 0, 10)" `gives` 0
+      "x <- cycle_period(t -> mod(t + 2, 10), 0, 4)" `gives` 0
 
     it "winds polygons around points, and picks the closest of some values" $ do
       "x <- polygon_winding_number([1 - i, 1 + i, -1 + i, -1 - i], 0)" `gives` 1
