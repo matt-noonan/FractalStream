@@ -10,7 +10,10 @@
 -- > z := 0
 -- > iterate z -> z^2 + C until z escapes
 --
--- @z@ is complex if @C@ is. Synthesis is done by the ordinary typing pass,
+-- @z@ is complex if @C@ is. Lists don't convert, though: a list that's
+-- assigned as it is to a variable must already have the variable's type,
+-- so a variable whose list value flows into another is raised along with
+-- it (see 'flows'). Synthesis is done by the ordinary typing pass,
 -- using the current guesses for the variables' types; an expression that
 -- can't be synthesized yet (e.g. because it uses a variable whose type is
 -- still unknown) is just skipped until a later round.
@@ -181,9 +184,61 @@ solve cs = go (0 :: Int) Map.empty
       | otherwise = go (n + 1) sol'
       where sol' = foldl' step sol cs
 
-    step sol (Bound k scope funs e) = case synthIn sol scope funs e <|> growing sol scope funs e of
-      Nothing -> sol
-      Just t  -> Map.alter (Just . maybe t (\old -> fromMaybe old (structuralJoin old t))) k sol
+    step sol (Bound k scope funs e) =
+      let sol' = case synthIn sol scope funs e <|> growing sol scope funs e of
+            Nothing -> sol
+            Just t  -> Map.alter (Just . maybe t (\old -> fromMaybe old (structuralJoin old t))) k sol
+      in case Map.lookup k sol' of
+        Just t | hasList t -> foldl' (raise scope) sol' (flows Map.empty t (expanded funs e))
+        _ -> sol'
+
+    -- (a variable whose value flows into a list part of t gets that list
+    -- part's type, so the value doesn't have to convert)
+    raise scope sol (v, t) = case Map.lookup v scope of
+      Just (Meta j) | Just old <- Map.lookup j sol ->
+        Map.insert j (fromMaybe old (listsOf t old)) sol
+      _ -> sol
+
+    expanded funs e = case expandCalls funs e of
+      TC (Right e') -> e'
+      TC (Left _) -> e
+
+-- | The variables whose values become (part of) the value of an
+-- expression, as they are, and the type that part of the value takes,
+-- given the type the value takes: so after
+--
+-- > ys := if c then xs else [2.5]
+--
+-- @xs@ becomes a list of reals, as @ys@ is. (Variables bound by @let@s in
+-- the expression, such as a function's parameters, are followed to what
+-- they're bound to.)
+flows :: Map String Expr -> FSType -> Expr -> [(String, FSType)]
+flows lets t (Syn _ node) = case node of
+  EVar v | Just x <- Map.lookup v lets -> flows lets t x
+         | otherwise -> [(v, t)]
+  EITE _ yes no -> flows lets t yes ++ flows lets t no
+  ELet n v body -> flows (Map.insert n v lets) t body
+  EPair a b | Pair ta tb <- t -> flows lets ta a ++ flows lets tb b
+  EList xs | ListT item <- t -> concatMap (flows lets item) xs
+  EAppend xs x | ListT item <- t -> flows lets t xs ++ flows lets item x
+  EPrepend xs x | ListT item <- t -> flows lets t xs ++ flows lets item x
+  EJoin xss -> concatMap (flows lets t) xss
+  _ -> []
+
+-- | A type with a list in it somewhere.
+hasList :: FSType -> Bool
+hasList = \case
+  ListT _ -> True
+  Pair a b -> hasList a || hasList b
+  _ -> False
+
+-- | @old@, with its list parts given the types of @t@'s (numbers convert,
+-- so they're left as they are).
+listsOf :: FSType -> FSType -> Maybe FSType
+listsOf t old = case (t, old) of
+  (ListT _, ListT _) -> structuralJoin old t
+  (Pair t1 t2, Pair o1 o2) -> Pair <$> listsOf t1 o1 <*> listsOf t2 o2
+  _ -> Just old
 
 -- | A list being added to, whose own type isn't known yet: a list of what's
 -- being added. So after

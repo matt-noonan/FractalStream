@@ -581,6 +581,10 @@ Lists (1-based):
 - `@` and `@@` bind like multiplication: `xs @ k = 3` compares the item,
   and `xs @ k + 1` is `(xs @ k) + 1`; write `xs @ (k + 1)` for the next one.
 - An empty list needs a declared type: `xs : List of C := []`.
+- A list value never converts (a `List of Z` isn't a `List of R`). A
+  declaration without a type takes the type of any list it flows into:
+  after `xs := [1, 2]`, `ys := xs`, `ys <- append(ys, 2.5)`, both are lists
+  of reals. A written-down `xs : List of Z` would be an error there.
 
 Tables (`T : Table 2 of C` in `@config`; contiguous storage, O(1) access,
 for per-pixel data a tool works out ahead of time, e.g. by carrying values

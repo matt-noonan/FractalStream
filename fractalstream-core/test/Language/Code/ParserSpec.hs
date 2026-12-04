@@ -204,6 +204,17 @@ else:
 
   describe "when inferring the types of := declarations" $ do
 
+    it "raises a list along with the list it's assigned to (lists don't convert)" $ do
+      runWithX (Scalar RealType 0) "xs := [1, 2]\nys := if true then xs else [2.5]\nx <- length(ys) + ys @ 1" `shouldBe` Right 3
+      runWithX (Scalar RealType 0) "xs := [1, 2]\nys := xs\nys <- append(ys, 2.5)\nx <- xs @ 2 / 4 + ys @ 3" `shouldBe` Right 3
+      runWithX (Scalar RealType 0) "f(a) := a\nxs := [1, 2]\nys := f(xs)\nys <- append(ys, 2.5)\nx <- xs @ 2 / 4" `shouldBe` Right 0.5
+      runWithX (Scalar RealType 0) "xss := [[1]]\nxs := [2]\nys := append(xss, xs)\nzs := append(ys, [0.5])\nx <- xs @ 1 / 4" `shouldBe` Right 0.5
+      -- (only a list: a number in a tuple still converts)
+      runWithX (Scalar RealType 0) "k := 1\nxs := [1]\np := (k, xs)\nq := if true then p else (k, [0.5])\nx <- k / 4" `shouldBe` Right 0.25
+
+    it "doesn't raise a list whose type is written down" $
+      isLeft (runWithX (Scalar RealType 0) "xs : List of Z := [1, 2]\nys := xs\nys <- append(ys, 2.5)\nx <- length(ys)") `shouldBe` True
+
     it "accounts for later assignments" $
       runWithX (Scalar RealType 0) "k := 3\nk <- 0.5\nx <- k" `shouldBe` Right 0.5
 
