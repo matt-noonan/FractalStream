@@ -165,6 +165,35 @@ and it chains:
 `if c then a else b, d` is the tuple `(if c then a else b), d`; a branch that's a tuple goes in
 parentheses, as in `x, y <- if c then (1, 2) else (3, 4)`.
 
+(tuple-arithmetic)=
+### Arithmetic on tuples
+
+Tuples of numbers, like a pair of reals `(x, y)` or a state `(α, β, pα, pβ)`, add, subtract, and
+scale part by part, as vectors:
+
+| Expression | Value |
+| --- | --- |
+| `v + w`, `v - w` | The sums or differences of the parts in the same places (`v` and `w` the same shape) |
+| `-v` | Each part negated |
+| `h v`, `v h` | Each part times the number `h` |
+| `v / h` | Each part divided by the number `h` |
+| `\|v\|` | The length, $\sqrt{|v_1|^2 + |v_2|^2 + \cdots}$, as for `escapes` |
+
+So `(1, 2) + (3, 4.5)` is `(4, 6.5)`, `2 (1, i)` is `(2, 2i)`, and `|(3, 4)|` is 5. Each part's
+type is as for numbers: `(1, 2) / 2` is `(0.5, 1.0)`. Nested tuples work the same way, part by
+part. A Runge-Kutta step for a system of any size is written as for one equation:
+
+``` fractalstream
+k1 := f(s)
+k2 := f(s + h k1 / 2)
+k3 := f(s + h k2 / 2)
+k4 := f(s + h k3)
+s <- s + h (k1 + 2 k2 + 2 k3 + k4) / 6
+```
+
+There's no product of two tuples (`v w` is an error), no tuple plus a number, and no division by a
+tuple. A tuple with anything but numbers in it has no arithmetic.
+
 ### Boolean operations
 
 Boolean expressions can be negated with the `not` operator, or combined with the `and` and `or`
