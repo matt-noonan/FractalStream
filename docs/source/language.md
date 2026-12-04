@@ -181,7 +181,8 @@ scale part by part, as vectors:
 
 So `(1, 2) + (3, 4.5)` is `(4, 6.5)`, `2 (1, i)` is `(2, 2i)`, and `|(3, 4)|` is 5. Each part's
 type is as for numbers: `(1, 2) / 2` is `(0.5, 1.0)`. Nested tuples work the same way, part by
-part. A Runge-Kutta step for a system of any size is written as for one equation:
+part. A Runge-Kutta step for a system of any size is written as for one equation (the standard
+library's `rk4(f, s, h)` is this step):
 
 ``` fractalstream
 k1 := f(s)
@@ -222,7 +223,7 @@ Inequality can be tested with the `!=` /  `=/=` / `≠` operator.
 - Functions for points of the Riemann sphere: `affine`, `chart`, `chordal` (see {ref}`riemann-sphere`).
 - Derivatives: `diff`, `diff_bar`, `partial` (see {ref}`derivatives`).
 - From the standard library (see {ref}`standard-library`): `min`, `max`, `clamp`, `compose`,
-  `newton_root`, `capped_newton_root`, `find_cycle`, `cycle_period`, `preperiod_and_period`, `external_ray`, `S`, `riemann_sum`,
+  `newton_root`, `capped_newton_root`, `rk4`, `find_cycle`, `cycle_period`, `preperiod_and_period`, `external_ray`, `S`, `riemann_sum`,
   `residue`, `winding_number`, `polygon_winding_number`, `closest`, `lift_path`, and color functions like
   `cycle` and `rainbow`.
 
@@ -662,6 +663,7 @@ means.
 | `external_ray(F, p, q, d, error)`, `full_external_ray(F, p, q, d, R, per_level, N, same, done)` | An external ray's points, by Newton's method (see {ref}`external-rays`) |
 | `find_cycle(f, z, warmup, max_period, same, χ)`, `cycle_period(f, z, N)`, `preperiod_and_period(f, z, max_steps, same)` | Finding a cycle, and how long an orbit takes to reach it (see {ref}`cycles`) |
 | `S(f, x)` | The Schwarzian derivative of `f` at `x` |
+| `rk4(f, s, h)` | One step of length `h` of the fourth-order Runge-Kutta method for $ds/dt = f(s)$, the state `s` a number or a tuple of numbers (see {ref}`tuple-arithmetic`); a tuple is spread over `f`'s parameters, so `f` can be `field(x, y) := (y, -x)` |
 | `riemann_sum(γ, f, N)`, `residue(f, z, r, N)`, `winding_number(γ, z0, N)`, `polygon_winding_number(points, z0)` | Contour integrals and winding numbers (see {ref}`integration`) |
 | `reverse(xs)` | The list in the opposite order |
 | `drop(n, xs)` | The list without its first `n` items (all of it if `n` ≤ 0, none of it if `n` is its length or more): `drop(1, xs)` is all but the first |
