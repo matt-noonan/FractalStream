@@ -186,7 +186,7 @@ compositions defs e = do
     -- or as one tuple)
     spreadTo n = \case
       as | length as == n -> Just as
-      [Syn _ (EPair a b)] | n > 1 -> (a :) <$> spreadTo (n - 1) [b]
+      [Syn _ (ETuple xs)] | n > 1, length xs == n -> Just xs
       [a] | n == 1 -> Just [a]
       _ -> Nothing
 
@@ -375,13 +375,13 @@ liftArgWith liftOne = go
   where
     go a@(Syn sr node) = case node of
       _ | isFunctionArg a -> pure a
-      EPair x y -> (\x' y' -> Syn sr (EPair x' y')) <$> go x <*> go y
+      ETuple xs -> Syn sr . ETuple <$> traverse go xs
       _ -> liftOne a
 
 -- | A call's arguments: the parts of the tuple of @f(a, b)@.
 argParts :: [Expr] -> [Expr]
 argParts = concatMap $ \case
-  Syn _ (EPair x y) -> argParts [x, y]
+  Syn _ (ETuple xs) -> xs
   a -> [a]
 
 -- | A fresh internal name.

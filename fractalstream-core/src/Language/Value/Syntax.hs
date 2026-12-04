@@ -76,7 +76,8 @@ data ExprF r
   | EVar String
   | ECast r FSType
   | EITE r r r
-  | EPair r r
+  | ETuple [r]
+    -- ^ A tuple, of two or more parts
   | EList [r]
   | EBin BinOp r r
   | EUn UnOp r
@@ -146,14 +147,13 @@ data ExprF r
     -- "Language.Code.Typecheck.Functions") before typing
   | EWiden FSType r
     -- ^ The value, converted to at least the given type
-  | EProj Bool r
-    -- ^ The first (@False@) or second (@True@) part of a pair. No script
-    -- can write one: tuple assignments and tuple norms use them (see
-    -- "Language.Code.Tuples").
+  | EProj Int Int r
+    -- ^ @EProj k n t@: the k-th part (counting from 0) of @t@, a tuple of
+    -- @n@ parts. No script can write one: tuple assignments and the like
+    -- use them (see "Language.Code.Tuples").
   | ETupleProj Int r
-    -- ^ @proj2(t)@: the k-th part of a tuple, counting the parts of
-    -- @(a, b, c)@ (which is @(a, (b, c))@) as a, b, c. Typing makes it
-    -- 'EProj's, once it knows how many parts the tuple has.
+    -- ^ @proj2(t)@: the k-th part of a tuple, counting from 1. Typing
+    -- makes it an 'EProj', once it knows the tuple has that part.
   | EAdvice String
     -- ^ A parse that is accepted only to produce a helpful error
   | EFunRef String

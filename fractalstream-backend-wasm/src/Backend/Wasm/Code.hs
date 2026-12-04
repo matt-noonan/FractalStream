@@ -202,9 +202,9 @@ code = indexedFold @CtxCode $ \case
     complexLoc = \case { LComplex x y -> pure (x, y); l -> throwError ("internal error: a point of the wrong shape: " ++ show l) }
     -- (a point is homogeneous, [a : b]: its four parts, re a, im a, re b,
     -- im b; see 'Language.Draw.DrawSink')
-    point :: forall env'. Value '(env', 'Pair 'ComplexT 'ComplexT) -> ReaderT (Context WLoc env') Gen [Int]
+    point :: forall env'. Value '(env', HomPointT) -> ReaderT (Context WLoc env') Gen [Int]
     point p = value p >>= \case
-      LPair (LComplex ar ai) (LComplex br' bi) -> pure [ar, ai, br', bi]
+      LTuple [LComplex ar ai, LComplex br' bi] -> pure [ar, ai, br', bi]
       l -> lift (throwError ("internal error: a point of the wrong shape: " ++ show l))
     pointAt off ls = [ f64At (off + 8 * k) l | (k, l) <- zip [0 ..] ls ]
     colorRecord tag = \case
@@ -258,7 +258,7 @@ argSize = \case
   RealType -> Just 8
   ColorType -> Just 8
   ComplexType -> Just 16
-  PairType a b -> (+) <$> argSize a <*> argSize b
+  TupleType ts -> sum <$> sequence (typeProxiesList argSize ts)
   ListType t -> elemSize t >> Just 8
   TextType -> Just 8
   TableType _ t -> elementSize t >> Just 8
@@ -272,7 +272,7 @@ locFor t = case t of
   RealType -> LReal <$> newLocal F64
   ComplexType -> LComplex <$> newLocal F64 <*> newLocal F64
   ColorType -> LColor <$> newLocal I32 <*> newLocal I32 <*> newLocal I32
-  PairType a b -> LPair <$> locFor a <*> locFor b
+  TupleType ts -> LTuple <$> sequence (typeProxiesList locFor ts)
   ListType i | Just _ <- elemSize i -> LList <$> newLocal I32
   TextType -> LText <$> newLocal I32
   TableType _ i | Just _ <- elementSize i -> LTable <$> newLocal I32
@@ -291,7 +291,7 @@ loadArg argsParam off = \case
     one (i32Load8U (off + 1)) g
     one (i32Load8U (off + 2)) b
     pure (off + 8)
-  LPair a b -> loadArg argsParam off a >>= \off' -> loadArg argsParam off' b
+  LTuple ls -> foldM (loadArg argsParam) off ls
   LList l -> one (i32Load off) l >> pure (off + 8)
   LText l -> one (i32Load off) l >> pure (off + 8)
   LTable l -> one (i32Load off) l >> pure (off + 8)
@@ -310,7 +310,7 @@ storeArg argsParam off = \case
     one (i32Store8 (off + 1)) g
     one (i32Store8 (off + 2)) b
     pure (off + 8)
-  LPair a b -> storeArg argsParam off a >>= \off' -> storeArg argsParam off' b
+  LTuple ls -> foldM (storeArg argsParam) off ls
   LList l -> one (i32Store off) l >> pure (off + 8)
   LText l -> one (i32Store off) l >> pure (off + 8)
   LTable l -> one (i32Store off) l >> pure (off + 8)

@@ -594,9 +594,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                             block:
                               let `cols` = (1st [internal] tuple #0) in:
                                 block:
-                                  let `rows` = (1st (2nd [internal] tuple #0)) in:
+                                  let `rows` = (2nd [internal] tuple #0) in:
                                     block:
-                                      let `layers` = (2nd (2nd [internal] tuple #0)) in:
+                                      let `layers` = (3rd [internal] tuple #0) in:
                                         block:
                                           block:
                                             let `[list at 250:2]` = range(1, layers) in:
@@ -678,7 +678,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                               block:
                                 let `[internal] tuple #0` = table_size(crits) in:
                                   block:
-                                    let `layers` = (2nd (2nd [internal] tuple #0)) in:
+                                    let `layers` = (3rd [internal] tuple #0) in:
                                       block:
                                         if (layers = 0) then:
                                           block:

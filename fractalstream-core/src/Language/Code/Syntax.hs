@@ -27,23 +27,24 @@ data Stmt = Stmt { stmtRange :: SourceRange, stmtNode :: StmtF }
   deriving Show
 
 -- | What a tuple assignment assigns to: a variable, or a tuple of
--- patterns. Tuples nest to the right, as pairs do: @(a, b, c)@ is
--- @(a, (b, c))@.
+-- patterns: @(a, b, c)@ takes a tuple of three apart, and @(a, (b, c))@
+-- one of two whose second part is a tuple of two.
 data Pattern
   = PVar SourceRange String
-  | PTuple SourceRange Pattern Pattern
+  | PTuple SourceRange [Pattern]
+    -- ^ @(a, b, c)@: a tuple's parts, two or more
   deriving Show
 
 -- | The variables a pattern names, from left to right.
 patternNames :: Pattern -> [String]
 patternNames = \case
   PVar _ n -> [n]
-  PTuple _ p q -> patternNames p ++ patternNames q
+  PTuple _ ps -> concatMap patternNames ps
 
 patternRange :: Pattern -> SourceRange
 patternRange = \case
   PVar sr _ -> sr
-  PTuple sr _ _ -> sr
+  PTuple sr _ -> sr
 
 data LoopKind
   = LoopWhile     -- ^ @while c: body@

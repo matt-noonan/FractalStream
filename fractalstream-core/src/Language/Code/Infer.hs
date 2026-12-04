@@ -218,7 +218,7 @@ flows lets t (Syn _ node) = case node of
          | otherwise -> [(v, t)]
   EITE _ yes no -> flows lets t yes ++ flows lets t no
   ELet n v body -> flows (Map.insert n v lets) t body
-  EPair a b | Pair ta tb <- t -> flows lets ta a ++ flows lets tb b
+  ETuple es | TupleT ts <- t, length ts == length es -> concat (zipWith (flows lets) ts es)
   EList xs | ListT item <- t -> concatMap (flows lets item) xs
   EAppend xs x | ListT item <- t -> flows lets t xs ++ flows lets item x
   EPrepend xs x | ListT item <- t -> flows lets t xs ++ flows lets item x
@@ -229,7 +229,7 @@ flows lets t (Syn _ node) = case node of
 hasList :: FSType -> Bool
 hasList = \case
   ListT _ -> True
-  Pair a b -> hasList a || hasList b
+  TupleT ts -> any hasList ts
   _ -> False
 
 -- | @old@, with its list parts given the types of @t@'s (numbers convert,
@@ -237,7 +237,7 @@ hasList = \case
 listsOf :: FSType -> FSType -> Maybe FSType
 listsOf t old = case (t, old) of
   (ListT _, ListT _) -> structuralJoin old t
-  (Pair t1 t2, Pair o1 o2) -> Pair <$> listsOf t1 o1 <*> listsOf t2 o2
+  (TupleT ts, TupleT os) | length ts == length os -> TupleT <$> zipWithM listsOf ts os
   _ -> Just old
 
 -- | A list being added to, whose own type isn't known yet: a list of what's

@@ -1,4 +1,4 @@
-{-# language OverloadedStrings #-}
+{-# language OverloadedStrings, UndecidableInstances #-}
 module Language.Type
   ( FSType(..)
   , AutocolorMode(..)
@@ -8,6 +8,24 @@ module Language.Type
   , SomeHaskellType(..)
   , Scalar(..)
   , TypeProxy(..)
+  , TypeProxies(..)
+  , typeProxiesToList
+  , typeProxiesList
+  , withTypes
+  , KnownTypes(..)
+  , withKnownTypes
+  , HTuple(..)
+  , Elem(..)
+  , elemType
+  , partIndex
+  , withElem
+  , hget
+  , hbuild
+  , pattern Pair2
+  , pattern Pair2Type
+  , HomPointT
+  , partsOf
+  , valueParts
   , SomeType(..)
   , sameHaskellType
   , Int64
@@ -34,6 +52,7 @@ module Language.Type
 
 import FractalStream.Prelude
 import Text.Printf
+import Data.List (intersperse)
 
 import Data.Color (Color, colorToRGB)
 import Language.Table.Buffer (Table)
@@ -47,7 +66,9 @@ data FSType
   | RealT
   | ComplexT
   | RationalT
-  | Pair FSType FSType
+  | TupleT [FSType]
+    -- ^ A tuple of two or more parts: @(a, b, c)@ is a 'TupleT' of three,
+    -- and @(a, (b, c))@ one of two, whose second part is a tuple of two.
   | ColorT
   | ImageT
   | ListT FSType
@@ -73,12 +94,79 @@ type family HaskellType (t :: FSType) :: Type where
   HaskellType 'ComplexT   = Complex Double
   HaskellType 'RationalT  = (Int64, Int64)
   HaskellType 'ColorT     = Color
-  HaskellType ('Pair x y) = (HaskellType x, HaskellType y)
+  HaskellType ('TupleT ts) = HTuple ts
   HaskellType 'VoidT      = ()
   HaskellType 'ImageT     = Int
   HaskellType ('ListT x)  = [HaskellType x]
   HaskellType ('TableT n x) = Table
   HaskellType 'TextT      = String
+
+-- | A tuple's value: a value for each of its parts.
+data HTuple (ts :: [FSType]) where
+  HNil  :: HTuple '[]
+  HCons :: HaskellType t -> HTuple ts -> HTuple (t ': ts)
+
+-- | A part of a tuple, by its type and where it is: the first part, or a
+-- part of the rest.
+data Elem (t :: FSType) (ts :: [FSType]) where
+  Here  :: Elem t (t ': ts)
+  There :: Elem t ts -> Elem t (u ': ts)
+
+-- | The type of a part of a tuple.
+elemType :: TypeProxies ts -> Elem t ts -> TypeProxy t
+elemType ps e = case e of
+  Here -> case ps of TCons t _ -> t
+  There e' -> case ps of TCons _ rest -> elemType rest e'
+
+-- | Where a part is in its tuple, from 0.
+partIndex :: Elem t ts -> Int
+partIndex = \case
+  Here -> 0
+  There e -> 1 + partIndex e
+
+-- | The k-th part of a tuple (from 0), if it has one.
+withElem :: TypeProxies ts -> Int -> (forall t. KnownType t => Elem t ts -> TypeProxy t -> r) -> Maybe r
+withElem ps k f = case ps of
+  TNil -> Nothing
+  TCons t rest
+    | k == 0 -> Just (f Here t)
+    | otherwise -> withElem rest (k - 1) (\e t' -> f (There e) t')
+
+-- | A part of a tuple's value.
+hget :: Elem t ts -> HTuple ts -> HaskellType t
+hget e v = case e of
+  Here -> case v of HCons x _ -> x
+  There e' -> case v of HCons _ rest -> hget e' rest
+
+-- | A point as its homogeneous coordinates @[a : b]@: how points of the
+-- Riemann sphere (and drawing commands' points) are held.
+type HomPointT = 'TupleT '[ 'ComplexT, 'ComplexT ]
+
+-- | A tuple's value, from a value for each part's type.
+hbuild :: (forall t. TypeProxy t -> HaskellType t) -> TypeProxies ts -> HTuple ts
+hbuild f = \case
+  TNil -> HNil
+  TCons t rest -> HCons (f t) (hbuild f rest)
+
+-- | A tuple of two.
+pattern Pair2 :: HaskellType a -> HaskellType b -> HTuple '[a, b]
+pattern Pair2 x y = HCons x (HCons y HNil)
+{-# COMPLETE Pair2 #-}
+
+pattern Pair2Type :: () => (KnownType a, KnownType b, t ~ 'TupleT '[a, b]) => TypeProxy a -> TypeProxy b -> TypeProxy t
+pattern Pair2Type a b = TupleType (TCons a (TCons b TNil))
+
+-- (a tuple's value shows as a Haskell tuple does)
+class ShowParts ts where showParts :: HTuple ts -> [ShowS]
+instance ShowParts '[] where showParts HNil = []
+instance (Show (HaskellType t), ShowParts ts) => ShowParts (t ': ts) where
+  showParts (HCons x xs) = shows x : showParts xs
+instance ShowParts ts => Show (HTuple ts) where
+  showsPrec _ v = showChar '(' . foldr (.) id (intersperse (showString ",") (showParts v)) . showChar ')'
+
+instance Eq (HTuple '[]) where _ == _ = True
+instance (Eq (HaskellType t), Eq (HTuple ts)) => Eq (HTuple (t ': ts)) where
+  HCons a as == HCons b bs = a == b && as == bs
 
 data SomeHaskellType where
   SomeHaskellType :: forall t. TypeProxy t -> HaskellType t -> SomeHaskellType
@@ -99,10 +187,7 @@ instance Eq (Scalar t) where
     ComplexType  -> x == y
     RationalType -> x == y
     ColorType    -> x == y
-    PairType t1 t2 ->
-      let (x1, x2) = x
-          (y1, y2) = y
-      in (Scalar t1 x1, Scalar t2 x2) == (Scalar t1 y1, Scalar t2 y2)
+    TupleType ts -> eqParts ts x y
     VoidType     -> x == y
     ImageType    -> x == y
     ListType it  -> map (Scalar it) x == map (Scalar it) y
@@ -117,15 +202,24 @@ instance Ord (Scalar t) where
     ComplexType  -> compare (realPart x, imagPart x) (realPart y, imagPart y)
     RationalType -> compare x y
     ColorType    -> compare x y
-    PairType t1 t2 ->
-      let (x1, x2) = x
-          (y1, y2) = y
-      in compare (Scalar t1 x1, Scalar t2 x2) (Scalar t1 y1, Scalar t2 y2)
+    TupleType ts -> compareParts ts x y
     VoidType     -> compare x y
     ImageType    -> compare x y
     ListType it  -> compare (map (Scalar it) x) (map (Scalar it) y)
     TableType{}  -> compare x y
     TextType     -> compare x y
+
+eqParts :: TypeProxies ts -> HTuple ts -> HTuple ts -> Bool
+eqParts ts x y = case ts of
+  TNil -> True
+  TCons t rest -> case (x, y) of
+    (HCons a as, HCons b bs) -> Scalar t a == Scalar t b && eqParts rest as bs
+
+compareParts :: TypeProxies ts -> HTuple ts -> HTuple ts -> Ordering
+compareParts ts x y = case ts of
+  TNil -> EQ
+  TCons t rest -> case (x, y) of
+    (HCons a as, HCons b bs) -> compare (Scalar t a) (Scalar t b) <> compareParts rest as bs
 
 sameHaskellType :: TypeProxy t1 -> TypeProxy t2 -> Maybe (t1 :~: t2)
 sameHaskellType v1 v2 = case v1 of
@@ -138,10 +232,10 @@ sameHaskellType v1 v2 = case v1 of
   VoidType     -> case v2 of { VoidType     -> Just Refl; _ -> Nothing }
   ImageType    -> case v2 of { ImageType    -> Just Refl; _ -> Nothing }
   TextType     -> case v2 of { TextType     -> Just Refl; _ -> Nothing }
-  PairType x y -> case v2 of
-    PairType x' y' -> case (,) <$> sameHaskellType x x' <*> sameHaskellType y y' of
-      Just (Refl, Refl) -> Just Refl
-      Nothing           -> Nothing
+  TupleType xs -> case v2 of
+    TupleType xs' -> case sameTypes xs xs' of
+      Just Refl -> Just Refl
+      Nothing   -> Nothing
     _ -> Nothing
   ListType x -> case v2 of
     ListType x' -> case sameHaskellType x x' of
@@ -154,6 +248,14 @@ sameHaskellType v1 v2 = case v1 of
       Nothing           -> Nothing
     _ -> Nothing
 
+sameTypes :: TypeProxies ts -> TypeProxies ts' -> Maybe (ts :~: ts')
+sameTypes a b = case (a, b) of
+  (TNil, TNil) -> Just Refl
+  (TCons x xs, TCons y ys) -> case (,) <$> sameHaskellType x y <*> sameTypes xs ys of
+    Just (Refl, Refl) -> Just Refl
+    Nothing -> Nothing
+  _ -> Nothing
+
 -- | Singleton values reflecting the type-level parameter @t@.
 data TypeProxy (t :: FSType) where
   BooleanType  :: TypeProxy 'BooleanT
@@ -162,12 +264,44 @@ data TypeProxy (t :: FSType) where
   ComplexType  :: TypeProxy 'ComplexT
   RationalType :: TypeProxy 'RationalT
   ColorType    :: TypeProxy 'ColorT
-  PairType     :: (KnownType x, KnownType y) => TypeProxy x -> TypeProxy y -> TypeProxy ('Pair x y)
+  TupleType    :: KnownTypes ts => TypeProxies ts -> TypeProxy ('TupleT ts)
   VoidType     :: TypeProxy 'VoidT
   ImageType    :: TypeProxy 'ImageT
   ListType     :: KnownType x => TypeProxy x -> TypeProxy ('ListT x)
   TableType    :: KnownType x => SNat n -> TypeProxy x -> TypeProxy ('TableT n x)
   TextType     :: TypeProxy 'TextT
+
+-- | The types of a tuple's parts.
+data TypeProxies (ts :: [FSType]) where
+  TNil  :: TypeProxies '[]
+  TCons :: (KnownType t, KnownTypes ts) => TypeProxy t -> TypeProxies ts -> TypeProxies (t ': ts)
+
+-- | Something for each part's type.
+typeProxiesList :: (forall t. TypeProxy t -> r) -> TypeProxies ts -> [r]
+typeProxiesList f = \case
+  TNil -> []
+  TCons t rest -> f t : typeProxiesList f rest
+
+typeProxiesToList :: TypeProxies ts -> [FSType]
+typeProxiesToList = \case
+  TNil -> []
+  TCons t rest -> typeToFS t : typeProxiesToList rest
+
+class KnownTypes (ts :: [FSType]) where typeProxies :: TypeProxies ts
+instance KnownTypes '[] where typeProxies = TNil
+instance (KnownType t, KnownTypes ts) => KnownTypes (t ': ts) where
+  typeProxies = TCons (typeProxy @t) (typeProxies @ts)
+
+withKnownTypes :: TypeProxies ts -> (KnownTypes ts => a) -> a
+withKnownTypes ps k = case ps of
+  TNil -> k
+  TCons _ _ -> k
+
+-- | The types of a tuple's parts, from theirs.
+withTypes :: forall a. [FSType] -> (forall ts. KnownTypes ts => TypeProxies ts -> a) -> a
+withTypes ts k = case ts of
+  [] -> k TNil
+  t : rest -> withType t $ \ty -> withTypes rest $ \tys -> k (TCons ty tys)
 
 data SomeType where
   SomeType :: forall t. TypeProxy t -> SomeType
@@ -192,8 +326,8 @@ instance KnownType x => KnownType ('ListT x) where
   typeProxy = ListType (typeProxy @x)
 instance (KnownNat n, KnownType x) => KnownType ('TableT n x) where
   typeProxy = TableType natSing (typeProxy @x)
-instance (KnownType x, KnownType y) => KnownType ('Pair x y) where
-  typeProxy = PairType (typeProxy @x) (typeProxy @y)
+instance KnownTypes ts => KnownType ('TupleT ts) where
+  typeProxy = TupleType (typeProxies @ts)
 
 withKnownType :: TypeProxy t -> (KnownType t => a) -> a
 withKnownType ty k = case ty of
@@ -206,7 +340,7 @@ withKnownType ty k = case ty of
   VoidType     -> k
   ImageType    -> k
   TextType     -> k
-  PairType {}  -> k
+  TupleType {} -> k
   ListType {}  -> k
   TableType n _ -> withKnownNat n k
 
@@ -223,11 +357,11 @@ withType t k = case t of
   ListT lt -> withType lt $ \ty -> k (ListType ty)
   TableT n lt -> withType lt $ \ty -> TN.withSomeSNat n $ \sn -> withKnownNat sn (k (TableType sn ty))
   RationalT  -> k RationalType
-  Pair t1 t2 -> withType t1 $ \ty1 -> withType t2 $ \ty2 -> k (PairType ty1 ty2)
+  TupleT ts -> withTypes ts $ \tys -> k (TupleType tys)
   -- (a point of ℙ¹ or Ĉ is held as its homogeneous coordinates: see
   -- 'ProjectiveT')
-  ProjectiveT -> k (PairType ComplexType ComplexType)
-  ExtComplexT -> k (PairType ComplexType ComplexType)
+  ProjectiveT -> k (Pair2Type ComplexType ComplexType)
+  ExtComplexT -> k (Pair2Type ComplexType ComplexType)
 
 -- | Forget the type-level index of a 'TypeProxy'; inverse of 'withType'.
 typeToFS :: TypeProxy t -> FSType
@@ -243,7 +377,7 @@ typeToFS = \case
   RationalType -> RationalT
   ListType t   -> ListT (typeToFS t)
   TableType n t -> TableT (TN.fromSNat n) (typeToFS t)
-  PairType x y -> Pair (typeToFS x) (typeToFS y)
+  TupleType ts -> TupleT (typeProxiesToList ts)
 
 pattern Boolean_ :: forall (t :: FSType). () => (t ~ 'BooleanT) => HaskellType t -> Scalar t
 pattern Boolean_ x = Scalar BooleanType x
@@ -274,7 +408,7 @@ showType = \case
   VoidType     -> "unit"
   ImageType    -> "image"
   TextType     -> "text"
-  PairType x y -> "(" <> showType x <> " x " <> showType y <> ")"
+  TupleType ts -> "(" <> intercalate " x " (partsOf showType ts) <> ")"
   ListType x   -> "list of " <> showType x
   TableType n x -> show (TN.fromSNat n) <> "-dimensional table of " <> showType x
 
@@ -289,7 +423,7 @@ ppType = \case
   VoidType     -> "Unit"
   ImageType    -> "Image"
   TextType     -> "Text"
-  PairType a b -> "(" ++ ppType a ++ " × " ++ ppType b ++ ")"
+  TupleType ts -> "(" ++ intercalate " × " (partsOf ppType ts) ++ ")"
   ListType t   -> "List of " ++ ppType t
   TableType n t -> "Table " ++ show (TN.fromSNat n) ++ " of " ++ ppType t
 
@@ -306,10 +440,21 @@ showValue ty v = case ty of
   VoidType     -> "n/a"
   ImageType    -> "(image)"
   TextType     -> v
-  PairType xt yt -> let (x, y) = v
-                     in showValue xt x <> " , " <> showValue yt y
+  TupleType ts -> intercalate " , " (valueParts showValue ts v)
   ListType xt -> "[" ++ intercalate ", " (map (showValue xt) v) ++ "]"
   TableType{} -> show v
+
+-- | Something about each of a tuple's parts' types.
+partsOf :: (forall t. TypeProxy t -> r) -> TypeProxies ts -> [r]
+partsOf f = \case
+  TNil -> []
+  TCons t rest -> f t : partsOf f rest
+
+-- | Something about each of a tuple's parts.
+valueParts :: (forall t. TypeProxy t -> HaskellType t -> r) -> TypeProxies ts -> HTuple ts -> [r]
+valueParts f ts v = case ts of
+  TNil -> []
+  TCons t rest -> case v of HCons x xs -> f t x : valueParts f rest xs
 
 instance An SomeType where
   an = an . show
@@ -343,7 +488,7 @@ toUserString ty0 = case ty0 of
                       (fromIntegral r / 255.0 :: Double)
                       (fromIntegral g / 255.0 :: Double)
                       (fromIntegral b / 255.0 :: Double)
-      PairType ty1 ty2 -> concat ["(", go ty1 (fst v), ", ", go ty2 (snd v), ")"]
+      TupleType ts -> "(" ++ intercalate ", " (valueParts go ts v) ++ ")"
       ListType ity -> "[" ++ intercalate ", " (map (go ity) v) ++ "]"
       TextType -> quoteText v
       _ -> showValue ty v

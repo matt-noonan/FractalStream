@@ -1296,7 +1296,7 @@ parseViewerScript expanded mpx ViewerContext{..} c = do
         -- (on the sphere, the point is a point of Ĉ, which the code
         -- itself declares, or sets: see 'onTheSphere')
         ComplexCoordinate z | onSphere -> case Map.lookup z (envToMap env) of
-          Just (SomeType t) | Just Refl <- sameHaskellType t (PairType ComplexType ComplexType)
+          Just (SomeType t) | Just Refl <- sameHaskellType t (Pair2Type ComplexType ComplexType)
                             , surfaceTypeMarker z ExtComplexT `Map.member` envToMap env -> body env'
                             | otherwise -> throwError (NoSourceRange,
                                 "A sphere viewer's variable is a point of the Riemann sphere, so `" ++ z

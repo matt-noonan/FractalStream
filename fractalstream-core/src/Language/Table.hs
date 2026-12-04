@@ -13,7 +13,7 @@ module Language.Table
   , tableCellCount
   , isTableElementType
   , elementSize
-  , secondOffset
+  , partOffsets
   , cellOffset
   , readCell
   , pointCell
@@ -71,14 +71,14 @@ import GHC.ByteOrder (ByteOrder(..), targetByteOrder)
 -- tuples of them.
 isTableElementType :: FSType -> Bool
 isTableElementType = \case
-  Pair a b -> isTableElementType a && isTableElementType b
+  TupleT ts -> all isTableElementType ts
   t -> t `elem` [BooleanT, IntegerT, RealT, ComplexT, ColorT]
 
 -- | How many bytes apart a table's elements are, for the types a table
 -- can hold.
 elementSize :: TypeProxy t -> Maybe Int
 elementSize = \case
-  ty@PairType{} -> roundUp8 <$> elementDataSize ty
+  ty@TupleType{} -> roundUp8 <$> elementDataSize ty
   ty -> elementDataSize ty
 
 -- | How many bytes an element's data takes (without the padding after a
@@ -90,13 +90,30 @@ elementDataSize = \case
   RealType    -> Just 8
   ComplexType -> Just 16
   ColorType   -> Just 3
-  PairType a b -> (+) <$> secondOffset a <*> elementDataSize b
+  TupleType ts -> do
+    offs <- partOffsets ts
+    lastSize <- lastPart ts
+    pure (last offs + lastSize)
   _           -> Nothing
+  where
+    lastPart :: TypeProxies ts -> Maybe Int
+    lastPart = \case
+      TNil -> Nothing
+      TCons t TNil -> elementDataSize t
+      TCons _ rest -> lastPart rest
 
--- | Where a tuple's second part starts, after a first part of the given
--- type.
-secondOffset :: TypeProxy t -> Maybe Int
-secondOffset = fmap roundUp8 . elementDataSize
+-- | Where each of a tuple's parts starts: each after the one before,
+-- rounded up to 8 bytes. (The same as for a tuple's parts as pairs
+-- nested to the right, @(a, (b, c))@, as tuples were once laid out.)
+partOffsets :: TypeProxies ts -> Maybe [Int]
+partOffsets = go 0
+  where
+    go :: Int -> TypeProxies ts' -> Maybe [Int]
+    go at = \case
+      TNil -> Just []
+      TCons t rest -> do
+        n <- elementDataSize t
+        (at :) <$> go (at + roundUp8 n) rest
 
 roundUp8 :: Int -> Int
 roundUp8 n = ((n + 7) `div` 8) * 8
@@ -168,8 +185,14 @@ peekElement ty p = case ty of
   RealType    -> peekByteOff p 0
   ComplexType -> (:+) <$> peekByteOff p 0 <*> peekByteOff p 8
   ColorType   -> (\r g b -> rgbToColor (r, g, b)) <$> peekByteOff p 0 <*> peekByteOff p 1 <*> peekByteOff p 2
-  PairType a b | Just off <- secondOffset a -> (,) <$> peekElement a p <*> peekElement b (p `plusPtr` off)
+  TupleType ts | Just offs <- partOffsets ts -> peekParts ts offs
   _ -> error "peekElement: not a table element type"
+  where
+    peekParts :: TypeProxies ts -> [Int] -> IO (HTuple ts)
+    peekParts ts offs = case (ts, offs) of
+      (TCons t rest, off : more) -> HCons <$> peekElement t (p `plusPtr` off) <*> peekParts rest more
+      (TNil, _) -> pure HNil
+      _ -> error "peekElement: a tuple's parts"
 
 pokeElement :: TypeProxy t -> Ptr Word8 -> HaskellType t -> IO ()
 pokeElement ty p v = case ty of
@@ -179,8 +202,13 @@ pokeElement ty p v = case ty of
   ComplexType -> let x :+ y = v in pokeByteOff p 0 x >> pokeByteOff p 8 y
   ColorType   -> let (r, g, b) = colorToRGB v
                  in pokeByteOff p 0 r >> pokeByteOff p 1 g >> pokeByteOff p 2 b
-  PairType a b | Just off <- secondOffset a -> let (x, y) = v in pokeElement a p x >> pokeElement b (p `plusPtr` off) y
+  TupleType ts | Just offs <- partOffsets ts -> pokeParts ts offs v
   _ -> error "pokeElement: not a table element type"
+  where
+    pokeParts :: TypeProxies ts -> [Int] -> HTuple ts -> IO ()
+    pokeParts ts offs xs = case (ts, offs, xs) of
+      (TCons t rest, off : more, HCons x xs') -> pokeElement t (p `plusPtr` off) x >> pokeParts rest more xs'
+      _ -> pure ()
 
 -- | Write the element at some 1-based indices, in place: only for a table
 -- no script can see yet (or a tool's own copy). False if the indices are
@@ -395,9 +423,9 @@ resizeTableBytes size t dims fill
 -- color, and a tuple's parts after one another.
 elementParts :: TypeProxy t -> Maybe [(Int, Int)]
 elementParts = \case
-  PairType a b -> do
-    off <- secondOffset a
-    (++) <$> elementParts a <*> (map (\(o, n) -> (o + off, n)) <$> elementParts b)
+  TupleType ts -> do
+    offs <- partOffsets ts
+    concat <$> sequence (zipWith (\off ps -> map (\(o, n) -> (o + off, n)) <$> ps) offs (partsOf elementParts ts))
   ty -> (\n -> [(0, n)]) <$> elementDataSize ty
 
 -- | How many bytes an element takes packed: its parts, with no padding.
@@ -460,7 +488,7 @@ unpackTableChunks ty dims origin step chunks seen
     boolParts :: TypeProxy t' -> [()]
     boolParts = \case
       BooleanType -> [()]
-      PairType a b -> boolParts a ++ boolParts b
+      TupleType ts -> concat (partsOf boolParts ts)
       _ -> []
 
 -- | A table of the given size, origin, and cell step, from its packed
@@ -497,5 +525,6 @@ unpackTable ty dims origin step bytes
     boolOffsets :: TypeProxy t -> [Int]
     boolOffsets = \case
       BooleanType -> [0]
-      PairType a b -> boolOffsets a ++ maybe [] (\off -> map (+ off) (boolOffsets b)) (secondOffset a)
+      TupleType ts -> maybe [] (\offs -> concat (zipWith (\off bs -> map (+ off) bs) offs (partsOf boolOffsets ts)))
+                              (partOffsets ts)
       _ -> []

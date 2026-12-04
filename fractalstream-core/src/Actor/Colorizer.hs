@@ -700,4 +700,4 @@ stripRanges (Stmt _ node) = Stmt NoSourceRange $ case node of
     ex = fmap (const NoSourceRange)
     stripPattern = \case
       PVar _ n -> PVar NoSourceRange n
-      PTuple _ a b -> PTuple NoSourceRange (stripPattern a) (stripPattern b)
+      PTuple _ ps -> PTuple NoSourceRange (map stripPattern ps)

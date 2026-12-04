@@ -37,7 +37,7 @@ import FractalStream.Prelude
 import Backend.WGSL.Gen
 
 import Language.Type
-import Language.Table (elementSize, secondOffset)
+import Language.Table (elementSize, partOffsets)
 
 import GHC.Float (castFloatToWord32, double2Float, float2Double)
 import Numeric (showHex)
@@ -52,7 +52,7 @@ elemWords = \case
   ComplexType -> Just 4
   ColorType -> Just 1
   ListType t -> elemWords t >> Just 1
-  PairType a b -> (+) <$> elemWords a <*> elemWords b
+  TupleType ts -> sum <$> sequence (typeProxiesList elemWords ts)
   _ -> Nothing
 
 stride :: TypeProxy t -> Gen Int
@@ -88,9 +88,9 @@ loadElem t a = case t of
     l <- letOf LList ("lw(" ++ a ++ ")")
     case l of { LList h -> emit ("lshare(" ++ h ++ ");"); _ -> pure () }
     pure l
-  PairType x y -> do
-    w <- stride x
-    LPair <$> loadElem x a <*> loadElem y (at a w)
+  TupleType ts -> do
+    ws <- sequence (typeProxiesList stride ts)
+    LTuple <$> sequence (zipWith (\(SomeType x) off -> loadElem x (at a off)) (typeProxiesList SomeType ts) (scanl (+) 0 ws))
   _ -> unsupported ("lists of " ++ showType t)
   where real b = "rbits(lw(" ++ b ++ "), lw(" ++ at b 1 ++ "))"
 
@@ -103,10 +103,9 @@ storeElem t a v0 = force v0 >>= \v -> case (t, v) of
   (ComplexType, LComplex c) -> real a (c ++ ".re") >> real (at a 2) (c ++ ".im")
   (ColorType, LColor c) -> store a ("cpack(" ++ c ++ ")")
   (ListType _, LList h) -> store a h
-  (PairType x y, LPair p q) -> do
-    w <- stride x
-    storeElem x a p
-    storeElem y (at a w) q
+  (TupleType ts, LTuple ls) | length ls == length (typeProxiesList SomeType ts) -> do
+    ws <- sequence (typeProxiesList stride ts)
+    sequence_ (zipWith3 (\(SomeType x) off l -> storeElem x (at a off) l) (typeProxiesList SomeType ts) (scanl (+) 0 ws) ls)
   _ -> throwError ("internal error: storing a list element of the wrong shape: " ++ show v)
   where
     store b e = emit ("sw(" ++ b ++ ", " ++ e ++ ");")
@@ -121,7 +120,7 @@ zeroOf t = case t of
   ComplexType -> var LComplex "C" "C(ri(0), ri(0))"
   ColorType -> var LColor "vec3u" "vec3u(0u)"
   ListType _ -> var LList "u32" "0u"
-  PairType a b -> LPair <$> zeroOf a <*> zeroOf b
+  TupleType ts -> LTuple <$> sequence (typeProxiesList zeroOf ts)
   _ -> unsupported ("values of type " ++ showType t)
   where
     var wrap ty e = do
@@ -326,9 +325,9 @@ loadTableElem t b = case t of
   RealType -> letOf LReal (real b)
   ComplexType -> letOf LComplex ("C(" ++ real b ++ ", " ++ real (at b 8) ++ ")")
   ColorType -> letOf LColor ("vec3u(tbyte(" ++ b ++ "), tbyte(" ++ at b 1 ++ "), tbyte(" ++ at b 2 ++ "))")
-  PairType x y -> do
-    off <- maybe (unsupported ("tables of " ++ showType t)) pure (secondOffset x)
-    LPair <$> loadTableElem x b <*> loadTableElem y (at b off)
+  TupleType ts -> do
+    offs <- maybe (unsupported ("tables of " ++ showType t)) pure (partOffsets ts)
+    LTuple <$> sequence (zipWith (\(SomeType x) off -> loadTableElem x (at b off)) (typeProxiesList SomeType ts) offs)
   _ -> unsupported ("tables of " ++ showType t)
   where real a = "rf64(tables[" ++ a ++ " >> 2u], tables[(" ++ a ++ " >> 2u) + 1u])"
 
@@ -440,13 +439,12 @@ tableSliceRead t tbl mz ixs = do
   pure (LList out)
 
 tableSize :: TypeProxy sz -> Loc -> Gen Loc
-tableSize sz0 tbl = tableOf tbl >>= \d -> go d sz0 0
+tableSize sz0 tbl = tableOf tbl >>= \d -> case sz0 of
+  IntegerType -> dim d 0
+  TupleType ts -> LTuple <$> mapM (dim d) [0 .. length (typeProxiesList SomeType ts) - 1]
+  _ -> throwError "internal error: a table's size doesn't fit its type"
   where
-    go :: String -> TypeProxy s -> Int -> Gen Loc
-    go d sz k = case sz of
-      IntegerType -> letOf LInt ("i32(" ++ desc d (10 + k) ++ ")")
-      PairType IntegerType rest -> LPair <$> letOf LInt ("i32(" ++ desc d (10 + k) ++ ")") <*> go d rest (k + 1)
-      _ -> throwError "internal error: a table's size doesn't fit its type"
+    dim d k = letOf LInt ("i32(" ++ desc d (10 + k) ++ ")")
 
 tableContains :: Loc -> Loc -> Gen Loc
 tableContains tbl pt = do
@@ -462,7 +460,7 @@ tableCellIndices sz tbl pt = do
   z <- complexOf pt
   (j, k) <- pointIndices d z
   case sz of
-    PairType IntegerType IntegerType -> pure (LPair (LInt j) (LInt k))
+    Pair2Type IntegerType IntegerType -> pure (LTuple [LInt j, LInt k])
     _ -> throwError "internal error: a table's cell doesn't fit its type"
 
 tableCellPoint :: Loc -> Loc -> Loc -> Gen Loc

@@ -301,10 +301,10 @@ value funs _ v ty = expandCalls funs v >>= \v' -> atType v' ty
 -- anywhere else, a (real or complex) number @z@, as @[z : 1]@, or a pair
 -- of real numbers @(x, y)@, as @[x + iy : 1]@.
 point :: forall env. KnownEnvironment env
-      => Funs -> EnvironmentProxy env -> Expr -> TC (Value '(env, 'Pair 'ComplexT 'ComplexT))
+      => Funs -> EnvironmentProxy env -> Expr -> TC (Value '(env, HomPointT))
 point funs env p = do
   p' <- expandCalls funs p
-  let homT = PairType ComplexType ComplexType
+  let homT = Pair2Type ComplexType ComplexType
       one = Const (Scalar ComplexType 1)
   if sphereViewMarker `Map.member` envToMap env
     then atType p' homT
@@ -312,15 +312,15 @@ point funs env p = do
       isNumber <- (synth (typeEnvOf env) p' <&> \t -> exprType t `elem` [IntegerT, RealT, ComplexT])
                     `catchError` \_ -> pure False
       if isNumber
-        then (\z -> PairV homT z one) <$> atType p' ComplexType
+        then (\z -> pairV homT z one) <$> atType p' ComplexType
         else do
-          xy <- atType p' (PairType RealType RealType) `catchTypeError` \_ ->
+          xy <- atType p' (Pair2Type RealType RealType) `catchTypeError` \_ ->
             throwError (Surprise (synRange p) "this"
                          "not a complex number or pair of real numbers"
                          (Expected "something point-like"))
-          let pT = PairType RealType RealType
+          let pT = Pair2Type RealType RealType
               i = Const (Scalar ComplexType (0 :+ 1))
-          pure (PairV homT (R2C (ProjV1 pT xy) + i * R2C (ProjV2 pT xy)) one)
+          pure (pairV homT (R2C (fstV pT xy) + i * R2C (sndV pT xy)) one)
 
 ------------------------------------------------------
 -- Loops

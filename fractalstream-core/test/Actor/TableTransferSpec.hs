@@ -33,14 +33,14 @@ spec :: Spec
 spec = describe "exporting and importing a table" $ do
 
   describe "as a zip of its description and elements" $ do
-    let pairT = PairType ComplexType IntegerType
+    let pairT = Pair2Type ComplexType IntegerType
         ty3 = table (TN.SNat @3) pairT
     it "holds exactly <name>.yaml and <name>.bin" $ do
-      t <- filled pairT [2, 3, 2] (-1, 1) (0.5, 0.5) (\[a, b, c] -> (fromIntegral a :+ fromIntegral b, fromIntegral c))
+      t <- filled pairT [2, 3, 2] (-1, 1) (0.5, 0.5) (\[a, b, c] -> Pair2 (fromIntegral a :+ fromIntegral b) (fromIntegral c))
       Right zipped <- pure (exportTableZip Deflated "crits" ty3 t)
       fmap (map fst) (readZip (BL.toStrict zipped)) `shouldBe` Right ["crits.yaml", "crits.bin"]
     it "comes back as it was, size, origin and step and all" $ do
-      t <- filled pairT [2, 3, 2] (-1, 1) (0.5, 0.25) (\[a, b, c] -> (fromIntegral a :+ fromIntegral b, fromIntegral (a * c)))
+      t <- filled pairT [2, 3, 2] (-1, 1) (0.5, 0.25) (\[a, b, c] -> Pair2 (fromIntegral a :+ fromIntegral b) (fromIntegral (a * c)))
       Right zipped <- pure (exportTableZip Deflated "crits" ty3 t)
       Right t' <- importTableZip ty3 (BL.toStrict zipped)
       (tableDims t', tableOrigin t', tableStep t') `shouldBe` ([2, 3, 2], (-1, 1), (0.5, 0.25))
@@ -73,7 +73,7 @@ spec = describe "exporting and importing a table" $ do
       csvAvailable (table (TN.SNat @2) BooleanType) `shouldBe` True
       csvAvailable (table (TN.SNat @3) RealType) `shouldBe` False
       csvAvailable (table (TN.SNat @2) ColorType) `shouldBe` False
-      csvAvailable (table (TN.SNat @2) (PairType RealType RealType)) `shouldBe` False
+      csvAvailable (table (TN.SNat @2) (Pair2Type RealType RealType)) `shouldBe` False
     it "writes a 2-dimensional table a line a row, the first index along it, complex numbers as two values" $ do
       t <- filled ComplexType [2, 3] (0, 0) (1, 1) (\[a, b] -> fromIntegral a :+ fromIntegral (10 * b))
       exportTableCsv (table (TN.SNat @2) ComplexType) t `shouldBe`

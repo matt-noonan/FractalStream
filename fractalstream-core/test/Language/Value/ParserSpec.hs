@@ -111,9 +111,9 @@ spec = do
 
     it "can parse tuples" $ do
 
-      let ty = PairType IntegerType IntegerType
+      let ty = Pair2Type IntegerType IntegerType
           parses = parseValue EmptyEnvProxy ty "(1 + 2, 3 * 4)"
-      eval parses `shouldBe` Right (3, 12)
+      eval parses `shouldBe` Right (Pair2 3 12)
 
     it "parses argument lists of any length unambiguously" $ do
       let evalAt :: forall t. KnownType t => TypeProxy t -> String -> Either String (HaskellType t)

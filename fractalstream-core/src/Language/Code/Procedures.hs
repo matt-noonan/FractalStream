@@ -149,4 +149,4 @@ renameStmt m (Stmt sr node) = Stmt sr $ case node of
     var n = Map.findWithDefault n n m
     pat = \case
       PVar r n -> PVar r (var n)
-      PTuple r a b -> PTuple r (pat a) (pat b)
+      PTuple r ps -> PTuple r (map pat ps)

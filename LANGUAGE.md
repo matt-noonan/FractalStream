@@ -428,8 +428,10 @@ gets no variable, and can come more than once, as in
 
 A single part of a tuple, without taking it apart, is `proj1(t)`,
 `proj2(t)`, `proj3(t)` or `proj4(t)`, counting the parts as they're
-written: for `t := (a, b, c)`, `proj3(t)` is `c`. (Tuples nest to the
-right, so `(a, b, c)` is `(a, (b, c))`, and `proj2` of it is `b`.)
+written: for `t := (a, b, c)`, `proj3(t)` is `c`. A tuple of three is
+not a pair whose second part is a pair: `(a, b, c)` has three parts and
+`(a, (b, c))` has two, and `proj2` of the second is the pair `(b, c)`.
+Their types are written the same way, `R x R x R` and `R x (R x R)`.
 
 You can also use the unicode versions `⟵`, `⭠`, or `←`. The script
 editor writes `⟵` for `<-` once the script checks out, along with the

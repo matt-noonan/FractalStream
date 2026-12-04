@@ -84,7 +84,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                               let `[internal] find_multiplier.c #0` = C in:
                                 block:
                                   block:
-                                    let `[internal] [std] find_cycle #1` = (False, (0.0 :+ 0.0, 0)) in:
+                                    let `[internal] [std] find_cycle #1` = (False, 0.0 :+ 0.0, 0) in:
                                       block:
                                         block:
                                           let `[internal] [std] find_cycle.z #1` = 0:R:C in:
@@ -94,7 +94,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                   let `[internal] [std] find_cycle.max_period #1` = 100 in:
                                                     block:
                                                       block:
-                                                        set `[internal] [std] find_cycle #1` := (False, (0:R:C, 0))
+                                                        set `[internal] [std] find_cycle #1` := (False, 0:R:C, 0)
                                                         let `[internal] fresh #30` = 0 in:
                                                           let `[internal] fresh #31` = [internal] [std] find_cycle.warmup #1 in:
                                                             block:
@@ -167,7 +167,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                   set `[internal] stuck` := ([internal] fresh #33 = [internal] fresh #34)
                                                                             if let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) then:
                                                                               block:
-                                                                                set `[internal] [std] find_cycle #1` := (True, ([internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1))
+                                                                                set `[internal] [std] find_cycle #1` := (True, [internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1)
                                                                             else:
                                                                               no-op
                                                                     else:
@@ -178,9 +178,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                           block:
                                             let `[internal] find_multiplier.found #0` = (1st [internal] tuple #2) in:
                                               block:
-                                                let `[internal] find_multiplier.z #0` = (1st (2nd [internal] tuple #2)) in:
+                                                let `[internal] find_multiplier.z #0` = (2nd [internal] tuple #2) in:
                                                   block:
-                                                    let `[internal] find_multiplier.period #0` = (2nd (2nd [internal] tuple #2)) in:
+                                                    let `[internal] find_multiplier.period #0` = (3rd [internal] tuple #2) in:
                                                       block:
                                                         let `[internal] find_multiplier.μ #0` = 0:R:C in:
                                                           block:
@@ -221,7 +221,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                   block:
                                     let `μ` = (2nd [internal] tuple #3) in:
                                       block:
-                                        set `color` := if found then let [internal] multiplier_color.μ #0 = μ in let #hue-arg = (((1:R + (arg([internal] multiplier_color.μ #0) / 3.141592653589793)) / 2:R), (1:R, (1:R - (0.9 * |[internal] multiplier_color.μ #0|)))) in let #hue-parts = ((6.0 * ((1st #hue-arg) mod 1.0)), (if ((1st (2nd #hue-arg)) < 0.0) then 0.0 else if (1.0 < (1st (2nd #hue-arg))) then 1.0 else (1st (2nd #hue-arg)), if ((2nd (2nd #hue-arg)) < 0.0) then 0.0 else if (1.0 < (2nd (2nd #hue-arg))) then 1.0 else (2nd (2nd #hue-arg)))) in rgb(((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((|((1st #hue-parts) - 3.0)| - 1.0) < 0.0) then 0.0 else if (1.0 < (|((1st #hue-parts) - 3.0)| - 1.0)) then 1.0 else (|((1st #hue-parts) - 3.0)| - 1.0) - (1.0 / 2.0)))), ((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((2.0 - |((1st #hue-parts) - 2.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 2.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 2.0)|) - (1.0 / 2.0)))), ((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((2.0 - |((1st #hue-parts) - 4.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 4.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 4.0)|) - (1.0 / 2.0))))) else Color 128 128 128
+                                        set `color` := if found then let [internal] multiplier_color.μ #0 = μ in let #hue-arg = (((1:R + (arg([internal] multiplier_color.μ #0) / 3.141592653589793)) / 2:R), 1:R, (1:R - (0.9 * |[internal] multiplier_color.μ #0|))) in let #hue-parts = ((6.0 * ((1st #hue-arg) mod 1.0)), if ((2nd #hue-arg) < 0.0) then 0.0 else if (1.0 < (2nd #hue-arg)) then 1.0 else (2nd #hue-arg), if ((3rd #hue-arg) < 0.0) then 0.0 else if (1.0 < (3rd #hue-arg)) then 1.0 else (3rd #hue-arg)) in rgb(((3rd #hue-parts) + (((1.0 - |((2.0 * (3rd #hue-parts)) - 1.0)|) * (2nd #hue-parts)) * (if ((|((1st #hue-parts) - 3.0)| - 1.0) < 0.0) then 0.0 else if (1.0 < (|((1st #hue-parts) - 3.0)| - 1.0)) then 1.0 else (|((1st #hue-parts) - 3.0)| - 1.0) - (1.0 / 2.0)))), ((3rd #hue-parts) + (((1.0 - |((2.0 * (3rd #hue-parts)) - 1.0)|) * (2nd #hue-parts)) * (if ((2.0 - |((1st #hue-parts) - 2.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 2.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 2.0)|) - (1.0 / 2.0)))), ((3rd #hue-parts) + (((1.0 - |((2.0 * (3rd #hue-parts)) - 1.0)|) * (2nd #hue-parts)) * (if ((2.0 - |((1st #hue-parts) - 4.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 4.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 4.0)|) - (1.0 / 2.0))))) else Color 128 128 128
 
 
 --- tool Compute multiplier
@@ -244,7 +244,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                           let `[internal] find_multiplier.c #0` = w in:
                             block:
                               block:
-                                let `[internal] [std] find_cycle #1` = (False, (0.0 :+ 0.0, 0)) in:
+                                let `[internal] [std] find_cycle #1` = (False, 0.0 :+ 0.0, 0) in:
                                   block:
                                     let `[internal] [std] find_cycle.iterations #1` = [internal] iteration count in:
                                       block:
@@ -258,7 +258,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                       let `[internal] [std] find_cycle.max_period #1` = 100 in:
                                                         block:
                                                           block:
-                                                            set `[internal] [std] find_cycle #1` := (False, (0:R:C, 0))
+                                                            set `[internal] [std] find_cycle #1` := (False, 0:R:C, 0)
                                                             let `[internal] fresh #28` = 0 in:
                                                               let `[internal] fresh #29` = [internal] [std] find_cycle.warmup #1 in:
                                                                 block:
@@ -331,7 +331,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                       set `[internal] stuck` := ([internal] fresh #31 = [internal] fresh #32)
                                                                                 if let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) then:
                                                                                   block:
-                                                                                    set `[internal] [std] find_cycle #1` := (True, ([internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1))
+                                                                                    set `[internal] [std] find_cycle #1` := (True, [internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1)
                                                                                 else:
                                                                                   no-op
                                                                         else:
@@ -344,9 +344,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                               block:
                                                 let `[internal] find_multiplier.found #0` = (1st [internal] tuple #2) in:
                                                   block:
-                                                    let `[internal] find_multiplier.z #0` = (1st (2nd [internal] tuple #2)) in:
+                                                    let `[internal] find_multiplier.z #0` = (2nd [internal] tuple #2) in:
                                                       block:
-                                                        let `[internal] find_multiplier.period #0` = (2nd (2nd [internal] tuple #2)) in:
+                                                        let `[internal] find_multiplier.period #0` = (3rd [internal] tuple #2) in:
                                                           block:
                                                             let `[internal] find_multiplier.μ #0` = 0:R:C in:
                                                               block:
@@ -425,7 +425,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                             let `[internal] find_multiplier.c #0` = w in:
                               block:
                                 block:
-                                  let `[internal] [std] find_cycle #1` = (False, (0.0 :+ 0.0, 0)) in:
+                                  let `[internal] [std] find_cycle #1` = (False, 0.0 :+ 0.0, 0) in:
                                     block:
                                       let `[internal] [std] find_cycle.iterations #1` = [internal] iteration count in:
                                         block:
@@ -439,7 +439,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                         let `[internal] [std] find_cycle.max_period #1` = 100 in:
                                                           block:
                                                             block:
-                                                              set `[internal] [std] find_cycle #1` := (False, (0:R:C, 0))
+                                                              set `[internal] [std] find_cycle #1` := (False, 0:R:C, 0)
                                                               let `[internal] fresh #31` = 0 in:
                                                                 let `[internal] fresh #32` = [internal] [std] find_cycle.warmup #1 in:
                                                                   block:
@@ -512,7 +512,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                         set `[internal] stuck` := ([internal] fresh #34 = [internal] fresh #35)
                                                                                   if let [internal] [std] find_cycle #1.x @9:21 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.y @9:21 = [internal] [std] find_cycle.hare #1 in (|([internal] [std] find_cycle #1.x @9:21 - [internal] [std] find_cycle #1.y @9:21)| < 1.0e-6) then:
                                                                                     block:
-                                                                                      set `[internal] [std] find_cycle #1` := (True, ([internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1))
+                                                                                      set `[internal] [std] find_cycle #1` := (True, [internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1)
                                                                                   else:
                                                                                     no-op
                                                                           else:
@@ -525,9 +525,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                 block:
                                                   let `[internal] find_multiplier.found #0` = (1st [internal] tuple #2) in:
                                                     block:
-                                                      let `[internal] find_multiplier.z #0` = (1st (2nd [internal] tuple #2)) in:
+                                                      let `[internal] find_multiplier.z #0` = (2nd [internal] tuple #2) in:
                                                         block:
-                                                          let `[internal] find_multiplier.period #0` = (2nd (2nd [internal] tuple #2)) in:
+                                                          let `[internal] find_multiplier.period #0` = (3rd [internal] tuple #2) in:
                                                             block:
                                                               let `[internal] find_multiplier.μ #0` = 0:R:C in:
                                                                 block:
@@ -597,7 +597,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
           let `μ` = ([internal] x:C + (0.0 :+ 1.0 * [internal] y:C)) in:
             let `pixel_size` = [internal] dx in:
               block:
-                set `color` := if (1:R < |μ|) then Color 0 0 0 else let [internal] multiplier_color.μ #0 = μ in let #hue-arg = (((1:R + (arg([internal] multiplier_color.μ #0) / 3.141592653589793)) / 2:R), (1:R, (1:R - (0.9 * |[internal] multiplier_color.μ #0|)))) in let #hue-parts = ((6.0 * ((1st #hue-arg) mod 1.0)), (if ((1st (2nd #hue-arg)) < 0.0) then 0.0 else if (1.0 < (1st (2nd #hue-arg))) then 1.0 else (1st (2nd #hue-arg)), if ((2nd (2nd #hue-arg)) < 0.0) then 0.0 else if (1.0 < (2nd (2nd #hue-arg))) then 1.0 else (2nd (2nd #hue-arg)))) in rgb(((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((|((1st #hue-parts) - 3.0)| - 1.0) < 0.0) then 0.0 else if (1.0 < (|((1st #hue-parts) - 3.0)| - 1.0)) then 1.0 else (|((1st #hue-parts) - 3.0)| - 1.0) - (1.0 / 2.0)))), ((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((2.0 - |((1st #hue-parts) - 2.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 2.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 2.0)|) - (1.0 / 2.0)))), ((2nd (2nd #hue-parts)) + (((1.0 - |((2.0 * (2nd (2nd #hue-parts))) - 1.0)|) * (1st (2nd #hue-parts))) * (if ((2.0 - |((1st #hue-parts) - 4.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 4.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 4.0)|) - (1.0 / 2.0)))))
+                set `color` := if (1:R < |μ|) then Color 0 0 0 else let [internal] multiplier_color.μ #0 = μ in let #hue-arg = (((1:R + (arg([internal] multiplier_color.μ #0) / 3.141592653589793)) / 2:R), 1:R, (1:R - (0.9 * |[internal] multiplier_color.μ #0|))) in let #hue-parts = ((6.0 * ((1st #hue-arg) mod 1.0)), if ((2nd #hue-arg) < 0.0) then 0.0 else if (1.0 < (2nd #hue-arg)) then 1.0 else (2nd #hue-arg), if ((3rd #hue-arg) < 0.0) then 0.0 else if (1.0 < (3rd #hue-arg)) then 1.0 else (3rd #hue-arg)) in rgb(((3rd #hue-parts) + (((1.0 - |((2.0 * (3rd #hue-parts)) - 1.0)|) * (2nd #hue-parts)) * (if ((|((1st #hue-parts) - 3.0)| - 1.0) < 0.0) then 0.0 else if (1.0 < (|((1st #hue-parts) - 3.0)| - 1.0)) then 1.0 else (|((1st #hue-parts) - 3.0)| - 1.0) - (1.0 / 2.0)))), ((3rd #hue-parts) + (((1.0 - |((2.0 * (3rd #hue-parts)) - 1.0)|) * (2nd #hue-parts)) * (if ((2.0 - |((1st #hue-parts) - 2.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 2.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 2.0)|) - (1.0 / 2.0)))), ((3rd #hue-parts) + (((1.0 - |((2.0 * (3rd #hue-parts)) - 1.0)|) * (2nd #hue-parts)) * (if ((2.0 - |((1st #hue-parts) - 4.0)|) < 0.0) then 0.0 else if (1.0 < (2.0 - |((1st #hue-parts) - 4.0)|)) then 1.0 else (2.0 - |((1st #hue-parts) - 4.0)|) - (1.0 / 2.0)))))
 
 
 --- tool overlay

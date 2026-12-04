@@ -105,7 +105,7 @@ loadArg t = do
     RealType -> var LReal "R" (real 0) 2
     ComplexType -> var LComplex "C" ("C(" ++ real 0 ++ ", " ++ real 2 ++ ")") 4
     ColorType -> var LColor "vec3u" ("vec3u(" ++ w 0 ++ " & 255u, (" ++ w 0 ++ " >> 8u) & 255u, (" ++ w 0 ++ " >> 16u) & 255u)") 1
-    PairType a b -> LPair <$> loadArg a <*> loadArg b
+    TupleType ts -> LTuple <$> sequence (typeProxiesList loadArg ts)
     ListType i | Just _ <- elemWords i -> var LList "u32" (w 0) 1
     TableType _ i | Just _ <- elementSize i -> var LTable "u32" (w 0) 1
     _ -> pure (LNone (typeName t))
@@ -147,7 +147,7 @@ slotSize = \case
   RealType -> 2
   ComplexType -> 4
   ColorType -> 1
-  PairType a b -> slotSize a + slotSize b
+  TupleType ts -> sum (typeProxiesList slotSize ts)
   ListType i | Just _ <- elemWords i -> 1
   TableType _ i | Just _ <- elementSize i -> 1
   _ -> 0
@@ -167,7 +167,7 @@ slotOf p t v = case t of
   ComplexType -> let a :+ b = v in pure (realWords p a ++ realWords p b)
   ColorType -> let (r, g, b) = colorToRGB v
                in pure [fromIntegral r + 256 * fromIntegral g + 65536 * fromIntegral b]
-  PairType a b -> (++) <$> slotOf p a (fst v) <*> slotOf p b (snd v)
+  TupleType ts -> concat <$> sequence (valueParts (slotOf p) ts v)
   -- (a list's elements are as its slots would be; in args, its address
   -- has the top bit set)
   ListType i | Just _ <- elemWords i -> case v of
@@ -221,7 +221,7 @@ blockParams p (w, h) subsamples (ox, oy) (x0, y0) (dx, dy) (px, py) =
 holdsList :: TypeProxy t -> Bool
 holdsList = \case
   ListType _ -> True
-  PairType a b -> holdsList a || holdsList b
+  TupleType ts -> or (typeProxiesList holdsList ts)
   _ -> False
 
 typeName :: TypeProxy t -> String
@@ -382,9 +382,15 @@ value = indexedFold go'
 
       Const (Scalar t c) -> lift (constant t c)
 
-      PairV _ x y -> LPair <$> x <*> y
-      ProjV1 _ p -> p >>= \case { LPair a _ -> pure a; l -> lift (mismatch l) }
-      ProjV2 _ p -> p >>= \case { LPair _ b -> pure b; l -> lift (mismatch l) }
+      TupleV _ ps ->
+        let locs :: forall us. Parts CtxLoc env' us -> ReaderT (Context GLoc env') Gen [Loc]
+            locs PNil = pure []
+            locs (PCons x rest) = (:) <$> x <*> locs rest
+        in LTuple <$> locs ps
+      ProjV _ e p -> p >>= \case
+        LTuple ls | k < length ls -> pure (ls !! k)
+        l -> lift (mismatch l)
+        where k = partIndex e
 
       R2C r -> r >>= lift . force >>= \case
         LReal x -> lift (letOf LComplex ("C(" ++ x ++ ", ri(0))"))
@@ -393,7 +399,7 @@ value = indexedFold go'
         LInt x -> lift (letOf LReal ("ri(" ++ x ++ ")"))
         l -> lift (mismatch l)
       C2R2 z -> z >>= \case
-        LComplex c -> lift (LPair <$> letOf LReal (c ++ ".re") <*> letOf LReal (c ++ ".im"))
+        LComplex c -> lift ((\a b -> LTuple [a, b]) <$> letOf LReal (c ++ ".re") <*> letOf LReal (c ++ ".im"))
         l -> lift (mismatch l)
       ReC z -> z >>= \case { LComplex c -> lift (letOf LReal (c ++ ".re")); l -> lift (mismatch l) }
       ImC z -> z >>= \case { LComplex c -> lift (letOf LReal (c ++ ".im")); l -> lift (mismatch l) }
@@ -592,7 +598,7 @@ copied = force >=> \case
   -- (whoever holds the copy shares the list: see listAppend)
   LList a -> letOf LList a <* emit ("lshare(" ++ a ++ ");")
   LTable a -> letOf LTable a
-  LPair a b -> LPair <$> copied a <*> copied b
+  LTuple ls -> LTuple <$> traverse copied ls
   LNone what -> unsupported what
   l -> mismatch l   -- (LAbsC, LRange: made by force)
 
@@ -670,7 +676,7 @@ constant t c = case t of
   ColorType -> do
     let (r, g, b) = colorToRGB c
     letOf LColor ("vec3u(" ++ show r ++ "u, " ++ show g ++ "u, " ++ show b ++ "u)")
-  PairType t1 t2 -> let (x, y) = c in LPair <$> constant t1 x <*> constant t2 y
+  TupleType ts -> LTuple <$> sequence (valueParts constant ts c)
   _ -> unsupported (typeName t)
   where
     real x = do
@@ -690,12 +696,10 @@ equal t a0 b0 = force a0 >>= \a -> force b0 >>= \b -> case (t, a, b) of
   (RealType, LReal p, LReal q) -> letOf LBool (call "req" p q)
   (ComplexType, LComplex p, LComplex q) -> letOf LBool (call "ceq" p q)
   (ColorType, LColor p, LColor q) -> letOf LBool ("all(" ++ p ++ " == " ++ q ++ ")")
-  (PairType t1 t2, LPair x1 x2, LPair y1 y2) -> do
-    c1 <- equal t1 x1 y1
-    c2 <- equal t2 x2 y2
-    case (c1, c2) of
-      (LBool p, LBool q) -> letOf LBool (p ++ " && " ++ q)
-      _ -> mismatch c1
+  (TupleType ts, LTuple xs, LTuple ys) -> do
+    cs <- sequence (zipWith3 (\(SomeType t') x y -> equal t' x y) (typeProxiesList SomeType ts) xs ys)
+    bools <- forM cs $ \case { LBool p -> pure p; c -> mismatch c }
+    letOf LBool (if null bools then "true" else intercalate " && " bools)
   _ -> unsupported ("comparing values of type " ++ showType t)
 
 -- | Inequality: for real numbers, "ordered and unequal", as the CPU's
@@ -707,10 +711,8 @@ notEqual t a0 b0 = force a0 >>= \a -> force b0 >>= \b -> case (t, a, b) of
   (RealType, LReal p, LReal q) -> letOf LBool (call "rne" p q)
   (ComplexType, LComplex p, LComplex q) -> letOf LBool (call "cne" p q)
   (ColorType, LColor p, LColor q) -> letOf LBool ("any(" ++ p ++ " != " ++ q ++ ")")
-  (PairType t1 t2, LPair x1 x2, LPair y1 y2) -> do
-    c1 <- notEqual t1 x1 y1
-    c2 <- notEqual t2 x2 y2
-    case (c1, c2) of
-      (LBool p, LBool q) -> letOf LBool (p ++ " || " ++ q)
-      _ -> mismatch c1
+  (TupleType ts, LTuple xs, LTuple ys) -> do
+    cs <- sequence (zipWith3 (\(SomeType t') x y -> notEqual t' x y) (typeProxiesList SomeType ts) xs ys)
+    bools <- forM cs $ \case { LBool p -> pure p; c -> mismatch c }
+    letOf LBool (if null bools then "false" else intercalate " || " bools)
   _ -> unsupported ("comparing values of type " ++ showType t)

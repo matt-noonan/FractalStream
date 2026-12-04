@@ -83,8 +83,11 @@ buildValue getExtern arena = indexedFold go'
                          (C.int8 (fromIntegral g))
                          (C.int8 (fromIntegral b)))
 
-      Const (Scalar (PairType t1 t2) (x,y)) ->
-        PairOp <$> go @env' (Const (Scalar t1 x)) <*> go @env' (Const (Scalar t2 y))
+      Const (Scalar (TupleType ts) xs) ->
+        let consts :: forall us. TypeProxies us -> HTuple us -> ReaderT (Context OperandPtr env') m (OpParts us)
+            consts TNil HNil = pure ONil
+            consts (TCons t1 rest) (HCons x xs') = OCons <$> go @env' (Const (Scalar t1 x)) <*> consts rest xs'
+        in TupleOp <$> consts ts xs
 
       Const (Scalar TextType str) -> lift (textLiteral arena str)
 
@@ -223,7 +226,7 @@ buildValue getExtern arena = indexedFold go'
 
       R2C r -> r <&> \case { RealOp    x -> ComplexOp x (C.double 0.0) }
       I2R i -> i >>= \case { IntegerOp x -> RealOp <$> sitofp x AST.double }
-      C2R2 z -> z <&> \case { ComplexOp x y -> PairOp (RealOp x) (RealOp y) }
+      C2R2 z -> z <&> \case { ComplexOp x y -> TupleOp (OCons (RealOp x) (OCons (RealOp y) ONil)) }
       ToText ty mx -> case asTextFormat arena of
         Nothing -> throwError "Text can only be computed in tool scripts"
         Just fmt -> do
@@ -238,9 +241,12 @@ buildValue getExtern arena = indexedFold go'
       ReC z -> z <&> \case { ComplexOp x _ -> RealOp x }
       ImC z -> z <&> \case { ComplexOp _ y -> RealOp y }
 
-      PairV _ x y -> PairOp <$> x <*> y
-      ProjV1 _ p  -> p <&> \case { PairOp x _ -> x }
-      ProjV2 _ p  -> p <&> \case { PairOp _ y -> y }
+      TupleV _ ps ->
+        let parts :: forall us. Parts (CtxOp m) env' us -> ReaderT (Context OperandPtr env') m (OpParts us)
+            parts PNil = pure ONil
+            parts (PCons x rest) = OCons <$> x <*> parts rest
+        in TupleOp <$> parts ps
+      ProjV _ e p -> p <&> \case { TupleOp ps -> opPart e ps }
 
       Autocolor mode n mp -> case asAutocolor arena of
         Nothing -> throwError "`autocolor` can't be used here"
@@ -334,11 +340,14 @@ buildValue getExtern arena = indexedFold go'
            cY <- fcmp P.OEQ lhsY rhsY
            BooleanOp <$> I.and cX cY
 
-      Eql (PairType t1 t2) x y -> ((,) <$> x <*> y) >>= \case
-          (PairOp x1 x2, PairOp y1 y2) -> do
-            c1 <- getBooleanOp <$> go @env' (Eql t1 (pure x1) (pure y1))
-            c2 <- getBooleanOp <$> go @env' (Eql t2 (pure x2) (pure y2))
-            BooleanOp <$> I.and c1 c2
+      Eql (TupleType ts) x y -> ((,) <$> x <*> y) >>= \case
+          (TupleOp xs, TupleOp ys) ->
+            let eqs :: forall us. TypeProxies us -> OpParts us -> OpParts us -> ReaderT (Context OperandPtr env') m Operand
+                eqs TNil ONil ONil = pure (C.bit 1)
+                eqs (TCons t1 rest) (OCons a as) (OCons b bs) = do
+                  c <- getBooleanOp <$> go @env' (Eql t1 (pure a) (pure b))
+                  I.and c =<< eqs rest as bs
+            in BooleanOp <$> eqs ts xs ys
 
       Eql ColorType x y -> ((,) <$> x <*> y) >>= \case
           (ColorOp r g b, ColorOp r' g' b') -> do
@@ -370,11 +379,14 @@ buildValue getExtern arena = indexedFold go'
              cY <- fcmp P.ONE lhsY rhsY
              BooleanOp <$> I.or cX cY
 
-      NEq (PairType t1 t2) x y -> ((,) <$> x <*> y) >>= \case
-           (PairOp x1 x2, PairOp y1 y2) -> do
-             c1 <- getBooleanOp <$> go @env' (NEq t1 (pure x1) (pure y1))
-             c2 <- getBooleanOp <$> go @env' (NEq t2 (pure x2) (pure y2))
-             BooleanOp <$> I.or c1 c2
+      NEq (TupleType ts) x y -> ((,) <$> x <*> y) >>= \case
+           (TupleOp xs, TupleOp ys) ->
+             let nes :: forall us. TypeProxies us -> OpParts us -> OpParts us -> ReaderT (Context OperandPtr env') m Operand
+                 nes TNil ONil ONil = pure (C.bit 0)
+                 nes (TCons t1 rest) (OCons a as) (OCons b bs) = do
+                   c <- getBooleanOp <$> go @env' (NEq t1 (pure a) (pure b))
+                   I.or c =<< nes rest as bs
+             in BooleanOp <$> nes ts xs ys
 
       NEq ColorType x y -> ((,) <$> x <*> y) >>= \case
            (ColorOp r g b, ColorOp r' g' b') -> do
@@ -1161,9 +1173,13 @@ mergeBranches ty (a, aEnd) (b, bEnd) = case ty of
   -- so either branch's can be the result)
   ListType _ -> case (a, b) of (ListOp x, ListOp y) -> ListOp <$> merge x y
   TableType{} -> case (a, b) of (TableOp x, TableOp y) -> TableOp <$> merge x y
-  PairType t1 t2 -> case (a, b) of
-    (PairOp x1 x2, PairOp y1 y2) ->
-      PairOp <$> mergeBranches t1 (x1, aEnd) (y1, bEnd) <*> mergeBranches t2 (x2, aEnd) (y2, bEnd)
+  TupleType ts -> case (a, b) of
+    (TupleOp xs, TupleOp ys) ->
+      let merges :: forall us. TypeProxies us -> OpParts us -> OpParts us -> m (OpParts us)
+          merges TNil ONil ONil = pure ONil
+          merges (TCons t1 rest) (OCons x xs') (OCons y ys') =
+            OCons <$> mergeBranches t1 (x, aEnd) (y, bEnd) <*> merges rest xs' ys'
+      in TupleOp <$> merges ts xs ys
   _ -> throwError ("In an if/then/else expression, the LLVM backend cannot handle the type "
                    ++ showType ty)
   where

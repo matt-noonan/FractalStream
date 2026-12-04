@@ -67,10 +67,10 @@ data LatticeSpec = LatticeSpec
 latticeSpec :: Coordinate -> ParsedValue -> Maybe ParsedValue -> Either String LatticeSpec
 latticeSpec coord periods mcenter = case coord of
   ComplexCoordinate _ -> case periods of
-    Syn _ (EPair a b) -> Right (LatticeSpec a b (center "0") ComplexT)
+    Syn _ (ETuple [a, b]) -> Right (LatticeSpec a b (center "0") ComplexT)
     tau -> Right (LatticeSpec (literal "1") tau (center "0") ComplexT)
   RealCoordinates _ _ -> case periods of
-    Syn _ (EPair a b) -> Right (LatticeSpec a b (center "(0, 0)") (Pair RealT RealT))
+    Syn _ (ETuple [a, b]) -> Right (LatticeSpec a b (center "(0, 0)") (TupleT [RealT, RealT]))
     _ -> Left "A real viewer is `modulo the lattice` of a pair of vectors, like `modulo the lattice ((1, 0), (0, 1))`."
   where
     center dflt = fromMaybe (literal dflt) mcenter

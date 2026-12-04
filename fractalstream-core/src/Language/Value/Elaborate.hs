@@ -14,6 +14,7 @@ import FractalStream.Prelude
 import qualified Data.Map as Map
 
 import Language.Value
+import Data.Indexed.Functor (FIX)
 import Language.Value.Syntax
 import Language.Value.Builtins
 import qualified GHC.TypeNats as TN
@@ -55,7 +56,7 @@ convert sr from to v = case sameHaskellType from to of
     (IntegerType, TextType)    -> pure (ToText from v)
     (RealType,    TextType)    -> pure (ToText from v)
     (ComplexType, TextType)    -> pure (ToText from v)
-    (ComplexType, PairType RealType RealType) -> pure (C2R2 v)
+    (ComplexType, Pair2Type RealType RealType) -> pure (C2R2 v)
     _ -> inconsistent sr
 
 inconsistent :: SourceRange -> TC a
@@ -85,8 +86,8 @@ elabOwn t (Syn (sr, _) node) = case node of
 
   EITE c yes no -> ITE t <$> el BooleanType c <*> el t yes <*> el t no
 
-  EPair x y -> case t of
-    PairType t1 t2 -> PairV t <$> el t1 x <*> el t2 y
+  ETuple xs -> case t of
+    TupleType ts -> TupleV t <$> parts ts xs
     _ -> inconsistent sr
 
   EList xs -> case t of
@@ -265,12 +266,11 @@ elabOwn t (Syn (sr, _) node) = case node of
 
   EWiden _ x -> el t x
 
-  -- (typing makes every `projK` some 'EProj's)
+  -- (typing makes every `projK` an 'EProj')
   ETupleProj{} -> throwError (Internal (Advice sr "unexpanded tuple projection"))
-  EProj isSecond x -> withType (exprType x) $ \pt -> case pt of
-    PairType t1 t2
-      | isSecond  -> same sr t t2 (ProjV2 pt <$> el pt x)
-      | otherwise -> same sr t t1 (ProjV1 pt <$> el pt x)
+  EProj k _ x -> withType (exprType x) $ \pt -> case pt of
+    TupleType ts -> fromMaybe (inconsistent sr) $ withElem ts k $ \e et ->
+      same sr t et (ProjV pt e <$> el pt x)
     _ -> inconsistent sr
 
   EAdvice{} -> inconsistent sr
@@ -289,6 +289,13 @@ elabOwn t (Syn (sr, _) node) = case node of
   where
     el :: forall u. TypeProxy u -> TExpr -> TC (Value '(env, u))
     el = elaborate
+
+    -- (a tuple's parts, at their types)
+    parts :: forall ts. TypeProxies ts -> [TExpr] -> TC (Parts (FIX ValueF) env ts)
+    parts ts xs = case (ts, xs) of
+      (TNil, []) -> pure PNil
+      (TCons pt rest, x : more) -> PCons <$> el pt x <*> parts rest more
+      _ -> inconsistent sr
 
     -- integers are compared as integers, anything else as real numbers
     lessThan :: TExpr -> TExpr -> TC (Value '(env, 'BooleanT))
@@ -345,7 +352,7 @@ withBinder sr n _ k = case someSymbolVal n of
 
 data HueModel = HSV | HSL
 
-type HueTriple = 'Pair 'RealT ('Pair 'RealT 'RealT)
+type HueTriple = 'TupleT '[ 'RealT, 'RealT, 'RealT ]
 type HueArgEnv env = '("#hue-arg", HueTriple) ': env
 type HuePartsEnv env = '("#hue-parts", HueTriple) ': HueArgEnv env
 
@@ -367,18 +374,16 @@ hueColor :: forall env
 hueColor sr model h s w = do
   let argName = Proxy @"#hue-arg"
       partsName = Proxy @"#hue-parts"
-      tripleType = PairType RealType (PairType RealType RealType)
-      first3 :: forall e. KnownEnvironment e
-             => Value '(e, HueTriple) -> Value '(e, 'RealT)
-      first3 = ProjV1 tripleType
-      second3, third3 :: forall e. KnownEnvironment e
-                      => Value '(e, HueTriple) -> Value '(e, 'RealT)
-      second3 = ProjV1 (PairType RealType RealType) . ProjV2 tripleType
-      third3 = ProjV2 (PairType RealType RealType) . ProjV2 tripleType
+      tripleType = TupleType (TCons RealType (TCons RealType (TCons RealType TNil)))
+      first3, second3, third3 :: forall e. KnownEnvironment e
+                              => Value '(e, HueTriple) -> Value '(e, 'RealT)
+      first3 = ProjV tripleType Here
+      second3 = ProjV tripleType (There Here)
+      third3 = ProjV tripleType (There (There Here))
       triple :: forall e. KnownEnvironment e
              => Value '(e, 'RealT) -> Value '(e, 'RealT) -> Value '(e, 'RealT)
              -> Value '(e, HueTriple)
-      triple a b c = PairV tripleType a (PairV (PairType RealType RealType) b c)
+      triple a b c = TupleV tripleType (PCons a (PCons b (PCons c PNil)))
       clamp01 :: forall e. KnownEnvironment e => Value '(e, 'RealT) -> Value '(e, 'RealT)
       clamp01 x = ITE RealType (LTF x 0) 0 (ITE RealType (LTF 1 x) 1 x)
   case lookupEnv' argName (envProxy (Proxy @env)) of

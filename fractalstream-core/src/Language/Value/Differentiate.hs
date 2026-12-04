@@ -146,8 +146,12 @@ differentiatePair env te@(Syn (sr, ty) node)
       EUn OpNeg a -> both (neg sr) <$> d a
 
       -- (tuples, part by part)
-      EPair a b -> lift2 a b (\da db -> Syn sr (EPair da db)) <$> d a <*> d b
-      EProj isSecond p -> both (Syn sr . EProj isSecond) <$> d p
+      ETuple xs -> do
+        ds <- traverse d xs
+        pure ( Syn sr (ETuple (map fst ds))
+             , if all (isNothing . snd) ds then Nothing
+               else Just (Syn sr (ETuple [ fromMaybe (zerosOf sr (exprType x')) mb | (x', (_, mb)) <- zip xs ds ])) )
+      EProj k n p -> both (Syn sr . EProj k n) <$> d p
       ETupleProj k p -> both (Syn sr . ETupleProj k) <$> d p
 
       -- |u| = (u ū)^(1/2), and 0 where u is (where it has no derivative)
@@ -263,7 +267,7 @@ u = fmap fst
 -- | Zero, in the shape of a type: a 0 for each number in a tuple.
 zerosOf :: SourceRange -> FSType -> Expr
 zerosOf sr = \case
-  Pair a b -> Syn sr (EPair (zerosOf sr a) (zerosOf sr b))
+  TupleT ts -> Syn sr (ETuple (map (zerosOf sr) ts))
   _ -> zero sr
 
 -- | Whether an expression takes a part of the named variable (which is
@@ -272,7 +276,7 @@ projects :: String -> Expr -> Bool
 projects p = go
   where
     go (Syn _ node) = case node of
-      EProj _ (Syn _ (EVar n)) | n == p -> True
+      EProj _ _ (Syn _ (EVar n)) | n == p -> True
       ETupleProj _ (Syn _ (EVar n)) | n == p -> True
       ELet m v _ | m == p -> go v
       _ -> any go node
@@ -319,9 +323,9 @@ boundFree (Syn _ node) = case node of
   ELet n v b -> boundFree v <> Set.delete n (boundFree b)
   _ -> foldMap boundFree node
 
--- | @a + b@ and @a k@, part by part where @a@ and @b@ are pairs (a
--- function's derivative, where the function gives a pair, as a tuple
--- assignment's does): the language has no arithmetic on pairs.
+-- | @a + b@ and @a k@, part by part where @a@ and @b@ are tuples written
+-- out (a function's derivative, where the function gives a tuple, as a
+-- tuple assignment's does).
 --
 -- (Both are derivatives of the same body, so a binding one has at its top
 -- may be in the other too, further in: a quotient's divisor, by the same
@@ -329,7 +333,7 @@ boundFree (Syn _ node) = case node of
 -- the other one, too: see 'dropRebinding'.)
 addParts :: SourceRange -> Expr -> Expr -> Expr
 addParts sr a b = case (a, b) of
-  (Syn psr (EPair a1 a2), Syn _ (EPair b1 b2)) -> Syn psr (EPair (addParts sr a1 b1) (addParts sr a2 b2))
+  (Syn psr (ETuple as), Syn _ (ETuple bs)) | length as == length bs -> Syn psr (ETuple (zipWith (addParts sr) as bs))
   -- (both from the same function body: the same binding, once)
   (Syn lsr (ELet n v a'), Syn _ (ELet m _ b')) | n == m ->
     Syn lsr (ELet n v (addParts sr (dropRebinding n v a') (dropRebinding n v b')))
@@ -339,7 +343,7 @@ addParts sr a b = case (a, b) of
 
 scaleParts :: SourceRange -> Expr -> Expr -> Expr
 scaleParts sr a k = case a of
-  Syn psr (EPair a1 a2) -> Syn psr (EPair (scaleParts sr a1 k) (scaleParts sr a2 k))
+  Syn psr (ETuple as) -> Syn psr (ETuple (map (\a' -> scaleParts sr a' k) as))
   Syn lsr (ELet n v a') -> Syn lsr (ELet n v (scaleParts sr a' (dropRebinding n v k)))
   _ -> mul sr a k
 
@@ -411,7 +415,7 @@ zero sr = int sr 0
 -- | Whether an expression is a derivative's zero: 0, or a tuple of them.
 isZero :: Expr -> Bool
 isZero = \case
-  Syn _ (EPair a b) -> isZero a && isZero b
+  Syn _ (ETuple xs) -> all isZero xs
   e -> isInt 0 e
 one sr = int sr 1
 

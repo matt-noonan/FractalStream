@@ -315,12 +315,12 @@ codeStatementsGrammar CommonDefs{..} = mdo
   upTo <- rule (lit "up" *> token ToKeyword *> value <* token TimesKeyword)
 
   -- What a tuple assignment assigns to: a variable, or two or more
-  -- patterns in parentheses, nesting to the right as pairs do.
+  -- patterns in parentheses (a tuple's parts).
   patternAtom <- rule $
         withSourceRange ((\n sr -> PVar sr n) <$> ident)
     <|> (token OpenParen *> patternTuple <* token CloseParen)
   patternTuple <- rule $
-    withSourceRange ((\p ps sr -> nestPattern sr p ps)
+    withSourceRange ((\p ps sr -> PTuple sr (p : ps))
                        <$> patternAtom <*> some (token Comma *> patternAtom))
   -- a tuple of targets, with or without its parentheses:
   -- `x, y <- ...` or `(x, y) <- ...`
@@ -497,9 +497,3 @@ node = withSourceRange . fmap (flip Stmt)
 draw :: Prod r DrawStmt -> Prod r ParsedCode
 draw = node . fmap SDraw
 
--- | A tuple of patterns, nesting to the right: @(a, b, c)@ is
--- @(a, (b, c))@.
-nestPattern :: SourceRange -> Pattern -> [Pattern] -> Pattern
-nestPattern sr p = \case
-  [] -> p
-  q : qs -> PTuple sr p (nestPattern sr q qs)

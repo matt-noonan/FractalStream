@@ -131,7 +131,7 @@ previousItems sr item list body = do
     let byVar = Map.fromList ((item, prevItem) : renames)
         rename = \case
           PVar r n -> PVar r (Map.findWithDefault n n byVar)
-          PTuple r a b -> PTuple r (rename a) (rename b)
+          PTuple r ps -> PTuple r (map rename ps)
         rewrite (Syn r node) = case node of
           EUn OpPrevious (Syn _ (EVar v)) | Just p <- Map.lookup v byVar -> Syn r (EVar p)
           _ -> Syn r (rewrite <$> node)
@@ -243,7 +243,7 @@ mapStmtRanges g = runIdentity . mapStmtExprs (pure . fmap g) . stmts
       other -> other
     pat = \case
       PVar r n -> PVar (g r) n
-      PTuple r a b -> PTuple (g r) (pat a) (pat b)
+      PTuple r ps -> PTuple (g r) (map pat ps)
 
 -- | Apply a function to every expression in a statement.
 mapStmtExprs :: Monad m => (Expr -> m Expr) -> Stmt -> m Stmt

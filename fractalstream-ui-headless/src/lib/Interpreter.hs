@@ -49,7 +49,7 @@ import Language.Environment
   , FoundBinding(..), lookupSomeContextByName
   , KnownEnvironment, EnvironmentProxy, contextToEnv, withEnvironment
   )
-import Language.Type (TypeProxy(..), FSType(..), HaskellType, SomeType(..), KnownType, withKnownType, toUserString)
+import Language.Type (TypeProxy(..), FSType(..), HaskellType, SomeType(..), KnownType, withKnownType, withTypes, toUserString, HomPointT, pattern Pair2Type)
 import Language.Code.Projective (lowerValueAt)
 import Language.Value.Typing (strictTypeEnv, synth, typeEnvOf)
 import Language.Value.Syntax (exprType)
@@ -59,6 +59,7 @@ import Language.Value (Value)
 import Language.Value.Typecheck (ParsedValue, atType)
 import Language.Value.Evaluator (evaluate)
 import Language.Typecheck (TC(..))
+import Language.Draw (homPair)
 
 import Data.DynamicValue (getDynamic, setValue', dyn, source)
 
@@ -521,9 +522,9 @@ resolveEventPoint viewer pt = getDynamic (vView viewer) <&> \case
   SphereView | ComplexPoint pz <- pt ->
     case lowerValueAt (strictTypeEnv mempty) ExtComplexT pz >>= \e -> atType e homT of
       TC (Left e) -> Left (unlines (pp e))
-      TC (Right v) -> Right (evaluate (v :: Value '( '[], 'Pair 'ComplexT 'ComplexT)) EmptyContext)
+      TC (Right v) -> Right (homPair (evaluate (v :: Value '( '[], HomPointT)) EmptyContext))
   _ -> E.planePoint <$> resolvePoint pt
-  where homT = PairType ComplexType ComplexType
+  where homT = Pair2Type ComplexType ComplexType
 
 resolvePoint :: Point -> Either String (Double, Double)
 resolvePoint (CartesianPoint px py) = (,) <$> resolveReal px <*> resolveReal py
@@ -563,10 +564,7 @@ printableType = \case
   ComplexT -> Just (SomeType ComplexType)
   ColorT   -> Just (SomeType ColorType)
   TextT    -> Just (SomeType TextType)
-  Pair a b -> do
-    SomeType ta <- printableType a
-    SomeType tb <- printableType b
-    withKnownType ta (withKnownType tb (Just (SomeType (PairType ta tb))))
+  TupleT ts | all (isJust . printableType) ts -> withTypes ts (Just . SomeType . TupleType)
   ListT a  -> do
     SomeType ta <- printableType a
     withKnownType ta (Just (SomeType (ListType ta)))

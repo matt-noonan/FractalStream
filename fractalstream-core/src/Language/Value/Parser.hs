@@ -230,7 +230,7 @@ typeGrammar = mdo
     (TableT <$> (token (Identifier "Table") *> dimension) <*> (token (Identifier "of") *> tableElementType))
 
   tableElementType <- ruleChoice
-    [ Pair <$> (tableScalar <* (token (Identifier "x") <|> token Times)) <*> tableElementType
+    [ (\a as -> TupleT (a : as)) <$> tableScalar <*> some ((token (Identifier "x") <|> token Times) *> tableScalar)
     , tableScalar
     ]
 
@@ -252,7 +252,7 @@ typeGrammar = mdo
 
   productType <- ruleChoice
     -- `R x C`, or `R × C` (× is the times sign, which `*` also is)
-    [ Pair <$> (baseType <* (token (Identifier "x") <|> token Times)) <*> productType
+    [ (\a as -> TupleT (a : as)) <$> baseType <*> some ((token (Identifier "x") <|> token Times) *> baseType)
     , baseType
     ]
 
@@ -300,11 +300,11 @@ argumentGrammarWithFunctions funs own = (\(_, _, a) -> a) <$> valueAndArithGramm
 -- functions and constants, and grouping parentheses\/braces at any depth
 -- (so e.g. @e^(2 pi i / 5)@ still works) -- deliberately missing two
 -- things 'valueGrammar' has: comparisons\/booleans (not
--- meaningful for a bare numeric value), and 'Pair's\/'List's. The latter
+-- meaningful for a bare numeric value), and tuples\/lists. The latter
 -- is what makes this safe to offer as an unparenthesized alternative
 -- alongside a @(expr, expr)@ Cartesian-pair syntax without introducing a
 -- grammar ambiguity: this whole family is closed under "never builds a
--- 'Pair'" -- its own grouping-paren alternative recurses back into this
+-- tuple" -- its own grouping-paren alternative recurses back into this
 -- same family rather than out to the shared, pair-including 'toplevel'
 -- -- so @(expr, expr)@ can only ever be read as a Cartesian pair, never
 -- also as this grammar's own grouped expression. Used by "Scenario"'s
@@ -342,12 +342,12 @@ valueAndArithGrammar funs own = mdo
   -- (an if/then/else is a tuple's item, below: see `ifItem`)
   ite <- ruleChoice [ scalar ]
 
-  -- (a list is one of a pair's alternatives, below, as the last item of a
+  -- (a list is one of a tuple's alternatives, below, as an item of a
   -- tuple can be one: `f(1, [2, 3])`)
   scalar <- ruleChoice [ pair ]
 
   -- One item in a comma-separated list, like text(a, b, c) or [a, b, c]:
-  -- any expression except an unparenthesized pair, which would make
+  -- any expression except an unparenthesized tuple, which would make
   -- `a, b, c` ambiguous.
   argument <- ruleChoice
     [ node (ECast <$> argumentIte <*> (token Colon *> typ))
@@ -376,13 +376,13 @@ valueAndArithGrammar funs own = mdo
   -- them are for ℙⁿ, which typing reports as not there yet)
   homogeneous <- rule (node (EHomogeneous <$> (token OpenBracket *> ((:) <$> arith <*> some (token Colon *> arith)) <* token CloseBracket)))
 
-  -- A pair's first part can't be an unparenthesized pair, so that tuples
-  -- nest to the right only (`a, b, c` is `a, (b, c)`). Any item can be an
+  -- A tuple's parts can't be unparenthesized tuples: `a, b, c` is a tuple
+  -- of three, and `a, (b, c)` one of two. Any part can be an
   -- if/then/else, whose branches can't be unparenthesized tuples:
   -- `if c then a else b, d` is `(if c then a else b), d`, and a tuple
   -- branch is written `if c then (a, b) else (d, e)`.
   pair <- ruleChoice
-    [ node (EPair <$> (tupleItem <* token Comma) <*> pair)
+    [ node (ETuple <$> tupleItems)
     , ifItem
     , pOrOpen
     , list
@@ -398,6 +398,13 @@ valueAndArithGrammar funs own = mdo
   pairItem <- ruleChoice [ list, pOr, pointIndex, sliceAll, funRef, builtinRef, lambda, compose ]
 
   tupleItem <- ruleChoice [ ifItem, pairItem, pOrOpen ]
+
+  -- (a tuple's parts: two or more)
+  tupleItems <- rule ((:) <$> (tupleItem <* token Comma) <*> tupleTail)
+  tupleTail <- ruleChoice
+    [ (:) <$> (tupleItem <* token Comma) <*> tupleTail
+    , (:[]) <$> tupleItem
+    ]
   ifItem <- ruleChoice
     [ node (EITE <$> (token If *> tupleItem)
                  <*> (token Then *> tupleItem)
@@ -459,7 +466,7 @@ valueAndArithGrammar funs own = mdo
   pointIndex <- rule (node (EPointIndex <$> (builtinWord "point" *> negated)))
   sliceAll <- rule (node (ESliceAll <$ token Times))
   -- `(point z, ...)`, for `T @ (point z, m) else v`
-  pointTuple <- rule (token OpenParen *> node (EPair <$> (pointIndex <* token Comma) <*> pair) <* token CloseParen)
+  pointTuple <- rule (token OpenParen *> node (ETuple <$> ((:) <$> (pointIndex <* token Comma) <*> tupleTail)) <* token CloseParen)
 
   -- `and`s and `or`s can each be chained, but not mixed without
   -- parentheses: `a and b or c` is accepted only to say so. (The mixed
@@ -896,7 +903,7 @@ valueAndArithGrammar funs own = mdo
   -- shared, pair\/list-including 'toplevel'. That keeps grouping parens
   -- usable at any depth (@e^(2 pi i / 5)@) while keeping this whole
   -- family -- including everything reachable through nested parens --
-  -- closed under "never builds a 'Pair' or 'List'", since nothing in it
+  -- closed under "never builds a tuple or a list", since nothing in it
   -- ever recurses back out to the shared 'toplevel'\/'pair' rules.
   ------------------------------------------------------
 

@@ -41,7 +41,7 @@ data Loc
   | LReal String      -- ^ R
   | LComplex String   -- ^ C
   | LColor String     -- ^ vec3u, a byte a channel
-  | LPair Loc Loc
+  | LTuple [Loc]     -- ^ a tuple: its parts
   | LList String      -- ^ u32: the list's address (see Backend.WGSL.Runtime)
   | LTable String     -- ^ u32: the table's descriptor (see Backend.WGSL.Runtime)
   | LNone String
@@ -163,7 +163,7 @@ force = \case
       , "}" ]
     emit "}"
     pure (LList h)
-  LPair a b -> LPair <$> force a <*> force b
+  LTuple ls -> LTuple <$> traverse force ls
   l -> pure l
 
 -- | A fresh @let@ holding an expression: its name.
@@ -176,7 +176,7 @@ letName e = do
 -- | Fresh @var@s shaped like a value (uninitialized).
 varLike :: Loc -> Gen Loc
 varLike = force >=> \case
-  LPair a b -> LPair <$> varLike a <*> varLike b
+  LTuple ls -> LTuple <$> traverse varLike ls
   LNone what -> pure (LNone what)
   l -> do
     v <- fresh
@@ -202,7 +202,7 @@ parts = \case
   LReal a -> [a]
   LComplex a -> [a]
   LColor a -> [a]
-  LPair a b -> parts a ++ parts b
+  LTuple ls -> concatMap parts ls
   LList a -> [a]
   LTable a -> [a]
   LNone _ -> []

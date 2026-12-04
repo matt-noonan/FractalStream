@@ -855,9 +855,9 @@ onTheSphere z mpx declared expanded body =
     mobius k = var ("[internal] sphere view " ++ [k])
     (ma, mb, mc, md) = (mobius 'a', mobius 'b', mobius 'c', mobius 'd')
     complex x = e (ECast x ComplexT)
-    point a b | expanded = e (EPair (complex a) (complex b))
+    point a b | expanded = e (ETuple [complex a, complex b])
               | otherwise = e (EHomogeneous [a, b])
-    pointT = if expanded then Pair ComplexT ComplexT else ExtComplexT
+    pointT = if expanded then TupleT [ComplexT, ComplexT] else ExtComplexT
     here = e (ECast (point (var ca) (var cb)) pointT)
     norm2 x = let m = e (EUn OpAbs x) in bin OpMul m m
     -- (a pixel's size on the sphere: the screen's, times the view's

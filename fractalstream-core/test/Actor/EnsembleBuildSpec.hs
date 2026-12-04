@@ -25,7 +25,7 @@ import Data.Color (red, blue)
 import Actor.Configuration (Configuration(..))
 import Actor.Event (runParsedToolScript)
 import Language.Environment (SomeContext(..), SomeContext'(..), Context(EmptyContext), EnvironmentProxy(..), contextToEnv)
-import Language.Type (TypeProxy(..))
+import Language.Type (TypeProxy(..), pattern Pair2Type, pattern Pair2)
 import Language.Value (SomeValue(..))
 import Language.Value.Evaluator (evaluateInContext)
 import Language.Code (pprintCode)
@@ -1036,11 +1036,11 @@ on refresh:
           tableNamed ens n = ensembleTables ens >>= \ts -> case [ v | (n', _, v) <- ts, n' == n ] of
             v : _ -> pure v
             [] -> fail ("no table named " ++ n)
-          pairT = PairType ComplexType IntegerType
+          pairT = Pair2Type ComplexType IntegerType
       Right ens <- buildEnsembleFromScript src
       Just t <- newTable pairT [2, 3, 2] (-1, 1) (0.5, 0.5)
       forM_ [ [j, k, l] | j <- [1, 2], k <- [1 .. 3], l <- [1, 2] ] $ \ixs -> let (j, k, l) = (ixs !! 0, ixs !! 1, ixs !! 2) in
-        writeCell pairT t ixs (fromIntegral j :+ fromIntegral k, fromIntegral l)
+        writeCell pairT t ixs (Pair2 (fromIntegral j :+ fromIntegral k) (fromIntegral l))
       Just b <- newTable BooleanType [3] (0, 0) (1, 1)
       _ <- writeCell BooleanType b [2] True
       tableNamed ens "T" >>= \v -> setValue' v t

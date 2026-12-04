@@ -5,6 +5,9 @@ module Backend.LLVM.Operand
   , OperandPtr
   , Op_
   , Op(..)
+  , OpParts(..)
+  , opPartsList
+  , opPart
   , PtrOp_
   , PtrOp(..)
   , getBooleanOp
@@ -22,7 +25,7 @@ module Backend.LLVM.Operand
   , nullI8Ptr
   , listElemStride
   , listElemBytes
-  , pairSecondOffset
+  , tupleOffsets
   , listSlot
   , listLength
   , listAlloc
@@ -74,7 +77,8 @@ data Op (t :: FSType) where
   RealOp    :: Operand -> Op 'RealT
   ComplexOp :: Operand -> Operand -> Op 'ComplexT
   ColorOp   :: Operand -> Operand -> Operand -> Op 'ColorT
-  PairOp    :: forall t1 t2. Op t1 -> Op t2 -> Op ('Pair t1 t2)
+  -- | A tuple: each part's operands.
+  TupleOp   :: forall ts. OpParts ts -> Op ('TupleT ts)
   -- | A list is a pointer to one block of memory (null = the empty list):
   --   bytes 0-3:  the length (i32; bytes 4-7 are padding)
   --   bytes 8+:   the elements, one every 'listElemStride' bytes.
@@ -89,6 +93,25 @@ data Op (t :: FSType) where
   TableOp   :: forall n t. Operand -> Op ('TableT n t)
 
 deriving instance (Show (Op t))
+
+-- | A tuple's parts' operands.
+data OpParts (ts :: [FSType]) where
+  ONil  :: OpParts '[]
+  OCons :: Op t -> OpParts ts -> OpParts (t ': ts)
+
+deriving instance (Show (OpParts ts))
+
+-- | One part's operand.
+opPart :: Elem t ts -> OpParts ts -> Op t
+opPart e ps = case e of
+  Here -> case ps of OCons x _ -> x
+  There e' -> case ps of OCons _ xs -> opPart e' xs
+
+-- | Each part's operand, as something not depending on its type.
+opPartsList :: (forall t. TypeProxy t -> Op t -> r) -> TypeProxies ts -> OpParts ts -> [r]
+opPartsList f = curry $ \case
+  (TNil, ONil) -> []
+  (TCons t ts, OCons x xs) -> f t x : opPartsList f ts xs
 
 newtype PtrOp t = PtrOp (Op t)
   deriving Show
@@ -126,9 +149,11 @@ storeOperand op (PtrOp ptrOp) = case (op, ptrOp) of
     store ptrR 0 r
     store ptrG 0 g
     store ptrB 0 b
-  (PairOp x y, PairOp ptrX ptrY) -> do
-    storeOperand x (PtrOp ptrX)
-    storeOperand y (PtrOp ptrY)
+  (TupleOp xs, TupleOp ptrs) -> go xs ptrs
+    where
+      go :: (MonadModuleBuilder m, MonadIRBuilder m, MonadError String m) => OpParts ts -> OpParts ts -> m ()
+      go ONil ONil = pure ()
+      go (OCons x rest) (OCons ptr ptrs') = storeOperand x (PtrOp ptr) >> go rest ptrs'
   (ListOp headPtr, ListOp ptrSlot) -> store ptrSlot 0 headPtr
   (TextOp v, TextOp ptr) -> store ptr 0 v
   (TableOp v, TableOp ptr) -> store ptr 0 v
@@ -153,7 +178,7 @@ detypeOperand _t = \case
     c1 <- insertValue c0 r [0]
     c2 <- insertValue c1 g [1]
     insertValue c2 b [2]
-  PairOp _op1 _op2 -> throwError "TODO: detypeOperand PairOp"
+  TupleOp _ -> throwError "TODO: detypeOperand TupleOp"
   ListOp headPtr -> pure headPtr
   TextOp op -> pure op
   TableOp op -> pure op
@@ -172,8 +197,11 @@ derefOperand (PtrOp ptrOp) = case ptrOp of
     ColorOp <$> load ptrR 0
             <*> load ptrG 0
             <*> load ptrB 0
-  PairOp t1 t2 ->
-    PairOp <$> derefOperand (PtrOp t1) <*> derefOperand (PtrOp t2)
+  TupleOp ptrs -> TupleOp <$> go ptrs
+    where
+      go :: (MonadModuleBuilder m, MonadIRBuilder m, MonadError String m) => OpParts ts -> m (OpParts ts)
+      go ONil = pure ONil
+      go (OCons ptr rest) = OCons <$> derefOperand (PtrOp ptr) <*> go rest
   ListOp ptrSlot -> ListOp <$> load ptrSlot 0
   TextOp ptr -> TextOp <$> load ptr 0
   TableOp ptr -> TableOp <$> load ptr 0
@@ -188,8 +216,7 @@ toLLVMType = \case
   RealType       -> AST.double
   ComplexType    -> AST.ptr (AST.ArrayType 2 AST.double)
   RationalType   -> AST.ptr (AST.ArrayType 2 AST.i32)
-  PairType t1 t2 -> AST.ptr (AST.StructureType False [ toLLVMType t1
-                                                      , toLLVMType t2 ])
+  TupleType ts   -> AST.ptr (AST.StructureType False (typeProxiesList toLLVMType ts))
   ColorType      -> AST.ptr (AST.ArrayType 3 AST.i8)
   ImageType      -> AST.i32
   -- A list is passed as an i8* pointing to its block (null = empty list).
@@ -205,8 +232,7 @@ toLLVMPtrType = \case
   RealType       -> AST.ptr AST.double
   ComplexType    -> AST.ptr (AST.ArrayType 2 AST.double)
   RationalType   -> AST.ptr (AST.ArrayType 2 AST.i32)
-  PairType t1 t2 -> AST.ptr (AST.StructureType False [ toLLVMType t1
-                                                      , toLLVMType t2 ])
+  TupleType ts   -> AST.ptr (AST.StructureType False (typeProxiesList toLLVMType ts))
   ColorType      -> AST.ptr (AST.ArrayType 3 AST.i8)
   ImageType      -> AST.ptr AST.i32
   -- A list slot holds a single i8* (the head pointer).
@@ -227,10 +253,13 @@ allocaOp = \case
   ColorType   -> PtrOp <$> (ColorOp <$> alloca AST.i8 Nothing 0
                                      <*> alloca AST.i8 Nothing 0
                                      <*> alloca AST.i8 Nothing 0)
-  PairType t1 t2 -> do
-    PtrOp ptr1 <- allocaOp t1
-    PtrOp ptr2 <- allocaOp t2
-    pure (PtrOp (PairOp ptr1 ptr2))
+  TupleType ts -> PtrOp . TupleOp <$> go ts
+    where
+      go :: (MonadModuleBuilder m, MonadIRBuilder m, MonadError String m) => TypeProxies ts -> m (OpParts ts)
+      go TNil = pure ONil
+      go (TCons t rest) = do
+        PtrOp ptr <- allocaOp t
+        OCons ptr <$> go rest
 
   ListType _ -> do
     -- Allocate a stack slot that holds an i8* (the head pointer).
@@ -273,15 +302,17 @@ typedOperandPtr t op = do
            TextType -> pure (PtrOp (TextOp op))
            ListType _ -> pure (PtrOp (ListOp op))
            TableType _ _ -> pure (PtrOp (TableOp op))
-           -- (a pair of parts each passed as a pointer: the struct holds
+           -- (a tuple of parts each passed as a pointer: the struct holds
            -- their pointers)
-           PairType t1 t2 -> do
+           TupleType ts -> do
              p <- load op 0
-             x1 <- extractValue p [0]
-             x2 <- extractValue p [1]
-             PtrOp a <- typedOperandPtr t1 x1
-             PtrOp b <- typedOperandPtr t2 x2
-             pure (PtrOp (PairOp a b))
+             let go :: (MonadModuleBuilder m, MonadIRBuilder m, MonadError String m) => Word32 -> TypeProxies ts -> m (OpParts ts)
+                 go _ TNil = pure ONil
+                 go k (TCons t' rest) = do
+                   x <- extractValue p [k]
+                   PtrOp a <- typedOperandPtr t' x
+                   OCons a <$> go (k + 1) rest
+             PtrOp . TupleOp <$> go 0 ts
            _ -> throwError "TODO: typedOperandPtr"
 
 typedOperand :: (MonadModuleBuilder m, MonadIRBuilder m, MonadError String m)
@@ -306,12 +337,14 @@ typedOperand t op = do
              ColorOp <$> extractValue c[0]
                      <*> extractValue c[1]
                      <*> extractValue c[2]
-           PairType t1 t2 -> do
+           TupleType ts -> do
              p <- load op 0
-             x1 <- extractValue p[0]
-             x2 <- extractValue p[1]
-             PairOp <$> typedOperand t1 x1
-                    <*> typedOperand t2 x2
+             let go :: (MonadModuleBuilder m, MonadIRBuilder m, MonadError String m) => Word32 -> TypeProxies ts -> m (OpParts ts)
+                 go _ TNil = pure ONil
+                 go k (TCons t' rest) = do
+                   x <- extractValue p [k]
+                   OCons <$> typedOperand t' x <*> go (k + 1) rest
+             TupleOp <$> go 0 ts
 
            -- The argument IS the head pointer; wrap it directly.
            ListType _ -> pure (ListOp op)
@@ -381,13 +414,16 @@ listElemBytes = \case
   ColorType    -> 3
   ListType _   -> 8   -- nested list: a head pointer
   TextType     -> 8   -- a pointer to a C string
-  PairType a b -> pairSecondOffset a + listElemBytes b
+  TupleType ts -> case typeProxiesList listElemBytes ts of
+    [] -> 0
+    sizes -> last (tupleOffsets ts) + last sizes
   _            -> 8   -- fallback for unsupported types
 
--- | Where a pair element's second component starts, relative to its first:
--- the first component's size, rounded up to 8-byte alignment.
-pairSecondOffset :: TypeProxy t -> Int
-pairSecondOffset = roundUp8 . listElemBytes
+-- | Where each part of a tuple element starts, relative to its first: each
+-- one after the one before, rounded up to 8-byte alignment (the layout of
+-- "Language.Table").
+tupleOffsets :: TypeProxies ts -> [Int]
+tupleOffsets ts = scanl (+) 0 (map roundUp8 (typeProxiesList listElemBytes ts))
 
 roundUp8 :: Int -> Int
 roundUp8 n = ((n + 7) `div` 8) * 8
@@ -433,9 +469,14 @@ loadElemAt t elemI8 =
     TextType -> do
       p <- bitcast elemI8 (AST.ptr (AST.ptr AST.i8))
       TextOp <$> load p 0
-    PairType a b -> do
-      secondI8 <- gep elemI8 [int32 (fromIntegral (pairSecondOffset a))]
-      PairOp <$> loadElemAt a elemI8 <*> loadElemAt b secondI8
+    TupleType ts ->
+      let go :: (MonadModuleBuilder m, MonadIRBuilder m, MonadError String m) => [Int] -> TypeProxies ts -> m (OpParts ts)
+          go _ TNil = pure ONil
+          go (o : offs) (TCons a rest) = do
+            partI8 <- gep elemI8 [int32 (fromIntegral o)]
+            OCons <$> loadElemAt a partI8 <*> go offs rest
+          go [] (TCons _ _) = throwError "internal error: a tuple part without an offset"
+      in TupleOp <$> go (tupleOffsets ts) ts
     _ -> throwError ("loadListElem: unsupported element type " ++ showType t)
 
 -- | Write an element into its slot (see 'listSlot'), at byte offset 8.
@@ -486,10 +527,15 @@ storeElemAt t elemI8 op =
     (TextType, TextOp str) -> do
       p <- bitcast elemI8 (AST.ptr (AST.ptr AST.i8))
       store p 0 str
-    (PairType a b, PairOp x y) -> do
-      secondI8 <- gep elemI8 [int32 (fromIntegral (pairSecondOffset a))]
-      storeElemAt a elemI8 x
-      storeElemAt b secondI8 y
+    (TupleType ts, TupleOp xs) ->
+      let go :: (MonadModuleBuilder m, MonadIRBuilder m, MonadError String m) => [Int] -> TypeProxies ts -> OpParts ts -> m ()
+          go _ TNil ONil = pure ()
+          go (o : offs) (TCons a rest) (OCons x xs') = do
+            partI8 <- gep elemI8 [int32 (fromIntegral o)]
+            storeElemAt a partI8 x
+            go offs rest xs'
+          go [] (TCons _ _) _ = throwError "internal error: a tuple part without an offset"
+      in go (tupleOffsets ts) ts xs
     _ -> throwError ("storeListElem: unsupported type " ++ showType t)
 
 -- | Arena state threaded through LLVM IR generation for dynamic list allocation.

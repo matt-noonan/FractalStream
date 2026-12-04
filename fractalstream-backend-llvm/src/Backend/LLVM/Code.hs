@@ -864,10 +864,10 @@ compileCode getExtern arena mvtable = indexedFold @(OperandPtrContext m) $ \case
   DrawCommand d -> case mvtable of
     Nothing -> throwError "internal error: draw command compiled without a draw vtable"
     Just vt -> do
-      -- A point Value is homogeneous, (Pair ComplexT ComplexT), passed as
-      -- its four parts.
+      -- A point Value is homogeneous, a tuple of two complex numbers,
+      -- passed as its four parts.
       let withPt pv k = value_ getExtern arena pv >>= \case
-            PairOp (ComplexOp aRe aIm) (ComplexOp bRe bIm) -> k [(aRe,[]),(aIm,[]),(bRe,[]),(bIm,[])]
+            TupleOp (OCons (ComplexOp aRe aIm) (OCons (ComplexOp bRe bIm) ONil)) -> k [(aRe,[]),(aIm,[]),(bRe,[]),(bIm,[])]
       case d of
         Clear _ -> void $ call (dvClear vt) []
         SetStroke _ cv -> value_ getExtern arena cv >>= \case
@@ -957,16 +957,16 @@ toolInOut = \case
   TextType    -> True
   ListType _  -> True
   TableType{} -> True
-  -- (a pair whose parts are each passed as pointers, which compiled
+  -- (a tuple whose parts are each passed as pointers, which compiled
   -- code writes through: see 'Backend.LLVM.Operand.typedOperandPtr')
-  PairType a b -> byPointer a && byPointer b
+  TupleType ts -> Prelude.and (typeProxiesList byPointer ts)
   _           -> False
   where
     byPointer :: TypeProxy u -> Bool
     byPointer = \case
       ComplexType -> True
       ColorType -> True
-      PairType a b -> byPointer a && byPointer b
+      TupleType ts -> Prelude.and (typeProxiesList byPointer ts)
       _ -> False
 
 -- | A table that another variable now holds too is shared: writing either
