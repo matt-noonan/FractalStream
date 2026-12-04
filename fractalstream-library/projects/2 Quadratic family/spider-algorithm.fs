@@ -90,16 +90,6 @@ script: |
       out ⟵ append(out, whole @ (1 + round(idx (m - 1) / body)))
     with_tail ⟵ out
 
-  # A list without its first item.
-  function remove_first(points):
-    out : List of ℂ ≔ []
-    k ≔ 0
-    for each pt in points:
-      k ⟵ k + 1
-      if k > 1:
-        out ⟵ append(out, pt)
-    remove_first ⟵ out
-
   # One of the two halves of P⁻¹(γ_1), from the critical point -2 out:
   # the lift of leg 1 (from the critical value, 0), and (for sign -1) its
   # reflection through -2, since the two preimages of a point are each
@@ -108,16 +98,10 @@ script: |
   # on the same branch.)
   function half(g1, z2, sign):
     s ≔ 2 sqrt((g1 @ 2) / z2)
-    lifted ≔ prepend(lift(remove_first(g1), z2, -2 + s), -2)
+    lifted ≔ prepend(lift(drop(1, g1), z2, -2 + s), -2)
     if sign < 0:
       lifted ⟵ transform(lifted, w ⟼ -4 - w)
     half ⟵ lifted
-
-  function reversed(points):
-    out : List of ℂ ≔ []
-    for each pt in points:
-      out ⟵ prepend(out, pt)
-    reversed ⟵ out
 
   # P⁻¹(γ_1) as a closed curve: out along one half, around a big arc
   # counterclockwise, and back in along the other. Which side of it a
@@ -133,7 +117,7 @@ script: |
     repeat 65 times:
       arc ⟵ append(arc, rr e^(i (a0 + da k / 64)))
       k ⟵ k + 1
-    outline ⟵ join(ha, arc, reversed(hb))
+    outline ⟵ join(ha, arc, reverse(hb))
 
   # Start over at the standard spider for θ = p / q: legs straight out
   # from the points e^(2πi θ_j) of the unit circle, moved so that the first
