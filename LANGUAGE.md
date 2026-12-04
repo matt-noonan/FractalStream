@@ -764,6 +764,25 @@ with a body instead; see "Functions with a body".) A `define`
 can be used in the rest of the block it appears in, and code can run
 other code defined before it.
 
+A parameter written with `&` isn't a copy: it's the variable it is given,
+by another name, so the argument has to be a variable.
+
+```
+define deriv(w, &x, &out):
+  out <- diff(w, x)
+
+t := 3.0
+d := 0.0
+run deriv(t^2, t, d)      # d is now 6
+```
+
+Here `out <- ...` sets `d`, and `diff(w, x)` is with respect to `t`. A
+run does exactly what its code would do written out in place, with each
+`&` parameter replaced by the variable it is given. (Two `&` parameters
+can be given the same variable: then they're the same variable.) Without
+the `&`, `x` would be a copy of `t` made after `w` was worked out, so
+nothing would depend on it, and the derivative would be 0.
+
 ### Sharing definitions between scripts
 
 In a project, an `@common` stanza holds definitions that every viewer and
@@ -838,6 +857,32 @@ that defines its own `wheel8` still gets the standard `rainbow`.
 
 A function given to these can be a script's own, a built-in one taking
 one value (like `sin`), or one written in place (`w -> sin(w) / w`).
+
+#### A priority queue
+
+The standard library has two blocks of code, for `run`, that keep a
+binary heap in a table: the first `size` cells of `heap`, each an entry,
+the one with the smallest `key(entry)` (a real number) first.
+
+| Code | What it does |
+|---|---|
+| `heap_push(&heap, &size, entry, key)` | Adds `entry`, and adds 1 to `size` |
+| `heap_pop(&heap, &size, &top, key)` | Takes off the entry with the smallest key, into `top`, and takes 1 from `size` |
+
+The table must be big enough for every entry at once: pushing past its
+end is an index error. For the largest first, negate the key. A flood
+fill that goes on from the nearest cell first, say:
+
+```
+reset queue to cols rows
+size := 0
+top := (0.0, j0, k0)
+run heap_push(queue, size, (0.0, j0, k0), cell -> proj1(cell))
+while size > 0:
+  run heap_pop(queue, size, top, cell -> proj1(cell))
+  (dist, j, k) := top
+  ...
+```
 
 #### Elliptic functions
 

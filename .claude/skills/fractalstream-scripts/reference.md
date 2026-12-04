@@ -567,6 +567,10 @@ Colors:
   `w -> [sqrt(w), -sqrt(w)]`);
   and `polygon_winding_number(points, z0)`, `reverse(xs)`, `drop(n, xs)`,
   `closest(points, w)`, `min`, `max`, `clamp`. LANGUAGE.md has the details.
+  Blocks of code, for `run`: `heap_push(&heap, &size, entry, key)` and
+  `heap_pop(&heap, &size, &top, key)`, a binary heap (smallest
+  `key(entry)` first) in the first `size` cells of a 1-D table, e.g.
+  `run heap_pop(queue, size, top, cell -> proj1(cell))`.
 
 Text: `text(a, b, ...)` concatenates two or more values of any scalar type
 into Text. It can't take pairs.
@@ -677,6 +681,9 @@ function f(w, c):         # a function with a body: gives its value by `f <- ...
 define shade(c):          # named code block, parameters optional
   ...
 run shade(blue)           # `run name` with no arguments, or run name(a, b)
+define deriv(w, &x, &out):   # `&x`: the caller's variable itself (argument
+  out <- diff(w, x)          # must be a variable), not a copy: sets it, and
+run deriv(t^2, t, d)         # `diff` by it is by t (a copy would give 0)
 reset T to (w, h)   # tools only: a table over the viewer's window
 reset T to (w, h) from p to q   # ... or over a rectangle (corners)
 reset T to (w, h) filled with v # ... starting every cell at v, not 0

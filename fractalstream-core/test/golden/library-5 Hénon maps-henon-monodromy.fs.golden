@@ -57,7 +57,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                   use Color 255 255 255 for line
                   use Color 255 255 255 for line
                   block:
-                    let `[list at 714:4]` = range(1, ((2 ^ (labelled + 1)) - 1)) in:
+                    let `[list at 668:4]` = range(1, ((2 ^ (labelled + 1)) - 1)) in:
                       block:
                         {TODO: ForEach}
               else:
@@ -133,7 +133,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                 let `[internal] plane_color.any_untried #0` = False in:
                                                                   block:
                                                                     block:
-                                                                      let `[internal] plane_color.[list at 608:4] #0` = range(1, [internal] plane_color.layers #0) in:
+                                                                      let `[internal] plane_color.[list at 562:4] #0` = range(1, [internal] plane_color.layers #0) in:
                                                                         block:
                                                                           {TODO: ForEach}
                                                                     if [internal] plane_color.any_untried #0 then:
@@ -227,7 +227,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                 let `[internal] plane_color.any_untried #0` = False in:
                                                                   block:
                                                                     block:
-                                                                      let `[internal] plane_color.[list at 608:4] #0` = range(1, [internal] plane_color.layers #0) in:
+                                                                      let `[internal] plane_color.[list at 562:4] #0` = range(1, [internal] plane_color.layers #0) in:
                                                                         block:
                                                                           {TODO: ForEach}
                                                                     if [internal] plane_color.any_untried #0 then:

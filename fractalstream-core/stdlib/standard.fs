@@ -7,9 +7,13 @@
 # each other, never a project's definitions of the same names.
 #
 # Definitions here are functions, either `f(x) := ...` on one line, or
-# `function f(x):` with a body. As in a script, a definition can only use
-# the ones before it, and a function with a body can't be called from a
-# one-line function, or from a configuration value.
+# `function f(x):` with a body, or blocks of code, `define f(&x, y):`, for
+# `run`. A block of code uses no variable of the code that runs it by its
+# name: only its parameters (an `&` one is the caller's variable itself),
+# its own variables, the definitions here, and built-in values. As in a
+# script, a definition can only use the ones before it, and a function
+# with a body can't be called from a one-line function, or from a
+# configuration value.
 #
 # Be cautious about changing what a definition here does: projects that
 # already use it would change too. Adding new definitions is safe. Never
@@ -347,6 +351,59 @@ function lift_path(path, preimages, start):
   for each w in drop(1, path):
     last <- closest(preimages(w), last)
     lift_path <- append(lift_path, last)
+
+# ---------------------------------------------------------------------------
+# A priority queue
+
+# A binary heap, the smallest first: the first `size` cells of the table
+# `heap`, each an entry, ordered by key(entry) (a real number). Push an
+# entry with `run heap_push(queue, n, entry, key)`, and take the one with
+# the smallest key off with `run heap_pop(queue, n, top, key)`, which sets
+# `top` to it. The table has to be big enough for every entry at once: a
+# push past its end is an index error. (A largest-first heap is the same,
+# with the key negated.)
+define heap_push(&heap, &size, entry, key):
+  k := key(entry)
+  size <- size + 1
+  slot := size
+  moving := true
+  while moving:
+    if slot = 1:
+      moving <- false
+    else:
+      parent := heap @ (slot // 2)
+      if key(parent) <= k:
+        moving <- false
+      else:
+        heap @ slot <- parent
+        slot <- slot // 2
+  heap @ slot <- entry
+
+define heap_pop(&heap, &size, &top, key):
+  top <- heap @ 1
+  last := heap @ size
+  k := key(last)
+  size <- size - 1
+  slot := 1
+  moving := size >= 1
+  while moving:
+    child := 2 slot
+    if child > size:
+      moving <- false
+    else:
+      ck := key(heap @ child)
+      if child + 1 <= size:
+        rk := key(heap @ (child + 1))
+        if rk < ck:
+          child <- child + 1
+          ck <- rk
+      if ck < k:
+        heap @ slot <- heap @ child
+        slot <- child
+      else:
+        moving <- false
+  if size >= 1:
+    heap @ slot <- last
 
 # ---------------------------------------------------------------------------
 # Elliptic functions

@@ -14,6 +14,13 @@
 -- declares itself are its own, renamed for each run as its parameters
 -- are: they can have the same names as the caller's, and the caller can't
 -- see them after the run.
+--
+-- A parameter written @&x@ is no copy: it's the caller's variable itself
+-- (the argument must be a variable), by another name. So a run means
+-- exactly what its code would mean written out in place, with the
+-- caller's variable for each @&@ parameter: setting @x@ sets it, and
+-- @diff(w, x)@ is by it. (Two @&@ parameters can be given the same
+-- variable: then they're the same variable.)
 module Language.Code.Procedures
   ( expandRuns
   , renameStmt
@@ -27,14 +34,14 @@ import qualified Data.Set as Set
 import Language.Typecheck
 import Language.Parser.SourceRange
 import Language.Code.Syntax
-import Language.Value.Syntax (Expr)
+import Language.Value.Syntax (Expr, Syn(..), ExprF(EVar))
 import Language.Code.Typecheck.Functions (splitArgs, rename, isFunctionArg)
 import Language.Code.FunctionArgs (substituteFunctionInStmt)
 import Data.List (partition, (\\))
 
 -- | A block of code: its parameters, its body, and the blocks of code that
 -- were defined where it was.
-data ProcDef = ProcDef [String] Stmt Procs
+data ProcDef = ProcDef [Param] Stmt Procs
 
 type Procs = Map String ProcDef
 
@@ -76,22 +83,32 @@ run procs sr name arg = do
     ([], Just _) -> advise sr (name ++ " takes no arguments.")
     _ -> lift (splitArgs sr name (length params) ("[internal] " ++ name ++ ".tuple #" ++ show k)
                          (maybeToList arg))
+  -- (an `&` parameter is the caller's variable: its argument has to be one)
+  let (refArgs, copyArgs) = partition (paramByName . fst) (zip params args)
+  refs <- forM refArgs $ \(Param p _, a) -> case a of
+    Syn _ (EVar v) | not (isFunctionArg a) -> pure (p, v)
+    Syn asr _ -> advise (if asr == NoSourceRange then sr else asr)
+                        ("The argument for `&" ++ p ++ "` must be a variable.")
   -- (a parameter given a function is put in place, applied, in the code:
   -- see "Language.Code.FunctionArgs")
-  let (fnArgs, valArgs) = partition (isFunctionArg . snd) (zip params args)
+  let (fnArgs, valArgs) = partition (isFunctionArg . snd) [ (p, a) | (Param p _, a) <- copyArgs ]
       names = [ "[internal] " ++ name ++ "." ++ p ++ " #" ++ show k | (p, _) <- valArgs ]
       tag = name ++ " #" ++ show k
+      -- (an `&` parameter's name, until the code's own variables are
+      -- renamed: one that can't be among them, or the caller's)
+      held = [ (p, "[internal] " ++ name ++ ".&" ++ p ++ " #" ++ show k) | (p, _) <- refs ]
+      callers = Map.fromList [ (h, v) | ((_, h), (_, v)) <- zip held refs ]
   body1 <- lift (foldM (\b (p, a) -> substituteFunctionInStmt tag p a b)
-                       (renameStmt (Map.fromList (zip (map fst valArgs) names)) body) fnArgs)
+                       (renameStmt (Map.fromList (zip (map fst valArgs) names ++ held)) body) fnArgs)
   body2 <- stmt defProcs body1
   -- Its own variables, renamed for this run, like its parameters: after
   -- the blocks it runs are expanded, since they share its variables too
   -- (a block it runs can set one of them).
   -- (`_`, a part of a tuple that isn't wanted, isn't a variable: see
   -- "Language.Code.Tuples")
-  let own = Set.toList (Set.delete "_" (ownDeclarations body)) \\ params
+  let own = Set.toList (Set.delete "_" (ownDeclarations body)) \\ paramNames params
       ownNames = Map.fromList [ (v, "[internal] " ++ name ++ "." ++ v ++ " #" ++ show k) | v <- own ]
-      body' = renameStmt ownNames body2
+      body' = renameStmt callers (renameStmt ownNames body2)
   pure (SBlock ([ Stmt sr (SDecl n Nothing a) | (n, a) <- spread ]
                 ++ [ Stmt sr (SDecl n Nothing a) | (n, (_, a)) <- zip names valArgs ] ++ [body']))
 
@@ -139,7 +156,7 @@ renameStmt m (Stmt sr node) = Stmt sr $ case node of
   SWithFirst item p list body fallback ->
     SWithFirst (var item) (expr p) (var list) (go body) (go <$> fallback)
   SProc name params body ->
-    SProc name params (renameStmt (Map.withoutKeys m (Set.fromList params)) body)
+    SProc name params (renameStmt (Map.withoutKeys m (Set.fromList (paramNames params))) body)
   SFunction name params body ->
     SFunction name params (renameStmt (Map.withoutKeys m (Set.fromList params)) body)
   SRun name arg -> SRun name (expr <$> arg)

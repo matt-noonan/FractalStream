@@ -3,7 +3,8 @@
 
 -- | FractalStream's standard library: definitions, written in the script
 -- language itself (in @stdlib/standard.fs@, compiled into the app), that
--- every project has, as if they were in its @\@common@ stanza.
+-- every project has, as if they were in its @\@common@ stanza: functions,
+-- and blocks of code (@define@) for @run@.
 --
 -- A project can define any of the standard library's names for itself
 -- (see 'Language.Parser.ownBuiltinNames'), and where it does, its own
@@ -27,6 +28,8 @@ module Language.Stdlib
   ( stdlibSource
   , stdlibFunctionNames
   , isStdlibFunction
+  , stdlibCodeNames
+  , isStdlibCode
   , stdlibName
   , stdlibPrefix
   , fromStdlibName
@@ -59,6 +62,15 @@ stdlibFunctionNames =
 
 isStdlibFunction :: String -> Bool
 isStdlibFunction n = Set.member n stdlibFunctionNames
+
+-- | The names of the blocks of code (@define@) the standard library
+-- defines, as scripts write them (in @run@).
+stdlibCodeNames :: Set String
+stdlibCodeNames =
+  Set.fromList (definedCodeNames (map baseToken (tokenizeWithIndentation stdlibSource)))
+
+isStdlibCode :: String -> Bool
+isStdlibCode n = Set.member n stdlibCodeNames
 
 -- | The name the standard library's definition of a name goes by, which
 -- no script can write.

@@ -44,7 +44,7 @@ import Language.Parser.Tokenizer
 import qualified Language.Value.Builtins as B
 import qualified Data.Map as Map
 import Language.Parser.SourceRange
-import Language.Stdlib (isStdlibFunction)
+import Language.Stdlib (isStdlibFunction, isStdlibCode)
 
 ------------------------------------------------------
 -- Versions of types and combinators from Text.Earley,
@@ -232,9 +232,11 @@ scriptBindings = go True . map (\(SRToken t sr) -> (t, sr))
     params = \case
       (OpenParen, _) : rest -> slots rest
       _ -> []
+    -- (`&x`, a `define`'s parameter that's the caller's variable, names x)
     slots toks =
       let (slot, rest) = break ((`elem` [Comma, CloseParen]) . fst) toks
-      in take 1 (concatMap (named "variable") (take 1 slot)) ++ case rest of
+          slot' = dropWhile ((== Ampersand) . fst) slot
+      in take 1 (concatMap (named "variable") (take 1 slot')) ++ case rest of
            (Comma, _) : more -> slots more
            _ -> []
 
@@ -256,6 +258,7 @@ builtin = \case
       || n `Map.member` B.complexFunctions || n `Map.member` B.roundingFunctions
       || n `elem` others -> Just (n, "a built-in function", True)
     | isStdlibFunction n -> Just (n, "a standard library function", True)
+    | isStdlibCode n -> Just (n, "a standard library block of code", True)
     | n `Map.member` B.colors -> Just (n, "a color's name", True)
     | n == "infinity" -> Just (n, "a built-in value (the point at infinity)", True)
   t | Just n <- lookup t keywordNames -> Just (n, "a built-in function", False)

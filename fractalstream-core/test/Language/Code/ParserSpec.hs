@@ -428,6 +428,35 @@ define outer:
   x <- p
 run outer|] `shouldBe` Right 3
 
+    it "gives an `&` parameter the caller's variable itself" $ do
+      -- (setting it sets the caller's)
+      runWithRealX 1 "define bump(&a):\n  a <- a + 1\nrun bump(x)\nrun bump(x)" `shouldBe` Right 3
+      -- (`diff` by it is by the caller's)
+      runWithRealX 0 "define deriv(w, &v):\n  x <- diff(w, v)\nt := 3.0\nrun deriv(t^2, t)" `shouldBe` Right 6
+      -- (the code's own variables aren't the caller's, even by the same name)
+      runWithRealX 0 [r|
+define add_one(&a):
+  y := 1.0
+  a <- a + y
+y := 5.0
+run add_one(y)
+x <- y|] `shouldBe` Right 6
+      -- (and an `&` parameter given on to another's is still the caller's)
+      runWithRealX 1 [r|
+define double(&a):
+  a <- 2 a
+define twice(&b):
+  run double(b)
+  run double(b)
+run twice(x)|] `shouldBe` Right 4
+
+    it "lets two `&` parameters be the same variable" $
+      runWithRealX 1 "define both(&a, &b):\n  a <- a + 1\n  b <- 10 b\nrun both(x, x)" `shouldBe` Right 20
+
+    it "says when an `&` parameter's argument isn't a variable" $ do
+      failsWith "define bump(&a):\n  a <- a + 1\nrun bump(x + 1)" "The argument for `&a` must be a variable."
+      failsWith "sq(w) := w w\ndefine bump(&a):\n  pass\nrun bump(sq)" "The argument for `&a` must be a variable."
+
     it "reports code that isn't defined" $ do
       failsWith "run q" "No code named q"
       -- code can't run itself
@@ -914,7 +943,7 @@ x <- total|] `shouldBe` Right 41
       "c := 2.0\nx <- partial(c^3, c, 2)" `gives` 12
 
     it "say when the variable changes in between" $ do
-      failsWith "c := 2.0\ny := c^2\nc <- 3\nx <- diff(y, c)" "`y` was worked out from an earlier value of `c`"
+      failsWith "c := 2.0\ny := c^2\nc <- 3\nx <- diff(y, c)" "`diff` can't follow `y`, which was worked out from an earlier value of `c`"
       failsWith "w := 2.0\nw <- w^2\nx <- diff(w, w)" "`w` changes before this, from its own value"
 
     it "say what they can't follow, rather than give zero" $

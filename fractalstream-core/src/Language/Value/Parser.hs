@@ -114,14 +114,16 @@ stdlibDefinitions = [ d | Right d <- stdlibItems ]
 stdlibBlockFunctions :: Set String
 stdlibBlockFunctions = Set.fromList [ f | Left f <- stdlibItems ]
 
--- | The standard library's definitions, in order: a function with a body
+-- | The standard library's functions, in order: a function with a body
 -- (by its name), or one with a single expression for a body.
 stdlibItems :: [Either String (String, [String], ParsedValue)]
-stdlibItems = map item (topLevelLines (tokenizeWithIndentation stdlibSource))
+stdlibItems = mapMaybe item (topLevelLines (tokenizeWithIndentation stdlibSource))
   where
     item = \case
-      SRToken (Identifier "function") _ : SRToken (Identifier f) _ : _ -> Left f
-      line -> Right (definition line)
+      SRToken (Identifier "function") _ : SRToken (Identifier f) _ : _ -> Just (Left f)
+      -- (a block of code is no function: see 'Language.Code.Parser.parseStdlib')
+      SRToken (Identifier "define") _ : _ -> Nothing
+      line -> Just (Right (definition line))
 
     definition line = case break ((== ColonEquals) . baseToken) line of
       (SRToken (Identifier f) _ : header, _ : body)

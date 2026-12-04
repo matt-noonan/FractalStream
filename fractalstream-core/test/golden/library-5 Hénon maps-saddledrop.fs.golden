@@ -599,7 +599,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                       let `layers` = (3rd [internal] tuple #0) in:
                                         block:
                                           block:
-                                            let `[list at 250:2]` = range(1, layers) in:
+                                            let `[list at 202:2]` = range(1, layers) in:
                                               block:
                                                 {TODO: ForEach}
 
@@ -975,7 +975,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                   let `any_untried` = False in:
                                                                     block:
                                                                       block:
-                                                                        let `[list at 347:2]` = range(1, layers) in:
+                                                                        let `[list at 299:2]` = range(1, layers) in:
                                                                           block:
                                                                             {TODO: ForEach}
                                                                       if any_untried then:

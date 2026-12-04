@@ -52,7 +52,7 @@ import Language.Type
 import Language.Typecheck
 import Language.Parser.SourceRange
 import Language.Value.Syntax
-import Language.Value.Typing (TypeEnv(..), strictTypeEnv, synth, check)
+import Language.Value.Typing (TypeEnv(..), strictTypeEnv, synth, check, internalDescription)
 import Language.Value.Differentiate
 import Language.Code.Syntax
 import Language.Code.Previous (mapStmtExprs)
@@ -350,14 +350,19 @@ checkUnchanged funs x needed initiallyFresh s = void (walk True (Fresh initially
         let uses = valueDeps arg'
         case Set.toList ((uses `Set.intersection` needed) `Set.difference` fresh) of
           v : _ -> advise dsr
-            ("`" ++ v ++ "` was worked out from an earlier value of `" ++ x ++ "` (`" ++ x
-             ++ "` changes after it), so `diff` can't follow it: differentiate with respect to a \
-                \copy of `" ++ x ++ "` made before `" ++ v ++ "` is worked out (`" ++ x ++ "0 := "
-             ++ x ++ "`).")
+            ("`diff` can't follow " ++ named v ++ ", which was worked out from an earlier value \
+             \of " ++ named x ++ " (" ++ named x ++ " changes after it): differentiate with \
+             \respect to a copy of " ++ named x ++ " made before " ++ named v ++ " is worked out"
+             ++ (if isInternal x then "." else " (`" ++ x ++ "0 := " ++ x ++ "`)."))
           [] -> when (iterated && Set.member x uses) $ advise dsr
             ("`" ++ x ++ "` changes before this, from its own value (as in a loop), so `diff` \
              \would only be with respect to its latest value: differentiate with respect to a \
              \copy made first (`" ++ x ++ "0 := " ++ x ++ "`), and work from that.")
+
+    -- (a variable made when calls are expanded, by what it is in the
+    -- script: see 'internalDescription')
+    named n = maybe ("`" ++ n ++ "`") id (internalDescription n)
+    isInternal n = isJust (internalDescription n)
 
     diffsIn (Syn sr node) = case node of
       EDiff (Syn _ (EVar y)) a | y == x -> [(sr, a)]
