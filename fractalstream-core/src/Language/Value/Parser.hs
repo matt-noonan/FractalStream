@@ -412,7 +412,7 @@ valueAndArithGrammar funs own = mdo
   -- `w -> e` or `(u, v) -> e`.
   funRef <- rule (node (EFunRef <$> funName))
   lambda <- rule (node (ELambda <$> lambdaParams <*> (token RightArrow *> lambdaBody)))
-  lambdaBody <- ruleChoice [ pOr, pOrOpen, ifItem ]
+  lambdaBody <- ruleChoice [ pOr, pOrOpen, ifItem, list ]
 
   -- `f ∘ g`, a function made of two: each a function by its name, a
   -- parameter (given a function at each call), or, in parentheses, a

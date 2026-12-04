@@ -282,6 +282,16 @@ function closest(points, w):
     if |p - w| < |closest - w|:
       closest <- p
 
+# A path's preimage, by continuation: from `start` (a preimage of the
+# path's first point), each point the one of preimages(w) nearest the
+# point before it.
+function lift_path(path, preimages, start):
+  lift_path <- [start]
+  last := start
+  for each w in drop(1, path):
+    last <- closest(preimages(w), last)
+    lift_path <- append(lift_path, last)
+
 # ---------------------------------------------------------------------------
 # Elliptic functions
 

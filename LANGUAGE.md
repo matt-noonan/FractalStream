@@ -789,6 +789,7 @@ that defines its own `wheel8` still gets the standard `rainbow`.
 | `reverse(xs)` | The list in the opposite order |
 | `drop(n, xs)` | The list without its first `n` items (all of it if `n` is 0 or less, none of it if `n` is its length or more): `drop(1, xs)` is all but the first |
 | `closest(points, w)` | The item of a list nearest `w` (the first of those, on a tie): the branch of an inverse that continues a path, say, as in `closest([s, -s], previous_point)` |
+| `lift_path(path, preimages, start)` | A path's preimage, by continuation: from `start` (a preimage of the path's first point), each point the one of `preimages(w)` nearest the point before it |
 
 A function given to these can be a script's own, a built-in one taking
 one value (like `sin`), or one written in place (`w -> sin(w) / w`).

@@ -1015,6 +1015,15 @@ x <- total|] `shouldBe` Right 41
       "x <- im closest([1, -1, i], 0.1 + 0.9 i)" `gives` 1
       "x <- closest([3.0, -1.0, 2.5], 2)" `gives` 2.5
 
+    it "lifts a path by continuation, with the standard library's lift_path" $ do
+      -- (the square roots of 1, 2, 4, from -1: each the one nearer the last)
+      "ys := lift_path([1.0, 2.0, 4.0], w -> [sqrt(w), -sqrt(w)], -1.0)\nx <- ys @ 3" `gives` (-2)
+      "ys := lift_path([1.0, 2.0, 4.0], w -> [sqrt(w), -sqrt(w)], -1.0)\nx <- length(ys) + ys @ 1" `gives` 2
+      "xs : List of R := []\nx <- length(lift_path(xs, w -> [w], 0.0))" `gives` 1
+
+    it "takes a function written in place that gives a list" $ do
+      "x <- length(transform([1.0, 2.0], w -> [w, -w]) @ 2)" `gives` 2
+
     it "takes a built-in function by its name, as an argument" $ do
       "(ok, r) := full_newton_root(sin, 1.4, 100, (a, b) -> |a - b| < 10^(-12))\nx <- if ok and |r - π| < 10^(-9) then 1 else 0" `gives` 1
       "x <- compose(sqrt, 2, 16.0)" `gives` 2

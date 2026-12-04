@@ -59,19 +59,10 @@ script: |
   function symbol_text(s):
     symbol_text ⟵ if s = sym_A then "A" else if s = sym_B then "B" else if s = star1 then "★₁" else "★₂"
 
-  # A path's preimage under P, by continuation: from `start` (a preimage
-  # of the path's first point), each point the preimage nearer the last.
+  # A path's preimage under P, by continuation (see `lift_path`): the
+  # preimages of w are -2 ± 2 sqrt(w / z2).
   function lift(path, z2, start):
-    out ≔ [start]
-    last ≔ start
-    k ≔ 0
-    for each pt in path:
-      k ⟵ k + 1
-      if k > 1:
-        s ≔ 2 sqrt(pt / z2)
-        last ⟵ closest([-2 + s, -2 - s], last)
-        out ⟵ append(out, last)
-    lift ⟵ out
+    lift ⟵ lift_path(path, w ⟼ [-2 + 2 sqrt(w / z2), -2 - 2 sqrt(w / z2)], start)
 
   # A leg made long enough again, out to radius `far` (a lifted leg ends
   # nearer in), as `body + 1` points along it.
