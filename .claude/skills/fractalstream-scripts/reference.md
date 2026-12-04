@@ -557,7 +557,14 @@ Colors:
   first), `S(f, x)` (Schwarzian), `cycle_period(f, z, N)` (period of the
   cycle z is on, 0 if none within N), `find_cycle(f, z, warmup, max_period,
   same, χ)`, `preperiod_and_period(f, z, max_steps, same)`,
-  `riemann_sum(γ, f, N)`, `residue(f, z, r, N)`, `winding_number(γ, z0, N)`;
+  `riemann_sum(γ, f, N)`, `residue(f, z, r, N)`, `winding_number(γ, z0, N)`,
+  `external_ray(F, p, q, d, error)` / `full_external_ray(F, p, q, d, R,
+  per_level, N, same, done)` (a ray's points from far out, by Newton's
+  method; `F(w, k)` is the k-th iterate, e.g. `(w, k) -> compose(f, k, w)`;
+  the full form gives `(done, points)` and stops when `done(w, last, k)`),
+  `lift_path(path, preimages, start)` (a path's preimage by continuation:
+  each point the one of `preimages(w)` nearest the last, e.g.
+  `w -> [sqrt(w), -sqrt(w)]`);
   and `polygon_winding_number(points, z0)`, `reverse(xs)`, `drop(n, xs)`,
   `closest(points, w)`, `min`, `max`, `clamp`. LANGUAGE.md has the details.
 
