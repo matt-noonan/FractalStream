@@ -30,6 +30,7 @@ module Language.Value.Differentiate
   , DiffEnv(..)
   , valueDeps
   , displayName
+  , isInt
   ) where
 
 import FractalStream.Prelude
@@ -145,6 +146,7 @@ differentiatePair env e@(Syn sr node)
       -- (pairs, as tuple assignments make)
       EPair a b -> lift2 (\da db -> Syn sr (EPair da db)) <$> d a <*> d b
       EProj isSecond p -> both (Syn sr . EProj isSecond) <$> d p
+      ETupleProj k p -> both (Syn sr . ETupleProj k) <$> d p
 
       -- |u| = (u ū)^(1/2), and 0 where u is (where it has no derivative)
       EUn OpAbs a
@@ -178,6 +180,22 @@ differentiatePair env e@(Syn sr node)
       -- v's derivative)
       ELet p v b
         | p == x -> throwError (Internal (Advice sr "differentiating by a shadowed variable"))
+        -- A tuple (one the body takes apart), as a call spreads its
+        -- argument over a function's parameters: forward, with the tuple's
+        -- derivative bound beside it, and the body's derivative following
+        -- it there, part by part:
+        -- ∂/∂x (let p = v in b) = let p = v, ∂p = ∂v in ∂b
+        | projects p b, dependsOn v -> do
+            (dvx, dbvx) <- d v
+            let dp = "[internal] ∂ " ++ p ++ " / ∂ " ++ x
+                dpb = "[internal] ∂̄ " ++ p ++ " / ∂ " ++ x
+                env' = env { deFollow = Map.insert p dp (deFollow env)
+                           , deDepends = Set.insert p (deDepends env)
+                           , deFollowBar = maybe id (const (Map.insert p dpb)) dbvx (deFollowBar env) }
+            (dbx, dbbx) <- differentiatePair env' b
+            let bound body = Syn sr (ELet p v (Syn sr (ELet dp dvx
+                               (maybe body (\dvb -> Syn sr (ELet dpb dvb body)) dbvx))))
+            pure (bound dbx, bound <$> dbbx)
         | otherwise -> do
             (dbx, dbbx) <- d b
             (dbp, dbbp) <- differentiatePair (DiffEnv p False Map.empty Set.empty Map.empty) b
@@ -233,6 +251,17 @@ differentiatePair env e@(Syn sr node)
       (Just a', Just k) -> scaleParts sr a' k
       _ -> zero sr
     scalePartsM' a' mk = scaleParts sr a' <$> mk
+
+-- | Whether an expression takes a part of the named variable (which is
+-- then a tuple).
+projects :: String -> Expr -> Bool
+projects p = go
+  where
+    go (Syn _ node) = case node of
+      EProj _ (Syn _ (EVar n)) | n == p -> True
+      ETupleProj _ (Syn _ (EVar n)) | n == p -> True
+      ELet m v _ | m == p -> go v
+      _ -> any go node
 
 -- | The variables an expression's value depends on, in a way a derivative
 -- could follow: not through conditions (which pick a branch, and aren't

@@ -757,6 +757,23 @@ x <- total|] `shouldBe` Right 41
           runWithX (Scalar RealType 0) input `shouldSatisfy` either (needle `isInfixOf`) (const False)
         loop3 = "c := 0.5\nz := 0\nk := 0\nwhile k < 3:\n  z <- z^2 + c\n  k <- k + 1\n"
 
+    it "differentiate tuples part by part" $ do
+      -- (a tuple worked out from t, and in place)
+      "t := 3.0\ns := (t, 2 t)\ns <- s + (t^2, 0)\n(p, q) := diff(s, t)\nx <- p + 10 q" `gives` 27
+      "t := 2.0\n(p, w) := diff((t, i t^2), t)\nx <- p + 10 im w" `gives` 41
+      -- (a constant one: zero, in each part)
+      "t := 2.0\n(p, q) := diff((1, 2), t)\nx <- p + q + 1" `gives` 1
+      "t := 2.0\ns := (1.0, 2.0)\n(p, q) := diff(s, t)\nx <- p + q + 1" `gives` 1
+      -- (one-line functions: f', and through a call that spreads a tuple)
+      "g(t) := (t^2, 3 t)\n(p, q) := g'(2.0)\nx <- p + 10 q" `gives` 34
+      "fl(a, b) := (b^2, a b)\nalong(s, v, ε) := diff(fl(s + ε v), ε)\n(p, q) := along((1.0, 2.0), (1.0, 3.0), 0.0)\nx <- p + 10 q" `gives` 62
+      "h(t) := (t, t^2)\nk(t) := diff(h(t), t)\n((a, b), c) := (k(3.0), 1)\nx <- a + 10 b" `gives` 61
+      -- (partial, second derivatives, and diff_bar, which conjugates part by part)
+      "t := 3.0\n(p, q) := partial((t, t^2), t)\nx <- p + 10 q" `gives` 61
+      "t := 3.0\n(p, q) := diff((t, t^2), t, 2)\nx <- p + 10 q" `gives` 20
+      "z := 1 + 2 i\n(p, w) := diff_bar((z, conj(z) z), z)\nx <- |p| + re w + 10 im w" `gives` 21
+      "(a, w) := conj((1, 2 + 3 i))\nx <- re a + im w" `gives` (-2)
+
     it "differentiate a quotient by an integer power without overflow" $ do
       -- (2^k divides, so it's a real power: its square, as an integer,
       -- would wrap to 0 past k = 31)

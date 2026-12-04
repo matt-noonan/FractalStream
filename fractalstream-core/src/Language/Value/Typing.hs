@@ -244,17 +244,28 @@ synthNumericDerivative env sr x f x' f' = do
     advise sr "A derivative on the Riemann sphere depends on the chart it's taken in, so it \
               \isn't there yet: take it of `affine(1, p)`, or of the complex numbers the point is \
               \made from."
-  case filter (not . isNumeric . exprType) [x', f'] of
+  -- (a tuple of numbers is differentiated part by part)
+  let tupleValued = isPairT (exprType f') && isJust (numericParts sr (exprType f') (Syn sr (EVar "")))
+  case filter (not . isNumeric . exprType) ([x'] ++ [f' | not tupleValued]) of
     bad : _ -> throwError (mismatch bad RealT)
     [] -> pure ()
   var <- case synNode x of
     EVar n | exprType x' `elem` [RealT, ComplexT] -> pure n
     _ -> throwError (DiffInputMustBeVariable (synRange x))
-  -- The derivative is at least real, and at least as big as the types
-  -- of the variable and the function.
-  let t = fromMaybe ComplexT (joinType RealT =<< joinType (exprType x') (exprType f'))
   df <- differentiateWith (DiffEnv var (exprType x' == RealT) Map.empty Set.empty Map.empty) f
-  synth env (Syn sr (EWiden t df))
+  -- The derivative is at least real, and at least as big as the types of
+  -- the variable and the function (each part's, for a tuple: see 'EWiden').
+  let t = fromMaybe ComplexT (joinType RealT =<< joinType (exprType x')
+                                                 (if tupleValued then RealT else exprType f'))
+  if tupleValued && isInt0 df
+    -- (a tuple that's constant: zero, in each part)
+    then synth env (Syn sr (EWiden t (zeros (exprType f'))))
+    else synth env (Syn sr (EWiden t df))
+  where
+    isInt0 e = integerLiteral e == Just 0
+    zeros = \case
+      Pair a b -> Syn sr (EPair (zeros a) (zeros b))
+      _ -> Syn sr (ELit "0" (SomeHaskellType IntegerType 0))
 
 -- | Push an expected type into a node that can adopt it, for the nodes
 -- where that can succeed even though synthesis did not produce a type
@@ -406,6 +417,12 @@ synth env (Syn sr node) = case node of
     | Map.member f roundingFunctions -> do
         x' <- check env RealT x
         done IntegerT (EApp f x')
+    -- (`conj` of a tuple of numbers: part by part, as `diff_bar` needs)
+    | f == "conj" -> (check env ComplexT x >>= done ComplexT . EApp f) `catchError` \err -> do
+        x' <- synth env x
+        if isPairT (exprType x') && isJust (numericParts sr (exprType x') (Syn sr (EVar "")))
+          then tupleUnary env sr x' (Syn sr . EApp f)
+          else throwError err
     | Just (ComplexFun resultTy _) <- Map.lookup f complexFunctions -> do
         x' <- check env ComplexT x
         done (typeToFS resultTy) (EApp f x')
@@ -601,6 +618,9 @@ synth env (Syn sr node) = case node of
     x' <- synth env x
     case joinType t (exprType x') of
       Just t' -> done t' (EWiden t x')
+      -- (a tuple of numbers: each part, as a derivative's are)
+      Nothing | isPairT (exprType x'), not (isPairT t) ->
+        withLocal env sr x' $ \v -> maybe (notNumbers sr) pure (mapParts sr (Syn sr . EWiden t) (exprType x') v)
       Nothing -> throwError (mismatch x' t)
 
   EInfinity -> done ExtComplexT EInfinity

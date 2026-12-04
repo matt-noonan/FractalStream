@@ -166,6 +166,17 @@ derivative (the same as `diff(diff(expr, x), x)`), and so on.
   to where it started, work from a copy (`w := z` above), not from `z`.
 - An item of a list or table can't be followed: that's an error.
 
+A tuple of numbers is differentiated part by part: `diff((t, t^2), t)`
+is `(1, 2 t)`, `f'(t)` of a function that gives a tuple is a tuple, and a
+variable holding a tuple is followed like any other. With a call that
+spreads a tuple over a function's parameters (and arithmetic on tuples),
+the derivative of a vector field at `s` in the direction `v` is one line,
+at `ε = 0`:
+
+```
+along(s, v, ε) := diff(flow(s + ε v), ε)
+```
+
 With respect to a complex variable `z = x + y i`, `diff` is the
 *Wirtinger derivative* ∂ = ½(∂/∂x − i ∂/∂y). Where `expr` is holomorphic,
 that's the usual complex derivative, so `diff(z^3 - 1, z)` is still

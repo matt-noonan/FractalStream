@@ -45,20 +45,13 @@ script: |
   # (for finding exactly where a motion crosses α = 0, Hénon's way)
   flow_in_α(α, β, pα, pβ) ≔ (1, β̇(α, β, pα, pβ) / α̇(α, β, pα, pβ), ṗα(α, β, pα, pβ) / α̇(α, β, pα, pβ), ṗβ(α, β, pα, pβ) / α̇(α, β, pα, pβ))
 
-  # How a small change (va, vb, vpa, vpb) in the state changes with time:
-  # the flow's derivative in that direction (the linearized equations)
-  along1(a, b, pa, pb, va, vb, vpa, vpb, ε) ≔ diff(α̇(a + ε va, b + ε vb, pa + ε vpa, pb + ε vpb), ε)
-  along2(a, b, pa, pb, va, vb, vpa, vpb, ε) ≔ diff(β̇(a + ε va, b + ε vb, pa + ε vpa, pb + ε vpb), ε)
-  along3(a, b, pa, pb, va, vb, vpa, vpb, ε) ≔ diff(ṗα(a + ε va, b + ε vb, pa + ε vpa, pb + ε vpb), ε)
-  along4(a, b, pa, pb, va, vb, vpa, vpb, ε) ≔ diff(ṗβ(a + ε va, b + ε vb, pa + ε vpa, pb + ε vpb), ε)
-  along(a, b, pa, pb, va, vb, vpa, vpb) ≔ (along1(a, b, pa, pb, va, vb, vpa, vpb, 0.0), along2(a, b, pa, pb, va, vb, vpa, vpb, 0.0), along3(a, b, pa, pb, va, vb, vpa, vpb, 0.0), along4(a, b, pa, pb, va, vb, vpa, vpb, 0.0))
+  # How a small change v in the state s changes with time: the flow's
+  # derivative in that direction (the linearized equations)
+  along(s, v, ε) ≔ diff(flow(s + ε v), ε)
 
   # The flow and its derivative together, for a state s and a small
   # change v in it
-  function with_change(s, v):
-    (a, b, pa, pb) ≔ s
-    (va, vb, vpa, vpb) ≔ v
-    with_change ⟵ (flow(a, b, pa, pb), along(a, b, pa, pb, va, vb, vpa, vpb))
+  with_change(s, v) ≔ (flow(s), along(s, v, 0.0))
 
   # How much energy is left for pα at (β, pβ) on the section: none, outside
   # the region the motion can reach

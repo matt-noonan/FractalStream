@@ -213,7 +213,7 @@ forVariable tenv flow x xsr s = do
         _ -> SomeHaskellType RealType 0))
       top = [ st (SDecl (c v) (Just (companionType v)) (zeroOf (companionType v)))
             | v <- envOnes, c <- companion : [ companionBar | Set.member v freshBars ] ]
-  s'' <- mapStmtExprs (replaceDiffs funs flow denv tyX) s'
+  s'' <- mapStmtExprs (replaceDiffs funs flow denv tyX types) s'
   pure (if null top then s'' else st (SBlock (top ++ [s''])))
   where
     innermostOf (Syn sr node) = case node of
@@ -396,15 +396,26 @@ withCompanions funs denv companion companionBar companionType needed bars = stmt
 
 -- | Each innermost @diff@ by the variable that's ready ('readyArg'), as
 -- the derivative.
-replaceDiffs :: Funs -> Flow -> DiffEnv -> FSType -> Expr -> TC Expr
-replaceDiffs funs flow denv tyX = go
+replaceDiffs :: Funs -> Flow -> DiffEnv -> FSType -> Map String FSType -> Expr -> TC Expr
+replaceDiffs funs flow denv tyX types = go
   where
     go e@(Syn sr node) = case node of
       EDiff (Syn _ (EVar y)) arg | y == deVar denv, readyArg flow y arg -> do
         d <- differentiateWith denv =<< expandCalls funs arg
-        pure (Syn sr (EWiden (if tyX == ComplexT then ComplexT else RealT) d))
+        -- (a tuple's derivative, widened part by part; a constant one's is
+        -- zero in each part, as far as its shape can be seen)
+        let d' = if isInt 0 d then zerosLike arg else d
+        pure (Syn sr (EWiden (if tyX == ComplexT then ComplexT else RealT) d'))
       _ | hasDiff e -> Syn sr <$> traverse go node
         | otherwise -> pure e
+    zerosLike (Syn sr node) = case node of
+      EPair a b -> Syn sr (EPair (zerosLike a) (zerosLike b))
+      EVar v | Just t <- Map.lookup v types -> zerosOf sr t
+      _ -> zeroAt sr
+    zerosOf sr = \case
+      Pair a b -> Syn sr (EPair (zerosOf sr a) (zerosOf sr b))
+      _ -> zeroAt sr
+    zeroAt sr = Syn sr (ELit "0" (SomeHaskellType IntegerType 0))
     hasDiff (Syn _ node) = case node of
       EDiff{} -> True
       _ -> any hasDiff node
