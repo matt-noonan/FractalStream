@@ -194,7 +194,7 @@ Inequality can be tested with the `!=` /  `=/=` / `≠` operator.
 - Derivatives: `diff`, `diff_bar`, `partial` (see {ref}`derivatives`).
 - From the standard library (see {ref}`standard-library`): `min`, `max`, `clamp`, `compose`,
   `newton_root`, `capped_newton_root`, `find_cycle`, `preperiod_and_period`, `S`, `riemann_sum`,
-  `residue`, `winding_number`, `polygon_winding_number`, `closest`, and color functions like
+  `residue`, `winding_number`, `polygon_winding_number`, `closest`, `lift_path`, and color functions like
   `cycle` and `rainbow`.
 
 (derivatives)=
@@ -603,6 +603,7 @@ means.
 | `reverse(xs)` | The list in the opposite order |
 | `drop(n, xs)` | The list without its first `n` items (all of it if `n` ≤ 0, none of it if `n` is its length or more): `drop(1, xs)` is all but the first |
 | `closest(points, w)` | The item of a list nearest `w` (the first of those, on a tie): the branch of an inverse that continues a path, say |
+| `lift_path(path, preimages, start)` | A path's preimage, by continuation: from `start` (a preimage of the path's first point), each point the one of `preimages(w)` nearest the point before it, as in `lift_path(path, w -> [sqrt(w), -sqrt(w)], 1)` |
 | `theta1(z, τ)` .. `theta4(z, τ)`, `wp(z, ω1, ω2)` / `℘(z, ω1, ω2)`, `wp_prime(z, ω1, ω2)`, `g2(ω1, ω2)`, `g3(ω1, ω2)`, `klein_j(τ)` | Elliptic functions (see {ref}`elliptic`) |
 | `cycle(t, c1, c2)` | A color going back and forth between `c1` (at whole numbers) and `c2` (halfway between) |
 | `rgb255(r, g, b)` | A color from red, green and blue components from 0 to 255 |
