@@ -155,6 +155,20 @@ function S(f, x0):
   S <- diff(y, x, 3) / diff(y, x) - (3/2) (diff(y, x, 2) / diff(y, x))^2
 
 # ---------------------------------------------------------------------------
+# Differential equations
+
+# One step of length h of the fourth-order Runge-Kutta method for
+# ds/dt = f(s): the state s a number or a tuple of numbers (nested too),
+# and f(s) one of the same shape. A tuple is spread over f's parameters
+# when it has one for each part, so f can be `f(x, y) := ...`.
+function rk4(f, s, h):
+  k1 := f(s)
+  k2 := f(s + h k1 / 2)
+  k3 := f(s + h k2 / 2)
+  k4 := f(s + h k3)
+  rk4 <- s + h (k1 + 2 k2 + 2 k3 + k4) / 6
+
+# ---------------------------------------------------------------------------
 # min / max / clamp
 
 min(x, y) := if x < y then x else y

@@ -740,7 +740,9 @@ measure them by length (L2), so `until (x, y) escapes` means
 x² + y² > escape_radius². Tuples of numbers (nested too) are vectors:
 `v + w`, `v - w`, `-v`, `h v`, `v h`, `v / h` part by part, `|v|` the
 length; no `v w`, no `v + 1`. Take one apart with a tuple assignment
-`(a, b) := v`, or one part with `proj1(t)` .. `proj4(t)`.
+`(a, b) := v`, or one part with `proj1(t)` .. `proj4(t)`. The standard
+library's `rk4(f, s, h)` is one Runge-Kutta step for ds/dt = f(s), the
+state a number or a tuple (spread over f's parameters: `f(x, y) := ...`).
 
 ## 5. Headless runner (`fsrun`)
 
