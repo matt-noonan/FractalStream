@@ -202,13 +202,12 @@ splitArgs sr f n tuple = \case
        | otherwise -> wrongCount
   where
     go 1 arg = pure ([], [arg])
-    go k (Syn _ (EPair x rest)) = fmap (x :) <$> go (k - 1) rest
-    go k arg@(Syn asr _)
-      | isFunctionArg arg || isLiteral arg = wrongCount
-      | otherwise = pure ([(spreadName tuple, arg)], parts k (Syn asr (EVar (spreadName tuple))))
-      where isLiteral (Syn _ node) = case node of { ELit{} -> True; _ -> False }
-            parts 1 t = [t]
-            parts j t@(Syn tsr _) = Syn tsr (EProj False t) : parts (j - 1) (Syn tsr (EProj True t))
+    go k (Syn _ (ETuple xs)) | length xs == k = pure ([], xs)
+    go k arg@(Syn asr node)
+      | isFunctionArg arg || isLiteral = wrongCount
+      | otherwise = let t = Syn asr (EVar (spreadName tuple))
+                    in pure ([(spreadName tuple, arg)], [ Syn asr (EProj j k t) | j <- [0 .. k - 1] ])
+      where isLiteral = case node of { ELit{} -> True; ETuple{} -> True; _ -> False }
     wrongCount = advise sr (f ++ " takes " ++ show n ++ " argument" ++ (if n == 1 then "" else "s") ++ ".")
 
 -- | A function's body, where it's called: the parts of it with no

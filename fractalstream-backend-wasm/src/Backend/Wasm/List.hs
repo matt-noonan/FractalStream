@@ -16,10 +16,10 @@
 module Backend.Wasm.List
   ( elemSize
   , elemStrideOf
-  , pairSecond
+  , tupleOffsetsOf
   , elemBytes
   , elemStride
-  , pairSecondOffset
+  , tupleOffsets
   , zeroOf
   , loadElem
   , storeElem
@@ -61,12 +61,16 @@ elemSize = \case
   ColorType -> Just 4
   ListType t -> elemSize t >> Just 4
   TextType -> Just 4
-  PairType a b -> (+) <$> pairSecond a <*> elemSize b
+  TupleType ts -> do
+    sizes <- sequence (typeProxiesList elemSize ts)
+    offs <- tupleOffsetsOf ts
+    pure (case sizes of { [] -> 0; _ -> last offs + last sizes })
   _ -> Nothing
 
--- | Where a pair element's second part starts.
-pairSecond :: TypeProxy t -> Maybe Int
-pairSecond a = roundUp8 <$> elemSize a
+-- | Where each part of a tuple element starts: each one after the one
+-- before, rounded up to 8 bytes.
+tupleOffsetsOf :: TypeProxies ts -> Maybe [Int]
+tupleOffsetsOf ts = scanl (+) 0 . map roundUp8 <$> sequence (typeProxiesList elemSize ts)
 
 -- | The distance between a list's elements of the given type.
 elemStrideOf :: TypeProxy t -> Maybe Int
@@ -75,8 +79,8 @@ elemStrideOf t = roundUp8 <$> elemSize t
 elemBytes :: TypeProxy t -> Gen Int
 elemBytes t = maybe (unsupported ("lists of " ++ showType t)) pure (elemSize t)
 
-pairSecondOffset :: TypeProxy t -> Gen Int
-pairSecondOffset a = maybe (unsupported ("lists of " ++ showType a)) pure (pairSecond a)
+tupleOffsets :: TypeProxies ts -> Gen [Int]
+tupleOffsets ts = maybe (unsupported ("lists of tuples")) pure (tupleOffsetsOf ts)
 
 elemStride :: TypeProxy t -> Gen Int
 elemStride t = maybe (unsupported ("lists of " ++ showType t)) pure (elemStrideOf t)
@@ -93,9 +97,9 @@ loadElem t p off = case t of
                       <*> one I32 (i32Load8U (off + 2))
   ListType _ -> LList <$> one I32 (i32Load off)
   TextType -> LText <$> one I32 (i32Load off)
-  PairType a b -> do
-    off2 <- pairSecondOffset a
-    LPair <$> loadElem a p off <*> loadElem b p (off + off2)
+  TupleType ts -> do
+    offs <- tupleOffsets ts
+    LTuple <$> sequence (zipWith (\(SomeType a) o -> loadElem a p (off + o)) (typeProxiesList SomeType ts) offs)
   _ -> unsupported ("lists of " ++ showType t)
   where
     one vt load = do
@@ -116,10 +120,9 @@ storeElem t p off v = case (t, v) of
          , localGet p, localGet b, i32Store8 (off + 2) ]
   (ListType _, LList x) -> emit [localGet p, localGet x, i32Store off]
   (TextType, LText x) -> emit [localGet p, localGet x, i32Store off]
-  (PairType a b, LPair x y) -> do
-    off2 <- pairSecondOffset a
-    storeElem a p off x
-    storeElem b p (off + off2) y
+  (TupleType ts, LTuple ls) -> do
+    offs <- tupleOffsets ts
+    sequence_ (zipWith3 (\(SomeType a) o l -> storeElem a p (off + o) l) (typeProxiesList SomeType ts) offs ls)
   _ -> throwError ("internal error: storing a list element of the wrong shape: " ++ show v)
 
 -- | Fresh locals holding zero, for a value of the given type.
@@ -132,7 +135,7 @@ zeroOf t = case t of
   ColorType -> LColor <$> zero I32 <*> zero I32 <*> zero I32
   ListType _ -> LList <$> zero I32
   TextType -> LText <$> zero I32
-  PairType a b -> LPair <$> zeroOf a <*> zeroOf b
+  TupleType ts -> LTuple <$> sequence (typeProxiesList zeroOf ts)
   _ -> unsupported ("lists of " ++ showType t)
   where
     zero vt = do

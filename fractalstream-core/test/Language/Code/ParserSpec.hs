@@ -794,8 +794,8 @@ x <- total|] `shouldBe` Right 41
       -- (nested, a call, and a call spreading a tuple with a constant part)
       "t := 3.0\n(p, (q, r)) := diff((t, (1, 2)), t)\nx <- p + 10 q + 100 r + 1000" `gives` 1001
       "fl(a, b) := (b^2, a b)\nt := 3.0\ns := (1.0, 2.0)\n(p, q) := diff(fl(s), t)\nx <- p + q + 1" `gives` 1
-      "sw(a, b) := (proj3(b), a)\nt := 3.0\n(p, q) := diff(sw(t, (1, (2, t))), t)\nx <- p + 10 q" `gives` 11
-      "sw(a, b) := (proj3(b), a)\nh(t) := diff(sw(t, (1, (2, 5))), t)\n(p, q) := h(3.0)\nx <- p + 10 q" `gives` 10
+      "sw(a, b) := (proj3(b), a)\nt := 3.0\n(p, q) := diff(sw(t, (1, 2, t)), t)\nx <- p + 10 q" `gives` 11
+      "sw(a, b) := (proj3(b), a)\nh(t) := diff(sw(t, (1, 2, 5)), t)\n(p, q) := h(3.0)\nx <- p + 10 q" `gives` 10
       -- (a branch's, and complex parts')
       "g(t) := diff((if t > 0 then (t, 1) else (1, t)), t)\n(p, q) := g(2.0)\nx <- p + 10 q" `gives` 1
       "z := 1 + 2 i\n(p, (w, u)) := diff((z^2, (i, conj z)), z)\nx <- re p + im p + |w| + |u|" `gives` 6

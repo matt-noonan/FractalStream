@@ -1,9 +1,12 @@
+{-# language UndecidableInstances #-}
 {-# language OverloadedStrings, RecursiveDo #-}
 module Language.Draw
   ( type Draw
   , Draw_(..)
   , type DrawCommand
   , finiteDrawCommand
+  , homPair
+  , DrawValue
   , transformDrawValues
   , transformDrawValuesM
   , DrawHandler(..)
@@ -25,7 +28,17 @@ type Draw = Draw_ Value_
 type DrawCommand = Draw_ ConcreteValue '[]
 
 data ConcreteValue :: Environment -> FSType -> Exp Type
-type instance Eval (ConcreteValue env t) = HaskellType t
+type instance Eval (ConcreteValue env t) = DrawValue t
+
+-- | A drawing command's values: a point as its two homogeneous
+-- coordinates, a pair of Haskell numbers, and the rest as they are.
+type family DrawValue (t :: FSType) :: Type where
+  DrawValue HomPointT = (Complex Double, Complex Double)
+  DrawValue t = HaskellType t
+
+-- | A point's homogeneous coordinates, from a value of 'HomPointT'.
+homPair :: HaskellType HomPointT -> (Complex Double, Complex Double)
+homPair (Pair2 a b) = (a, b)
 
 -- | A backend-agnostic sink for draw commands, in concrete Haskell values.
 -- A point is homogeneous, @[a : b]@ (see 'Language.Code.Projective'): on a
@@ -37,15 +50,15 @@ data DrawSink = DrawSink
   { dsClear  :: IO ()
   , dsStroke :: HaskellType 'ColorT -> IO ()
   , dsFill   :: HaskellType 'ColorT -> IO ()
-  , dsPoint  :: HaskellType ('Pair 'ComplexT 'ComplexT) -> IO ()
-  , dsLine   :: HaskellType ('Pair 'ComplexT 'ComplexT)
-             -> HaskellType ('Pair 'ComplexT 'ComplexT) -> IO ()
+  , dsPoint  :: (Complex Double, Complex Double) -> IO ()
+  , dsLine   :: (Complex Double, Complex Double)
+             -> (Complex Double, Complex Double) -> IO ()
   , dsCircle :: Bool -> RadiusUnit -> HaskellType 'RealT
-             -> HaskellType ('Pair 'ComplexT 'ComplexT) -> IO ()
-  , dsRect   :: Bool -> HaskellType ('Pair 'ComplexT 'ComplexT)
-             -> HaskellType ('Pair 'ComplexT 'ComplexT) -> IO ()
+             -> (Complex Double, Complex Double) -> IO ()
+  , dsRect   :: Bool -> (Complex Double, Complex Double)
+             -> (Complex Double, Complex Double) -> IO ()
   , dsWrite  :: HaskellType 'TextT
-             -> HaskellType ('Pair 'ComplexT 'ComplexT) -> IO ()
+             -> (Complex Double, Complex Double) -> IO ()
   }
 
 -- | What a circle's radius is measured in: the viewer's own coordinates
@@ -96,7 +109,7 @@ data Draw_ (value :: Environment -> FSType -> Exp Type)
   -- | draw point at POINT
   DrawPoint :: forall env value
              . EnvironmentProxy env
-            -> Eval (value env  ('Pair 'ComplexT 'ComplexT))
+            -> Eval (value env  HomPointT)
             -> Draw_ value env
 
   -- | draw circle at POINT with radius VALUE (in the viewer's own metric:
@@ -109,7 +122,7 @@ data Draw_ (value :: Environment -> FSType -> Exp Type)
              -> Bool
              -> RadiusUnit
              -> Eval (value env 'RealT)
-             -> Eval (value env ('Pair 'ComplexT 'ComplexT))
+             -> Eval (value env HomPointT)
              -> Draw_ value env
 
   -- | draw line from POINT to POINT: the viewer's geodesic between them
@@ -117,8 +130,8 @@ data Draw_ (value :: Environment -> FSType -> Exp Type)
   -- on the sphere, the hyperbolic geodesic in the disk or the half-plane)
   DrawLine :: forall env value
             . EnvironmentProxy env
-           -> Eval (value env ('Pair 'ComplexT 'ComplexT))
-           -> Eval (value env ('Pair 'ComplexT 'ComplexT))
+           -> Eval (value env HomPointT)
+           -> Eval (value env HomPointT)
            -> Draw_ value env
 
   -- | draw rectangle from POINT to POINT
@@ -126,8 +139,8 @@ data Draw_ (value :: Environment -> FSType -> Exp Type)
   DrawRect :: forall env value
             . EnvironmentProxy env
            -> Bool
-           -> Eval (value env ('Pair 'ComplexT 'ComplexT))
-           -> Eval (value env ('Pair 'ComplexT 'ComplexT))
+           -> Eval (value env HomPointT)
+           -> Eval (value env HomPointT)
            -> Draw_ value env
 
   -- | use COLOR for stroke
@@ -151,7 +164,7 @@ data Draw_ (value :: Environment -> FSType -> Exp Type)
   Write :: forall env value
          . EnvironmentProxy env
         -> Eval (value env 'TextT)
-        -> Eval (value env ('Pair 'ComplexT 'ComplexT))
+        -> Eval (value env HomPointT)
         -> Draw_ value env
 
 deriving instance Show DrawCommand

@@ -95,8 +95,8 @@ y <- y + w
     it "rejects a variable that appears twice" $
       runXY (0, 0) "x, x <- 1, 2" `shouldFailWith` "more than once"
 
-    it "rejects a value that isn't a pair" $
-      runXY (0, 0) "x, y <- 3" `shouldFailWith` "a pair"
+    it "rejects a value that isn't a tuple" $
+      runXY (0, 0) "x, y <- 3" `shouldFailWith` "a tuple of 2"
 
     it "needs its variables to be declared already" $
       runXY (0, 0) "x, q <- 1, 2" `shouldFailWith` "No variable named q"

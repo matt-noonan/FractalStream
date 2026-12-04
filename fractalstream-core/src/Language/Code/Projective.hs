@@ -139,8 +139,8 @@ expandProjective tenv s
         k <- freshName "coordinates"
         let src = Syn sr (EVar k)
             decls = [ Stmt sr (SDecl k (Just pairT) p)
-                    , Stmt sr (SDecl a (Just ComplexT) (Syn sr (EProj False src)))
-                    , Stmt sr (SDecl b (Just ComplexT) (Syn sr (EProj True src))) ]
+                    , Stmt sr (SDecl a (Just ComplexT) (Syn sr (EProj 0 2 src)))
+                    , Stmt sr (SDecl b (Just ComplexT) (Syn sr (EProj 1 2 src))) ]
             scope' = (declare a ComplexT . declare b ComplexT) scope
                        { scCoords = Map.insert a k (Map.insert b k (scCoords scope)) }
         (decls ++) <$> blockIn scope' rest
@@ -206,8 +206,8 @@ expandProjective tenv s
             p' <- pointOf p
             withPoint sr p' $ \a b ->
               Syn sr (EITE (Syn sr (EBin OpLe (norm2 sr a) (norm2 sr b)))
-                              (Syn sr (EPair (Syn sr (EBin OpDiv a b)) (intE sr 1)))
-                              (Syn sr (EPair (Syn sr (EBin OpDiv b a)) (intE sr 0))))
+                              (Syn sr (ETuple [Syn sr (EBin OpDiv a b), intE sr 1]))
+                              (Syn sr (ETuple [Syn sr (EBin OpDiv b a), intE sr 0])))
           EAffine k p -> do
             k' <- lowerAs IntegerT k
             p' <- pointOf p
@@ -241,7 +241,7 @@ expandProjective tenv s
                   in if op == OpEscapes
                        then Syn sr (EBin OpLt (mul sr (radius internalEscapeRadius) (absE b)) (absE a))
                        else Syn sr (EBin OpLt (absE a) (mul sr (radius internalVanishingRadius) (absE b)))
-          EPair x y | Pair t1 t2 <- target -> fmap (Syn sr) (EPair <$> lowerAs t1 x <*> lowerAs t2 y)
+          ETuple xs | TupleT ts <- target, length ts == length xs -> fmap (Syn sr) (ETuple <$> zipWithM lowerAs ts xs)
           EList xs | ListT t <- target -> Syn sr . EList <$> traverse (lowerAs t) xs
           EITE c yes no -> fmap (Syn sr) (EITE <$> lowerAs BooleanT c <*> lowerAs target yes <*> lowerAs target no)
           ELet n v body -> fmap (Syn sr) (ELet n <$> lowerAs (exprType v) v <*> lowerAs target body)
@@ -312,7 +312,7 @@ expandProjective tenv s
                 bind n v'
                 homog lets body
           EHomogeneous [a, b] -> do
-            p <- Syn sr <$> (EPair <$> lowerAs ComplexT a <*> lowerAs ComplexT b)
+            p <- Syn sr <$> ((\x y -> ETuple [x, y]) <$> lowerAs ComplexT a <*> lowerAs ComplexT b)
             source sr p
           EITE c yes no -> do
             p <- Syn sr <$> (EITE <$> lowerAs BooleanT c <*> materialize yes <*> materialize no)
@@ -332,8 +332,8 @@ expandProjective tenv s
           bind k p
           pure k
       let v = Syn sr (EVar k)
-      modify (\st -> st { psB = Map.insert k (Syn sr (EProj True v)) (psB st) })
-      pure (H (Syn sr (EProj False v)) (cnum sr 1) (Map.singleton k (-1)))
+      modify (\st -> st { psB = Map.insert k (Syn sr (EProj 1 2 v)) (psB st) })
+      pure (H (Syn sr (EProj 0 2 v)) (cnum sr 1) (Map.singleton k (-1)))
 
     finalize :: SourceRange -> H -> M Expr
     finalize sr (H num den pows) = do
@@ -341,7 +341,7 @@ expandProjective tenv s
       let factor sign = foldl' (mul sr) (cnum sr 1)
             [ powE sr b (abs e) | (k, e) <- Map.toList pows, signum e == sign
                                 , let b = Map.findWithDefault (cnum sr 1) k bOf ]
-      pure (Syn sr (EPair (complexE (mul sr num (factor 1))) (complexE (mul sr den (factor (-1))))))
+      pure (Syn sr (ETuple [complexE (mul sr num (factor 1)), complexE (mul sr den (factor (-1)))]))
 
     -- (each term times the powers of the second coordinates it has more
     -- of than the other, so that the sum has the fewest)
@@ -396,12 +396,12 @@ expandProjective tenv s
     -- local holding it.
     withPoint :: SourceRange -> Expr -> (Expr -> Expr -> Expr) -> M Expr
     withPoint sr p f = case p of
-      Syn _ (EVar _) -> pure (f (Syn sr (EProj False p)) (Syn sr (EProj True p)))
-      Syn _ (EPair a b) | simple a, simple b -> pure (f a b)
+      Syn _ (EVar _) -> pure (f (Syn sr (EProj 0 2 p)) (Syn sr (EProj 1 2 p)))
+      Syn _ (ETuple [a, b]) | simple a, simple b -> pure (f a b)
       _ -> do
         k <- freshName "point"
         let v = Syn sr (EVar k)
-        pure (Syn sr (ELet k p (f (Syn sr (EProj False v)) (Syn sr (EProj True v)))))
+        pure (Syn sr (ELet k p (f (Syn sr (EProj 0 2 v)) (Syn sr (EProj 1 2 v)))))
       where simple = \case { Syn _ (EVar _) -> True; Syn _ ELit{} -> True; _ -> False }
 
     withPoints :: SourceRange -> Expr -> Expr -> (Expr -> Expr -> Expr -> Expr -> Expr) -> M Expr
@@ -410,8 +410,8 @@ expandProjective tenv s
       kq <- freshName "point"
       let vp = Syn sr (EVar kp)
           vq = Syn sr (EVar kq)
-          proj b v = Syn sr (EProj b v)
-      pure (Syn sr (ELet kp p (Syn sr (ELet kq q (f (proj False vp) (proj True vp) (proj False vq) (proj True vq))))))
+          proj k v = Syn sr (EProj k 2 v)
+      pure (Syn sr (ELet kp p (Syn sr (ELet kq q (f (proj 0 vp) (proj 1 vp) (proj 0 vq) (proj 1 vq))))))
 
     bind :: String -> Expr -> M ()
     bind n v = modify (\st -> st { psBinds = (n, v) : psBinds st })
@@ -427,11 +427,11 @@ expandProjective tenv s
     normalized sr p = do
       k <- freshName "scaled"
       let v = Syn sr (EVar k)
-          a = Syn sr (EProj False v)
-          b = Syn sr (EProj True v)
+          a = Syn sr (EProj 0 2 v)
+          b = Syn sr (EProj 1 2 v)
           bigger = Syn sr (EBin OpGt (norm2 sr a) (norm2 sr b))
-      pure (Syn sr (ELet k p (Syn sr (EITE bigger (Syn sr (EPair (cnum sr 1) (Syn sr (EBin OpDiv b a))))
-                                                   (Syn sr (EPair (Syn sr (EBin OpDiv a b)) (cnum sr 1)))))))
+      pure (Syn sr (ELet k p (Syn sr (EITE bigger (Syn sr (ETuple [cnum sr 1, Syn sr (EBin OpDiv b a)]))
+                                                   (Syn sr (ETuple [Syn sr (EBin OpDiv a b), cnum sr 1]))))))
 
 -- | An expression, given to something of a type with points of the
 -- sphere in it (a field's value), with them made into pairs.
@@ -456,9 +456,10 @@ showPoint isProjectiveLine showC (a, b)
 -- as 'toUserString' writes it.
 showSurfaceValue :: FSType -> TypeProxy t -> HaskellType t -> String
 showSurfaceValue surf ty v = case (surf, ty) of
-  (_, PairType ComplexType ComplexType)
-    | isProjective surf -> showPoint (surf == ProjectiveT) (toUserString ComplexType) v
-  (Pair s1 s2, PairType t1 t2) -> "(" ++ showSurfaceValue s1 t1 (fst v) ++ ", " ++ showSurfaceValue s2 t2 (snd v) ++ ")"
+  (_, Pair2Type ComplexType ComplexType)
+    | isProjective surf, Pair2 a b <- v -> showPoint (surf == ProjectiveT) (toUserString ComplexType) (a, b)
+  (TupleT ss, TupleType ts) | length ss == length (typeProxiesToList ts) ->
+    "(" ++ intercalate ", " (zipWith ($) (valueParts (\t x s' -> showSurfaceValue s' t x) ts v) ss) ++ ")"
   (ListT s, ListType t) -> "[" ++ intercalate ", " (map (showSurfaceValue s t) v) ++ "]"
   _ -> toUserString ty v
 
@@ -512,14 +513,14 @@ data PS = PS
 type M = StateT PS TC
 
 pairT :: FSType
-pairT = Pair ComplexT ComplexT
+pairT = TupleT [ComplexT, ComplexT]
 
 -- | A type with every point of the sphere in it a pair.
 lowerType :: FSType -> FSType
 lowerType = \case
   ProjectiveT -> pairT
   ExtComplexT -> pairT
-  Pair a b -> Pair (lowerType a) (lowerType b)
+  TupleT ts -> TupleT (map lowerType ts)
   ListT t -> ListT (lowerType t)
   TableT n t -> TableT n (lowerType t)
   t -> t
@@ -528,7 +529,7 @@ hasProjective :: FSType -> Bool
 hasProjective = \case
   ProjectiveT -> True
   ExtComplexT -> True
-  Pair a b -> hasProjective a || hasProjective b
+  TupleT ts -> any hasProjective ts
   ListT t -> hasProjective t
   TableT _ t -> hasProjective t
   _ -> False

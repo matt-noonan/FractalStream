@@ -1246,7 +1246,7 @@ hasSpherePoint :: FSType -> Bool
 hasSpherePoint = \case
   ProjectiveT -> True
   ExtComplexT -> True
-  Pair a b -> hasSpherePoint a || hasSpherePoint b
+  TupleT ts -> any hasSpherePoint ts
   ListT t -> hasSpherePoint t
   TableT _ t -> hasSpherePoint t
   _ -> False

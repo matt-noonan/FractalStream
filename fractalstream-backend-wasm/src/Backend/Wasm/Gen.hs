@@ -52,7 +52,7 @@ data Loc
   | LReal Int
   | LComplex Int Int
   | LColor Int Int Int
-  | LPair Loc Loc
+  | LTuple [Loc]     -- ^ a tuple: its parts
   | LList Int
   | LText Int
   | LTable Int
@@ -158,7 +158,7 @@ freshLike = \case
   LReal _ -> LReal <$> newLocal F64
   LComplex _ _ -> LComplex <$> newLocal F64 <*> newLocal F64
   LColor{} -> LColor <$> newLocal I32 <*> newLocal I32 <*> newLocal I32
-  LPair a b -> LPair <$> freshLike a <*> freshLike b
+  LTuple ls -> LTuple <$> traverse freshLike ls
   LList _ -> LList <$> newLocal I32
   LText _ -> LText <$> newLocal I32
   LTable _ -> LTable <$> newLocal I32
@@ -171,7 +171,7 @@ locals = \case
   LReal a -> [a]
   LComplex a b -> [a, b]
   LColor r g b -> [r, g, b]
-  LPair a b -> locals a ++ locals b
+  LTuple ls -> concatMap locals ls
   LList a -> [a]
   LText a -> [a]
   LTable a -> [a]

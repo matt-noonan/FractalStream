@@ -9,6 +9,12 @@ module Language.Value
   , Proxy(..)
   , SomeValue(..)
   , SomeConstantValue(..)
+  , Parts(..)
+  , pairV
+  , fstV
+  , sndV
+  , mapParts
+  , partsList
   , typeOfValue
   , getValue
   , pprint
@@ -72,24 +78,18 @@ data ValueF (value :: (Environment, FSType) -> Exp Type) (et :: (Environment, FS
            -> ValueF value '(env, ty)
 
   -- Product types and projections
-  PairV :: forall t1 t2 env value
+  TupleV :: forall ts env value
+          . KnownEnvironment env
+         => TypeProxy ('TupleT ts)
+         -> Parts value env ts
+         -> ValueF value '(env, 'TupleT ts)
+
+  ProjV :: forall t ts env value
          . KnownEnvironment env
-        => TypeProxy ('Pair t1 t2)
-        -> Eval (value '(env, t1))
-        -> Eval (value '(env, t2))
-        -> ValueF value '(env, 'Pair t1 t2)
-
-  ProjV1 :: forall t1 t2 env value
-          . KnownEnvironment env
-         => TypeProxy ('Pair t1 t2)
-         -> Eval (value '(env, 'Pair t1 t2))
-         -> ValueF value '(env, t1)
-
-  ProjV2 :: forall t1 t2 env value
-          . KnownEnvironment env
-         => TypeProxy ('Pair t1 t2)
-         -> Eval (value '(env, 'Pair t1 t2))
-         -> ValueF value '(env, t2)
+        => TypeProxy ('TupleT ts)
+        -> Elem t ts
+        -> Eval (value '(env, 'TupleT ts))
+        -> ValueF value '(env, t)
 
   -- Lists
   List :: forall t env value
@@ -174,7 +174,7 @@ data ValueF (value :: (Environment, FSType) -> Exp Type) (et :: (Environment, FS
   -- Conversion
   I2R :: forall env value. KnownEnvironment env => Eval (value '(env, 'IntegerT)) -> ValueF value '(env, 'RealT)
   R2C :: forall env value. KnownEnvironment env => Eval (value '(env, 'RealT)) -> ValueF value '(env, 'ComplexT)
-  C2R2 :: forall env value. KnownEnvironment env => Eval (value '(env, 'ComplexT)) -> ValueF value '(env, 'Pair 'RealT 'RealT)
+  C2R2 :: forall env value. KnownEnvironment env => Eval (value '(env, 'ComplexT)) -> ValueF value '(env, 'TupleT '[ 'RealT, 'RealT ])
   ToText :: forall env ty value. KnownEnvironment env => TypeProxy ty -> Eval (value '(env, ty)) -> ValueF value '(env, 'TextT)
 
   -- Boolean operations
@@ -438,6 +438,51 @@ instance KnownEnvironment env => Floating (Value '(env, 'ComplexT)) where
 -- IFunctor instance
 ---------------------------------------------------------------------------------
 
+-- | A tuple's parts' values.
+data Parts (value :: (Environment, FSType) -> Exp Type) (env :: Environment) (ts :: [FSType]) where
+  PNil  :: Parts value env '[]
+  PCons :: Eval (value '(env, t)) -> Parts value env ts -> Parts value env (t ': ts)
+
+-- | 1st, 2nd, 3rd, 4th, ...
+ordinal :: Int -> String
+ordinal n = show n ++ suffix
+  where suffix | n `mod` 100 `elem` [11, 12, 13] = "th"
+               | n `mod` 10 == 1 = "st"
+               | n `mod` 10 == 2 = "nd"
+               | n `mod` 10 == 3 = "rd"
+               | otherwise = "th"
+
+-- | A tuple of two.
+pairV :: KnownEnvironment env => TypeProxy ('TupleT '[a, b]) -> Eval (value '(env, a)) -> Eval (value '(env, b))
+      -> ValueF value '(env, 'TupleT '[a, b])
+pairV t x y = TupleV t (PCons x (PCons y PNil))
+
+-- | The parts of a tuple of two.
+fstV :: KnownEnvironment env => TypeProxy ('TupleT '[a, b]) -> Eval (value '(env, 'TupleT '[a, b])) -> ValueF value '(env, a)
+fstV t = ProjV t Here
+
+sndV :: KnownEnvironment env => TypeProxy ('TupleT '[a, b]) -> Eval (value '(env, 'TupleT '[a, b])) -> ValueF value '(env, b)
+sndV t = ProjV t (There Here)
+
+-- | Each part, with its type.
+mapParts :: (forall t. TypeProxy t -> Eval (a '(env, t)) -> Eval (b '(env, t)))
+         -> TypeProxies ts -> Parts a env ts -> Parts b env ts
+mapParts f ts ps = case ts of
+  TNil -> PNil
+  TCons t rest -> case ps of PCons x xs -> PCons (f t x) (mapParts f rest xs)
+
+-- | The parts, each an action, as an action.
+sequenceParts :: Applicative m => Parts (m :.: a) env ts -> m (Parts a env ts)
+sequenceParts = \case
+  PNil -> pure PNil
+  PCons x xs -> PCons <$> x <*> sequenceParts xs
+
+-- | The parts, as a list.
+partsList :: (forall t. TypeProxy t -> Eval (a '(env, t)) -> r) -> TypeProxies ts -> Parts a env ts -> [r]
+partsList f ts ps = case ts of
+  TNil -> []
+  TCons t rest -> case ps of PCons x xs -> f t x : partsList f rest xs
+
 typeOfValue :: forall env t. Value '(env, t) -> TypeProxy t
 typeOfValue v = case toIndex v of
   EnvType t -> t
@@ -452,9 +497,8 @@ instance IFunctor ValueF where
     Var _ t _ -> EnvType t
     LocalLet _ _ _ _ t _ -> EnvType t
 
-    PairV t _ _ -> EnvType t
-    ProjV1 t _ -> case t of { PairType t1 _ -> EnvType t1 }
-    ProjV2 t _ -> case t of { PairType _ t2 -> EnvType t2 }
+    TupleV t _ -> EnvType t
+    ProjV t e _ -> case t of { TupleType ts -> EnvType (elemType ts e) }
 
     List t _ -> withKnownType t $ EnvType (ListType t)
 
@@ -524,7 +568,7 @@ instance IFunctor ValueF where
 
     I2R {} -> EnvType RealType
     R2C {} -> EnvType ComplexType
-    C2R2 {} -> EnvType (PairType RealType RealType)
+    C2R2 {} -> EnvType (Pair2Type RealType RealType)
     ToText {} -> EnvType TextType
 
     Or {} -> EnvType BooleanType
@@ -573,11 +617,9 @@ instance IFunctor ValueF where
         let innerEnvTy = envTypeProxy (BindingProxy name vt env) ty
         in LocalLet name vt pf (f (withEnv vt) v) ty (f innerEnvTy e)
 
-      PairV t x y ->
-        let (t1, t2) = case t of { PairType tx ty -> (tx, ty) }
-        in PairV t (f (withEnv t1) x) (f (withEnv t2) y)
-      ProjV1 t p -> ProjV1 t (f (withEnv t) p)
-      ProjV2 t p -> ProjV2 t (f (withEnv t) p)
+      TupleV t ps -> case t of
+        TupleType ts -> TupleV t (mapParts (\pt -> f (withEnv pt)) ts ps)
+      ProjV t e p -> ProjV t e (f (withEnv t) p)
 
       List t vs -> List t (map (f (withEnv t)) vs)
 
@@ -713,9 +755,8 @@ instance ITraversable ValueF  where
     LocalLet name vty pf v ty e ->
       LocalLet name vty pf <$> v <*> pure ty <*> e
 
-    PairV t mx my -> PairV t <$> mx <*> my
-    ProjV1 t mp   -> ProjV1 t <$> mp
-    ProjV2 t mp   -> ProjV2 t <$> mp
+    TupleV t mps -> TupleV t <$> sequenceParts mps
+    ProjV t e mp -> ProjV t e <$> mp
 
     List t mvs -> List t <$> sequenceA mvs
 
@@ -845,18 +886,14 @@ pprint = indexedFold @PrecString @ValueF go
       ImageType -> show c
       TextType  -> show c
       TableType{} -> show c
-      PairType (t1 :: TypeProxy t1) (t2 :: TypeProxy t2) ->
-        let (x,y) = c
-        in concat [ "(", go @'(Env et', t1) (Const (Scalar t1 x)), ", "
-                  , go @'(Env et', t2) (Const (Scalar t2 y)), ")"]
+      TupleType ts -> "(" ++ intercalate ", " (valueParts (\pt v -> go @'(Env et', _) (Const (Scalar pt v))) ts c) ++ ")"
       ListType (it :: TypeProxy it) ->
         "[" <> intercalate "; " (map (go @'(Env et', it) . Const . Scalar it) c) <> "]"
     Var name _ _ -> symbolVal name
     LocalLet name _ _ v _ e -> concat
       ["let ", symbolVal name, " = ", v, " in ", e]
-    PairV _ x y  -> concat ["(", x, ", ", y, ")"]
-    ProjV1 _ p   -> concat ["(1st ", p, ")"]
-    ProjV2 _ p   -> concat ["(2nd ", p, ")"]
+    TupleV (TupleType ts) ps -> "(" ++ intercalate ", " (partsList (const id) ts ps) ++ ")"
+    ProjV _ e p  -> concat ["(", ordinal (partIndex e + 1), " ", p, ")"]
     List _ xs -> "[" ++ intercalate "; " xs ++ "]"
     AddI x y -> binop "+" x y
     SubI x y -> binop "-" x y

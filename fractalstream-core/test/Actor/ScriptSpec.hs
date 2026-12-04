@@ -354,7 +354,7 @@ cs : List of Cinf := [∞, 1]
 q : Cinf x R := (∞, 2.0)
 |] $ \case
         [ConfigStanza "Configuration" [ ConfigDecl{cdPoint = Just (ListT ExtComplexT)}
-                                      , ConfigDecl{cdPoint = Just (Pair ExtComplexT RealT)} ]] -> pure ()
+                                      , ConfigDecl{cdPoint = Just (TupleT [ExtComplexT, RealT])} ]] -> pure ()
         other -> expectationFailure ("unexpected stanzas: " ++ show (length other))
 
     it "accepts a tool stanza with multiple event blocks" $

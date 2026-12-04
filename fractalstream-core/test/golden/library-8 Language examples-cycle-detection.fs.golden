@@ -79,7 +79,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
           let `pixel_size` = [internal] px in:
             block:
               erase
-              let `[internal] [std] find_cycle #0` = (False, (0.0 :+ 0.0, 0)) in:
+              let `[internal] [std] find_cycle #0` = (False, 0.0 :+ 0.0, 0) in:
                 block:
                   let `[internal] [std] find_cycle.iterations #0` = [internal] iteration count in:
                     block:
@@ -93,7 +93,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                     let `[internal] [std] find_cycle.max_period #0` = 100 in:
                                       block:
                                         block:
-                                          set `[internal] [std] find_cycle #0` := (False, (0:R:C, 0))
+                                          set `[internal] [std] find_cycle #0` := (False, 0:R:C, 0)
                                           let `[internal] fresh #23` = 0 in:
                                             let `[internal] fresh #24` = [internal] [std] find_cycle.warmup #0 in:
                                               block:
@@ -166,7 +166,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                     set `[internal] stuck` := ([internal] fresh #26 = [internal] fresh #27)
                                                               if let [internal] [std] find_cycle #0.x @17:21 = [internal] [std] find_cycle.tortoise #0 in let [internal] [std] find_cycle #0.y @17:21 = [internal] [std] find_cycle.hare #0 in (|([internal] [std] find_cycle #0.x @17:21 - [internal] [std] find_cycle #0.y @17:21)| < [internal] vanishing radius) then:
                                                                 block:
-                                                                  set `[internal] [std] find_cycle #0` := (True, ([internal] [std] find_cycle.hare #0, [internal] [std] find_cycle.λ #0))
+                                                                  set `[internal] [std] find_cycle #0` := (True, [internal] [std] find_cycle.hare #0, [internal] [std] find_cycle.λ #0)
                                                               else:
                                                                 no-op
                                                       else:
@@ -179,9 +179,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                             block:
                               let `found` = (1st [internal] tuple #2) in:
                                 block:
-                                  let `z` = (1st (2nd [internal] tuple #2)) in:
+                                  let `z` = (2nd [internal] tuple #2) in:
                                     block:
-                                      let `period` = (2nd (2nd [internal] tuple #2)) in:
+                                      let `period` = (3rd [internal] tuple #2) in:
                                         block:
                                           if found then:
                                             block:

@@ -42,7 +42,7 @@ import FractalStream.Prelude
 
 import qualified Data.Map as Map
 import qualified Data.Set as Set
-import Data.List (isInfixOf, stripPrefix, findIndex, tails)
+import Data.List (isInfixOf, stripPrefix, findIndex, tails, zipWith4)
 import Data.Char (isAlphaNum)
 import Text.Read (readMaybe)
 
@@ -117,7 +117,7 @@ typeName = \case
   ProjectiveT -> "point of ℙ¹"
   ExtComplexT -> "point of Ĉ (an extended complex number)"
   ListT t -> "list of " <> typeName t
-  Pair a b -> "(" <> typeName a <> " x " <> typeName b <> ")"
+  TupleT ts -> "(" <> intercalate " x " (map typeName ts) <> ")"
   TableT n t -> show n <> "-dimensional table of " <> typeName t
   t -> withType t showType
 
@@ -202,12 +202,12 @@ check env ty e = case pushdown env ty e of
 -- is the complex number @x + y i@.
 asPlanePoint :: TypeEnv -> Expr -> TC Expr
 asPlanePoint env p@(Syn sr _) = synth env p <&> \t -> case exprType t of
-  Pair a b | realish a && realish b ->
+  TupleT [a, b] | realish a && realish b ->
     let n = "[internal] plane point " ++ show sr
         v = Syn sr (EVar n)
-        part isSecond = Syn sr (EProj isSecond v)
+        part k = Syn sr (EProj k 2 v)
         im = Syn sr (ELit "i" (SomeHaskellType ComplexType (0 :+ 1)))
-    in Syn sr (ELet n p (Syn sr (EBin OpAdd (part False) (Syn sr (EBin OpMul (part True) im)))))
+    in Syn sr (ELet n p (Syn sr (EBin OpAdd (part 0) (Syn sr (EBin OpMul (part 1) im)))))
   _ -> p
   where realish t = t `elem` [IntegerT, RealT]
 
@@ -268,8 +268,8 @@ pushdown :: TypeEnv -> FSType -> Expr -> Maybe (TC TExpr)
 pushdown env ty (Syn sr node) = fmap (fmap (Syn (sr, ty))) $ case (node, ty) of
   (EITE c yes no, _) -> Just $
     EITE <$> check env BooleanT c <*> check env ty yes <*> check env ty no
-  (EPair x y, Pair t1 t2) -> Just $
-    EPair <$> check env t1 x <*> check env t2 y
+  (ETuple xs, TupleT ts) | length xs == length ts -> Just $
+    ETuple <$> zipWithM (check env) ts xs
   (EList xs, ListT t) -> Just $
     EList <$> traverse (check env t) xs
   (EJoin xs, ListT _) -> Just $
@@ -309,7 +309,7 @@ zeroOf sr = \case
   BooleanT -> lit BooleanType False
   ColorT -> lit ColorType black
   TextT -> lit TextType ""
-  Pair t1 t2 -> (\a b -> Syn sr (EPair a b)) <$> zeroOf sr t1 <*> zeroOf sr t2
+  TupleT ts -> Syn sr . ETuple <$> traverse (zeroOf sr) ts
   ListT _ -> pure (Syn sr (EList []))
   ExtComplexT -> lit ComplexType 0
   ProjectiveT -> (\a b -> Syn sr (EHomogeneous [a, b])) <$> lit ComplexType 0 <*> lit ComplexType 1
@@ -366,35 +366,30 @@ synth env (Syn sr node) = case node of
            Nothing -> throwError (mismatch no' (exprType yes')))
         `catchError` \_ -> throwError (mismatch no' (exprType yes'))
 
-  EPair x y -> do
-    x' <- synth env x
-    y' <- synth env y
-    done (Pair (exprType x') (exprType y')) (EPair x' y')
+  ETuple xs -> do
+    xs' <- traverse (synth env) xs
+    done (TupleT (map exprType xs')) (ETuple xs')
 
-  -- `proj2(t)`: the k-th part of the tuple, as the projections that get
-  -- to it (the last part is the end of the chain of pairs)
+  -- `proj2(t)`: the k-th part of the tuple
   ETupleProj k x -> do
     x' <- synth env x
-    let parts = \case { Pair _ b -> 1 + parts b; _ -> 1 :: Int }
-        n = parts (exprType x')
-        at i e | i == k = if k == n then e else Syn sr (EProj False e)
-               | otherwise = at (i + 1) (Syn sr (EProj True e))
-    when (n < 2) $ advise sr ("`proj" ++ show k ++ "` takes a part of a tuple, but this is "
-                              ++ anType (exprType x') ++ ".")
-    when (k > n) $ advise sr ("This tuple has " ++ show n ++ " parts, so it has no part "
-                              ++ show k ++ ".")
-    synth env (at 1 x)
+    case exprType x' of
+      TupleT ts
+        | k <= length ts -> synth env (Syn sr (EProj (k - 1) (length ts) x))
+        | otherwise -> advise sr ("This tuple has " ++ show (length ts) ++ " parts, so it has no part "
+                                  ++ show k ++ ".")
+      t -> advise sr ("`proj" ++ show k ++ "` takes a part of a tuple, but this is " ++ anType t ++ ".")
 
   -- (from a tuple assignment, with its tuple of variables' source range)
-  EProj isSecond x -> do
+  EProj k n x -> do
     x' <- synth env x
     case exprType x' of
-      Pair t1 t2 -> done (if isSecond then t2 else t1) (EProj isSecond x')
-      t | Syn _ (EVar n) <- x, isSpreadName n ->
+      TupleT ts | length ts == n, Just t <- listToMaybe (drop k ts) -> done t (EProj k n x')
+      t | Syn _ (EVar v) <- x, isSpreadName v ->
             throwError (Surprise sr "this value" (anType t)
                          (Expected "a tuple, with a part for each of the function's parameters"))
         | otherwise -> throwError (Surprise sr "the value for this tuple of variables" (anType t)
-                         (Expected "a pair, with a part for each"))
+                         (Expected ("a tuple of " ++ show n ++ ", with a part for each")))
 
   EList [] -> advise sr "I can't tell what type of items this empty list should hold."
   EList xs -> do
@@ -575,7 +570,7 @@ synth env (Syn sr node) = case node of
     Nothing -> throwError (Internal (Advice sr "unexpected table index in `else`"))
     where pointOf = \case
             Syn _ (EPointIndex p) -> Just p
-            Syn _ (EPair (Syn _ (EPointIndex p)) _) -> Just p
+            Syn _ (ETuple (Syn _ (EPointIndex p) : _)) -> Just p
             _ -> Nothing
 
   ETableHas tbl p -> do
@@ -638,7 +633,7 @@ synth env (Syn sr node) = case node of
   EChart p -> do
     p' <- synth env p
     if isProjective (exprType p') || isNumeric (exprType p')
-      then done (Pair ComplexT IntegerT) (EChart p')
+      then done (TupleT [ComplexT, IntegerT]) (EChart p')
       else throwError (mismatch p' ExtComplexT)
 
   EAffine k p -> do
@@ -784,7 +779,7 @@ synthBin env sr op x y = case op of
       y0 <- synth env y
       case (op, x, synNode y) of
         -- (`max(a, b)`, with the script's own `max`: not a product)
-        (OpMul, Syn _ (EVar n), EPair{}) | isOwnableBuiltin n -> ownBuiltin n
+        (OpMul, Syn _ (EVar n), ETuple{}) | isOwnableBuiltin n -> ownBuiltin n
         _ -> pure ()
       if isPairT (exprType x0) || isPairT (exprType y0) then tupleArith env sr op x0 y0 else do
         (x', y', t0) <- numericPairOf x0 y0
@@ -857,7 +852,7 @@ synthUn env sr op x = case op of
       RealT    -> done RealT x'
       ComplexT -> done RealT x'
       -- (a tuple of numbers: its length, as in the plane)
-      Pair{} -> tupleNorm env sr x'
+      TupleT{} -> tupleNorm env sr x'
       t | isProjective t -> onTheSphere x'
       _ -> advise sr "The argument to |·| is not a real or complex number"
 
@@ -901,15 +896,20 @@ synthUn env sr op x = case op of
 -- Tuple arithmetic
 ------------------------------------------------------
 
--- Arithmetic on tuples of numbers (nested pairs of integers, reals and
--- complex numbers) is done part by part: `v + w` and `v - w` for tuples
+-- Arithmetic on tuples of numbers (of integers, reals and complex numbers,
+-- or tuples of them) is done part by part: `v + w` and `v - w` for tuples
 -- of the same shape, `h v`, `v h` and `v / h` for a number h, `-v`, and
 -- `|v|` for the length. Each tuple is held in a fresh local, of the type
 -- it already has, so that it's computed (and typed) once; only the
 -- part-by-part expression made from the locals is typed here.
 
 isPairT :: FSType -> Bool
-isPairT = \case { Pair{} -> True; _ -> False }
+isPairT = \case { TupleT{} -> True; _ -> False }
+
+-- | The parts of a tuple of the given type, taken apart.
+tupleProjs :: SourceRange -> [FSType] -> Expr -> [Expr]
+tupleProjs sr ts e = [ Syn sr (EProj k n e) | k <- [0 .. n - 1] ]
+  where n = length ts
 
 -- | @v + w@, @v - w@, @h v@, @v h@, or @v / h@, with at least one of the
 -- operands (already typed) a tuple.
@@ -936,7 +936,7 @@ tupleArith env sr op x' y' = withLocals2 env sr x' y' $ \a b ->
 -- | Tuples of numbers of the same shape, joined part by part.
 tupleJoin :: FSType -> FSType -> Maybe FSType
 tupleJoin a b = case (a, b) of
-  (Pair a1 a2, Pair b1 b2) -> Pair <$> tupleJoin a1 b1 <*> tupleJoin a2 b2
+  (TupleT as, TupleT bs) | length as == length bs -> TupleT <$> zipWithM tupleJoin as bs
   _ | isNumeric a, isNumeric b -> joinType a b
     | otherwise -> Nothing
 
@@ -947,8 +947,7 @@ widenTuple env sr ty x' = withLocal env sr x' $ \a ->
   maybe (notNumbers sr) pure (go ty a)
   where
     go t e = case t of
-      Pair t1 t2 -> (\p q -> Syn sr (EPair p q)) <$> go t1 (Syn sr (EProj False e))
-                                                 <*> go t2 (Syn sr (EProj True e))
+      TupleT ts -> Syn sr . ETuple <$> zipWithM go ts (tupleProjs sr ts e)
       _ | isNumeric t -> Just (Syn sr (EWiden t e))
         | otherwise -> Nothing
 
@@ -997,8 +996,7 @@ withLocals env sr vals build = do
 -- | A function on each number in a tuple of numbers of the given type.
 mapParts :: SourceRange -> (Expr -> Expr) -> FSType -> Expr -> Maybe Expr
 mapParts sr f t e = case t of
-  Pair a b -> (\p q -> Syn sr (EPair p q)) <$> mapParts sr f a (Syn sr (EProj False e))
-                                           <*> mapParts sr f b (Syn sr (EProj True e))
+  TupleT ts -> Syn sr . ETuple <$> zipWithM (mapParts sr f) ts (tupleProjs sr ts e)
   _ | isNumeric t -> Just (f e)
     | otherwise -> Nothing
 
@@ -1006,12 +1004,10 @@ mapParts sr f t e = case t of
 -- numbers of the same shape.
 zipParts :: SourceRange -> (Expr -> Expr -> Expr) -> FSType -> FSType -> Expr -> Expr -> Maybe Expr
 zipParts sr f s t x y = case (s, t) of
-  (Pair a b, Pair c d) ->
-    (\p q -> Syn sr (EPair p q)) <$> zipParts sr f a c (proj False x) (proj False y)
-                                 <*> zipParts sr f b d (proj True x) (proj True y)
+  (TupleT as, TupleT bs) | length as == length bs ->
+    Syn sr . ETuple <$> sequence (zipWith4 (zipParts sr f) as bs (tupleProjs sr as x) (tupleProjs sr bs y))
   _ | isNumeric s, isNumeric t -> Just (f x y)
     | otherwise -> Nothing
-  where proj isSecond e = Syn sr (EProj isSecond e)
 
 ------------------------------------------------------
 -- Utilities
@@ -1023,13 +1019,12 @@ freshLocals :: TypeEnv -> [String]
 freshLocals env = [ n | k <- [0 :: Int ..], let n = "#tuple " ++ show k
                       , Map.notMember n (tyVars env) ]
 
--- | The numbers making up a tuple of numbers (nested pairs of integers,
--- reals, and complex numbers) of the given type, each as an expression
+-- | The numbers making up a tuple of numbers (integers, reals, complex
+-- numbers, and tuples of them) of the given type, each as an expression
 -- taking the given value apart; 'Nothing' for any other type.
 numericParts :: SourceRange -> FSType -> Expr -> Maybe [Expr]
 numericParts sr t e = case t of
-  Pair a b -> (++) <$> numericParts sr a (Syn sr (EProj False e))
-                   <*> numericParts sr b (Syn sr (EProj True e))
+  TupleT ts -> concat <$> zipWithM (numericParts sr) ts (tupleProjs sr ts e)
   _ | isNumeric t -> Just [e]
     | otherwise -> Nothing
 
@@ -1037,12 +1032,10 @@ numericParts sr t e = case t of
 -- shape.
 partDifferences :: SourceRange -> FSType -> FSType -> Expr -> Expr -> Maybe [Expr]
 partDifferences sr s t x y = case (s, t) of
-  (Pair a b, Pair c d) ->
-    (++) <$> partDifferences sr a c (proj False x) (proj False y)
-         <*> partDifferences sr b d (proj True x) (proj True y)
+  (TupleT as, TupleT bs) | length as == length bs ->
+    concat <$> sequence (zipWith4 (partDifferences sr) as bs (tupleProjs sr as x) (tupleProjs sr bs y))
   _ | isNumeric s, isNumeric t -> Just [Syn sr (EBin OpSub x y)]
     | otherwise -> Nothing
-  where proj isSecond e = Syn sr (EProj isSecond e)
 
 -- | The sum of the squares of some numbers' absolute values.
 sumOfSquares :: SourceRange -> [Expr] -> Expr
@@ -1079,7 +1072,7 @@ joinIn env = if tyLenient env then structuralJoin else joinType
 structuralJoin :: FSType -> FSType -> Maybe FSType
 structuralJoin a b = case (a, b) of
   (ListT x, ListT y) -> ListT <$> structuralJoin x y
-  (Pair x1 x2, Pair y1 y2) -> Pair <$> structuralJoin x1 y1 <*> structuralJoin x2 y2
+  (TupleT xs, TupleT ys) | length xs == length ys -> TupleT <$> zipWithM structuralJoin xs ys
   _ -> joinType a b
 
 -- | Make an already-synthesized node fit a (larger) type, by checking the
@@ -1125,7 +1118,7 @@ describe = \case
          | otherwise -> n
   ECast{} -> "this conversion"
   EITE{} -> "this if/then/else expression"
-  EPair{} -> "this ordered pair"
+  ETuple{} -> "this tuple"
   EList{} -> "this list"
   EBin op _ _ -> case op of
     OpOr -> "the result of a disjunction"
@@ -1173,7 +1166,7 @@ describe = \case
   ECall f _ -> "the result of " ++ f
   EDerivCall f order _ -> "the result of " ++ f ++ replicate order '\''
   EWiden{} -> "this value"
-  EProj{} -> "this part of a pair"
+  EProj{} -> "this part of a tuple"
   ETupleProj k _ -> "this part of a tuple (`proj" ++ show k ++ "`)"
   EAdvice{} -> "this expression"
   EZero -> "this function's value"
@@ -1187,13 +1180,13 @@ describe = \case
   ECompose{} -> "this function"
   EDerivOf{} -> "this derivative"
 
--- | The parts of a tuple written out with @n@ components (@(a, b, c)@ is
--- @(a, (b, c))@), or the expression itself when @n@ is 1.
+-- | The parts of a tuple written out with @n@ parts, or the expression
+-- itself when @n@ is 1.
 tupleParts :: Int -> Expr -> Maybe [Expr]
 tupleParts n e
   | n <= 1 = Just [e]
   | otherwise = case e of
-      Syn _ (EPair a b) -> (a :) <$> tupleParts (n - 1) b
+      Syn _ (ETuple xs) | length xs == n -> Just xs
       _ -> Nothing
 
 -- | A table's index, split into its parts: a point standing for the
@@ -1203,7 +1196,7 @@ tupleParts n e
 tableIndexParts :: SourceRange -> Int -> Expr -> TC (Maybe Expr, [Maybe Expr])
 tableIndexParts sr d ix = do
   let firstPart = case ix of
-        Syn _ (EPair a _) -> a
+        Syn _ (ETuple (a : _)) -> a
         _ -> ix
       point = case firstPart of
         Syn _ (EPointIndex p) -> Just p
@@ -1232,9 +1225,9 @@ howToIndex d
                 ++ intercalate ", " (take (d - 2) (drop 2 names)) ++ ")`."
   where names = map pure "jkmnpqrs" ++ [ "i" ++ show i | i <- [9 :: Int ..] ]
 
--- | The type of a table's size: an integer for each dimension, as a tuple
--- (@(a, (b, c))@ for three), or just one integer.
+-- | The type of a table's size: an integer for each dimension, as a tuple,
+-- or just one integer.
 tableSizeType :: Int -> FSType
 tableSizeType n
   | n <= 1 = IntegerT
-  | otherwise = Pair IntegerT (tableSizeType (n - 1))
+  | otherwise = TupleT (replicate n IntegerT)

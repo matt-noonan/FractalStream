@@ -21,7 +21,7 @@ module Backend.Wasm
 import FractalStream.Prelude
 
 import Backend.Wasm.Code
-import Backend.Wasm.List (elemStrideOf, pairSecond)
+import Backend.Wasm.List (elemStrideOf, tupleOffsetsOf)
 import Backend.Wasm.Text (literalNode, numberNode, concatNode, utf8Bytes, literalNodeBytes)
 import Backend.Wasm.Encode (MemoryImport(..))
 import Backend.Pure (interpretedViewer)
@@ -348,7 +348,7 @@ valueListBytes :: TypeProxy t -> HaskellType t -> Int
 valueListBytes t v = case t of
   ListType i -> (if null v then 0 else 8 + fromMaybe 0 (elemStrideOf i) * length v)
                 + sum (map (valueListBytes i) v)
-  PairType a b -> let (x, y) = v in valueListBytes a x + valueListBytes b y
+  TupleType ts -> sum (valueParts valueListBytes ts v)
   TextType -> literalNodeBytes v
   TableType{} -> descriptorBytes (length (tableDims v))
   _ -> 0
@@ -364,7 +364,7 @@ pokeArg p base heap tbl@(elems, noteTable) off t v = case t of
     addr <- pokeList p base heap i v
     pokeByteOff p off (fromIntegral addr :: Int32)
     pure (off + 8)
-  PairType a b -> let (x, y) = v in pokeArg p base heap tbl off a x >>= \off' -> pokeArg p base heap tbl off' b y
+  TupleType ts -> foldM (\o poke' -> poke' o) off (valueParts (\a x o -> pokeArg p base heap tbl o a x) ts v)
   -- (a table's descriptor: see "Backend.Wasm.Table")
   TableType _ ety -> do
     let n = length (tableDims v)
@@ -417,10 +417,9 @@ pokeElem :: Ptr Word8 -> Int -> IORef Int -> Int -> TypeProxy t -> HaskellType t
 pokeElem p base heap off t v = case t of
   ListType i -> pokeList p base heap i v >>= \a -> pokeByteOff p off (fromIntegral a :: Int32)
   TextType -> pokeText p base heap v >>= \a -> pokeByteOff p off (fromIntegral a :: Int32)
-  PairType a b -> do
-    let (x, y) = v
-    pokeElem p base heap off a x
-    pokeElem p base heap (off + fromMaybe 0 (pairSecond a)) b y
+  TupleType ts ->
+    sequence_ (zipWith ($) (valueParts (\a x o -> pokeElem p base heap (off + o) a x) ts v)
+                           (fromMaybe [] (tupleOffsetsOf ts)))
   _ -> pokeScalar p off t v
 
 -- | A truth value, integer, real or complex number, or color.
@@ -573,8 +572,12 @@ peekArg :: (Int -> Ptr Word8) -> (Int -> Maybe Table) -> Ptr Word8 -> TypeProxy 
 peekArg at tableAt p t old = case t of
   ListType i -> peekByteOff p 0 >>= \(a :: Int32) -> peekList at i (fromIntegral a)
   TextType -> peekByteOff p 0 >>= \(a :: Int32) -> peekText at (fromIntegral a)
-  PairType a b -> let (x, y) = old in
-    (,) <$> peekArg at tableAt p a x <*> peekArg at tableAt (p `plusPtr` fromMaybe 0 (argSize a)) b y
+  TupleType ts ->
+    let go :: TypeProxies us -> HTuple us -> Ptr Word8 -> IO (HTuple us)
+        go TNil HNil _ = pure HNil
+        go (TCons a rest) (HCons x xs) q =
+          HCons <$> peekArg at tableAt q a x <*> go rest xs (q `plusPtr` fromMaybe 0 (argSize a))
+    in go ts old p
   -- A table variable holds a configuration's table (its own, unchanged,
   -- or another's), or one the tool made, in its arena: copied out, as a
   -- new version, frozen (others may now look at it).
@@ -611,7 +614,12 @@ peekElem :: (Int -> Ptr Word8) -> Ptr Word8 -> TypeProxy t -> IO (HaskellType t)
 peekElem at p t = case t of
   ListType i -> peekByteOff p 0 >>= \(a :: Int32) -> peekList at i (fromIntegral a)
   TextType -> peekByteOff p 0 >>= \(a :: Int32) -> peekText at (fromIntegral a)
-  PairType a b -> (,) <$> peekElem at p a <*> peekElem at (p `plusPtr` fromMaybe 0 (pairSecond a)) b
+  TupleType ts ->
+    let go :: TypeProxies us -> [Int] -> IO (HTuple us)
+        go TNil _ = pure HNil
+        go (TCons a rest) (o : offs) = HCons <$> peekElem at (p `plusPtr` o) a <*> go rest offs
+        go _ [] = fail "internal error: a tuple part without an offset"
+    in go ts (fromMaybe [] (tupleOffsetsOf ts))
   _ -> peekScalar p t
 
 -- | A text, from its node's address (see "Backend.Wasm.Text"): its

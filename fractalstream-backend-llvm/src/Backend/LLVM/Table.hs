@@ -302,14 +302,19 @@ buildTablePoint getExtern arena ty desc x y rest = do
   ixs <- pointIndices getExtern desc x y
   buildTableRead arena ty desc (ixs ++ rest)
 
--- | A table's size, as an integer or nested pairs of them.
+-- | A table's size, as an integer or a tuple of them.
 buildTableSize :: Build m => TypeProxy sz -> Operand -> m (Op sz)
-buildTableSize sz0 desc = go sz0 0
+buildTableSize sz0 desc = case sz0 of
+  IntegerType -> IntegerOp <$> dim 0
+  TupleType ts -> TupleOp <$> go ts 0
+  _ -> throwError "internal error: a table's size doesn't fit its type"
   where
-    go :: Build m => TypeProxy s -> Integer -> m (Op s)
-    go sz k = case sz of
-      IntegerType -> IntegerOp <$> loadField desc (48 + 4 * k) AST.i32
-      PairType IntegerType rest -> PairOp <$> go IntegerType k <*> go rest (k + 1)
+    dim :: Build m => Integer -> m Operand
+    dim k = loadField desc (48 + 4 * k) AST.i32
+    go :: Build m => TypeProxies ts -> Integer -> m (OpParts ts)
+    go ts k = case ts of
+      TNil -> pure ONil
+      TCons IntegerType rest -> OCons <$> (IntegerOp <$> dim k) <*> go rest (k + 1)
       _ -> throwError "internal error: a table's size doesn't fit its type"
 
 -- | Whether a point is on a 2-dimensional table: whether the cell nearest
@@ -321,14 +326,17 @@ buildTableContains getExtern ty desc x y = do
   pure (BooleanOp inRange)
 
 -- | The indices of the cell nearest a point, in range or not, as an
--- integer or nested pairs of them (as 'buildTableSize').
+-- integer or a tuple of them (as 'buildTableSize').
 buildTableCell :: Build m => (String -> Operand) -> TypeProxy sz -> Operand -> Operand -> Operand -> m (Op sz)
-buildTableCell getExtern sz0 desc x y = pointIndices getExtern desc x y >>= go sz0
+buildTableCell getExtern sz0 desc x y = pointIndices getExtern desc x y >>= \ixs -> case (sz0, ixs) of
+  (IntegerType, [i]) -> pure (IntegerOp i)
+  (TupleType ts, _) -> TupleOp <$> go ts ixs
+  _ -> throwError "internal error: a table's cell doesn't fit its type"
   where
-    go :: Build m => TypeProxy s -> [Operand] -> m (Op s)
-    go sz ixs = case (sz, ixs) of
-      (IntegerType, [i]) -> pure (IntegerOp i)
-      (PairType IntegerType rest, i : is) -> PairOp (IntegerOp i) <$> go rest is
+    go :: Build m => TypeProxies ts -> [Operand] -> m (OpParts ts)
+    go ts ixs = case (ts, ixs) of
+      (TNil, []) -> pure ONil
+      (TCons IntegerType rest, i : is) -> OCons (IntegerOp i) <$> go rest is
       _ -> throwError "internal error: a table's cell doesn't fit its type"
 
 -- | The point at the center of a 2-dimensional table's cell, given its

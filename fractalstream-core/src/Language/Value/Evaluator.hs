@@ -154,9 +154,8 @@ evaluator v0 ctx = case v0 of
     LocalLet name vty pf v _ e ->
       e (recallIsAbsent pf (Bind name vty (v ctx) ctx))
 
-    PairV _ x y -> (x ctx, y ctx)
-    ProjV1 _ p  -> let (x, _) = p ctx in x
-    ProjV2 _ p  -> let (_, y) = p ctx in y
+    TupleV _ ps -> evalParts ps ctx
+    ProjV _ e p -> hget e (p ctx)
 
     List _ xs -> map ($ ctx) xs
 
@@ -221,7 +220,7 @@ evaluator v0 ctx = case v0 of
     I2R n -> fromIntegral (n ctx)
     R2C x -> x ctx :+ 0
     C2R2 z -> let x :+ y = z ctx
-              in (x, y)
+              in Pair2 x y
     ToText t x -> showValue t (x ctx)
 
     AddI x y -> x ctx + y ctx
@@ -320,13 +319,27 @@ evaluator v0 ctx = case v0 of
 
     TableCellPoint _ _ tbl_ j_ k_ -> cellPoint (tbl_ ctx) (fromIntegral (j_ ctx)) (fromIntegral (k_ ctx))
 
+-- | A tuple's parts' values.
+evalParts :: Parts ScalarFromContext env ts -> Context HaskellValue env -> HTuple ts
+evalParts ps ctx = case ps of
+  PNil -> HNil
+  PCons x xs -> HCons (x ctx) (evalParts xs ctx)
+
 -- | A table's size, as the tuple 'Language.Value.Typing.tableSizeType'
 -- describes.
 sizeTuple :: TypeProxy sz -> [Int64] -> HaskellType sz
 sizeTuple sz ns = case (sz, ns) of
   (IntegerType, [n]) -> n
-  (PairType IntegerType rest, n : ns') -> (n, sizeTuple rest ns')
-  _ -> error "internal error: a table's size doesn't fit its type"
+  (TupleType ts, _) -> parts ts ns
+  _ -> bad
+  where
+    parts :: TypeProxies ts -> [Int64] -> HTuple ts
+    parts ts ns' = case (ts, ns') of
+      (TNil, []) -> HNil
+      (TCons IntegerType rest, n : more) -> HCons n (parts rest more)
+      _ -> bad
+    bad :: a
+    bad = error "internal error: a table's size doesn't fit its type"
 
 -- | Clamp a color component to [0, 1], taking NaN to 0 (the same way
 -- compiled code does, "Backend.LLVM.Value").

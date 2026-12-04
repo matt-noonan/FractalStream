@@ -373,14 +373,15 @@ interpretedToolExec sink _ code =
 -- command's value arguments and forward the concrete values to the sink.
 drawHandlerForSink :: DrawSink -> DrawHandler ScalarIORefM
 drawHandlerForSink sink = DrawHandler $ \case
-  DrawPoint _ pv          -> eval pv >>= liftIO . dsPoint sink
-  DrawCircle _ fill u rv pv -> do r <- eval rv; p <- eval pv; liftIO (dsCircle sink fill u r p)
-  DrawLine _ fv tv        -> do f <- eval fv; t <- eval tv; liftIO (dsLine sink f t)
-  DrawRect _ fill fv tv   -> do f <- eval fv; t <- eval tv; liftIO (dsRect sink fill f t)
+  DrawPoint _ pv          -> evalPt pv >>= liftIO . dsPoint sink
+  DrawCircle _ fill u rv pv -> do r <- eval rv; p <- evalPt pv; liftIO (dsCircle sink fill u r p)
+  DrawLine _ fv tv        -> do f <- evalPt fv; t <- evalPt tv; liftIO (dsLine sink f t)
+  DrawRect _ fill fv tv   -> do f <- evalPt fv; t <- evalPt tv; liftIO (dsRect sink fill f t)
   SetStroke _ cv          -> eval cv >>= liftIO . dsStroke sink
   SetFill _ cv            -> eval cv >>= liftIO . dsFill sink
   Clear _                 -> liftIO (dsClear sink)
-  Write _ tv pv           -> do txt <- eval tv; pt <- eval pv; liftIO (dsWrite sink txt pt)
+  Write _ tv pv           -> do txt <- eval tv; pt <- evalPt pv; liftIO (dsWrite sink txt pt)
+  where evalPt = fmap homPair . eval
 
 type EventDependencies =
   (Dynamic (Either String CommonDefs),
@@ -526,8 +527,8 @@ bindEventCoordinate coord (ComplexIn getA) (ComplexIn getB) env k = withEnvironm
     SomeSymbol cp -> do
       a <- getA env
       b <- getB env
-      let pairT = PairType ComplexType ComplexType
-          point = PairV pairT a b
+      let pairT = Pair2Type ComplexType ComplexType
+          point = pairV pairT a b
       bindOrDeclare cp pairT point env $ \e -> withEnvironment e $
         case someSymbolVal (surfaceTypeMarker c ExtComplexT) of
           SomeSymbol mp -> case lookupEnv mp BooleanType e of
@@ -566,8 +567,8 @@ bindEventPoint name viewerCoord getA@(ComplexIn readA) getB env k = case viewerC
   RealCoordinates _ _ -> withEnvironment env $ case someSymbolVal name of
     SomeSymbol np -> do
       a <- readA env
-      let pairT = PairType RealType RealType
-      bindOrDeclare np pairT (PairV pairT (ReC a) (ImC a)) env k
+      let pairT = Pair2Type RealType RealType
+      bindOrDeclare np pairT (pairV pairT (ReC a) (ImC a)) env k
 
 parseClickScript :: CommonDefs
                  -> Coordinate

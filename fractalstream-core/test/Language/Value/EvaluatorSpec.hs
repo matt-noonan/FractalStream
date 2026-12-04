@@ -52,11 +52,11 @@ spec = do
           v3 = NEq IntegerType
                    (DivI (10 * 10) 20 - 30)
                    (50 - 75)
-          v4 = Eql (PairType IntegerType IntegerType)
-                   (PairV (PairType IntegerType IntegerType)
+          v4 = Eql (Pair2Type IntegerType IntegerType)
+                   (pairV (Pair2Type IntegerType IntegerType)
                          (DivI 20 7)
                          (ModI 20 7))
-                   (PairV (PairType IntegerType IntegerType)
+                   (pairV (Pair2Type IntegerType IntegerType)
                      2 6)
       evaluate v1 EmptyContext `shouldBe` True
       evaluate v2 EmptyContext `shouldBe` False

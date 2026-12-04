@@ -13,10 +13,10 @@
 -- with fresh names for the @t@s. A tuple declaration (@x, y := e1, e2@)
 -- is the same, with declarations in place of the assignments, so that its
 -- variables are in scope for the rest of the block. Patterns can nest,
--- @((a, b), c) <- ...@, and tuples nest to the right, as pairs do. Where
--- the value isn't written as a tuple of the same shape (a pair-valued
--- variable, say), it's held in one fresh variable and taken apart with
--- projections ('EProj'), which no script can write. A @_@ in the pattern
+-- @((a, b), c) <- ...@. Where the value isn't written as a tuple of the
+-- same number of parts (a tuple-valued variable, say), it's held in one
+-- fresh variable and taken apart with projections ('EProj'), which no
+-- script can write. A @_@ in the pattern
 -- stands for a part that isn't wanted: it gets no variable (and can come
 -- more than once). A tuple @iterate@
 -- (@iterate (x, y) -> (e1, e2) until c@) is the loop
@@ -90,10 +90,9 @@ assignments sr p e mk = do
     -- the fresh variables to declare, and what each pattern variable gets
     parts :: Pattern -> Expr -> Fresh ([(String, Expr)], [(String, Expr)])
     parts pat x = case (pat, x) of
-      (PTuple _ a b, Syn _ (EPair xa xb)) -> do
-        (ta, fa) <- parts a xa
-        (tb, fb) <- parts b xb
-        pure (ta ++ tb, fa ++ fb)
+      (PTuple _ ps, Syn _ (ETuple xs)) | length ps == length xs -> do
+        (ts, fs) <- unzip <$> zipWithM parts ps xs
+        pure (concat ts, concat fs)
       _ -> do
         t <- fresh
         pure ([(t, x)], projections pat (Syn (synRange x) (EVar t)))
@@ -102,8 +101,7 @@ assignments sr p e mk = do
     projections :: Pattern -> Expr -> [(String, Expr)]
     projections pat x = case pat of
       PVar _ n -> [(n, x)]
-      PTuple psr a b -> projections a (Syn psr (EProj False x))
-                     ++ projections b (Syn psr (EProj True x))
+      PTuple psr ps -> concat [ projections q (Syn psr (EProj k (length ps) x)) | (k, q) <- zip [0 ..] ps ]
 
 duplicate :: [String] -> Maybe String
 duplicate = go Set.empty

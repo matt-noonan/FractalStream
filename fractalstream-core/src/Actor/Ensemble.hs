@@ -1371,8 +1371,8 @@ parseViewGeometry ViewerFields{..} = do
       complexCenter = (\(x :+ y) -> (x, y)) <$> parseConstantE ComplexType centerSrc
   center <- case vfCoord of
     ComplexCoordinate _ -> complexCenter
-    RealCoordinates _ _ -> case parseConstant (PairType RealType RealType) centerSrc of
-      Right xy -> Right xy
+    RealCoordinates _ _ -> case parseConstant (Pair2Type RealType RealType) centerSrc of
+      Right (Pair2 x y) -> Right (x, y)
       Left _ -> left (\(sr, _) -> (sr, "A real viewer's `center` must be a point, like `(1, -1/2)`, \
                                        \or a complex number, not `" ++ centerSrc ++ "`."))
                      complexCenter
@@ -1573,7 +1573,7 @@ zeroHaskellValue = \case
   ImageType      -> 0
   ListType _     -> []
   TextType       -> ""
-  PairType x y   -> (zeroHaskellValue x, zeroHaskellValue y)
+  TupleType ts   -> hbuild zeroHaskellValue ts
   TableType n _  -> emptyTable (fromIntegral (TN.fromSNat n))
 
 -- | Declare one more name in an environment, for use in a 'Kleisli'
@@ -2496,7 +2496,7 @@ latticeProblems LatticeSpec{..} env = [ err | pv <- [lsA, lsB, lsCenter], Left e
   where
     check pv = case lsType of
       ComplexT -> () <$ latticeValue pv ComplexType env
-      _ -> () <$ latticeValue pv (PairType RealType RealType) env
+      _ -> () <$ latticeValue pv (Pair2Type RealType RealType) env
 
 -- | A lattice's period (or center), typed as a value of the configuration.
 latticeValue :: forall env t. KnownEnvironment env => ParsedValue -> TypeProxy t -> EnvironmentProxy env
@@ -2524,7 +2524,7 @@ latticeDynamic LatticeSpec{..} contextDyn = contextDyn >>= \case
   Right (SomeContext ctx) -> let env = contextToEnv ctx in withEnvironment env $
     let point pv = case lsType of
           ComplexT -> evaluate <$> latticeValue pv ComplexType env
-          _ -> (\v c -> let (x, y) = evaluate v c in x :+ y) <$> latticeValue pv (PairType RealType RealType) env
+          _ -> (\v c -> let Pair2 x y = evaluate v c in x :+ y) <$> latticeValue pv (Pair2Type RealType RealType) env
     in case (,,) <$> point lsA <*> point lsB <*> point lsCenter of
          Left _ -> pure Nothing
          Right (fa, fb, fc) -> (\c -> Just (Lattice (fa c) (fb c) (fc c)))

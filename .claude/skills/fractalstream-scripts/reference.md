@@ -376,7 +376,7 @@ text use the stroke color; filled shapes use the fill color.
 | color | `Color` | `red`, `rgb(0.2, 0.4, 1)`, ... |
 | text | `Text` | `"quoted"`, with `\"`, `\\`, `\n`, `\t` escapes |
 | list | `List of T` | `[1, 2, 3]`, `[]` |
-| pair | `T x U`, `T × U` | `(1.0, 2.0)` |
+| tuple | `T x U`, `T × U`, `T x U x V`, ... | `(1.0, 2.0)`, `(1, 2.0, i)` |
 | table | `Table N of T` (T one of Z, R, C, Boolean, Color, or a tuple of them: `Table 2 of C x Z`) | none: declared in `@config`, filled by tools; dims 1-2 in the plane, more are layers |
 | Riemann sphere | `Ĉ`, `ℂ̂`, `Cinf` | `∞`/`infinity`, any complex number |
 | projective line | `ℙ¹`, `ℙ`, `P1`, `P^1` | `[a : b]` (homogeneous coordinates) |
@@ -738,7 +738,8 @@ argument); it reads and assigns the caller's other variables (e.g.
 `color`, `z`), so `define step:` updating `x` and `y` directly is how to
 share a multi-variable step. Variables it declares are local to each run.
 
-Tuples: `a, b, c` is `(a, (b, c))`. Tuples of numbers compare with `=`
+Tuples: `a, b, c` has three parts, and isn't `(a, (b, c))`, which has
+two (types: `R x R x R` and `R x (R x R)`). Tuples of numbers compare with `=`
 by distance (within `vanishing_radius`), and `escapes`/`vanishes`/`stops`
 measure them by length (L2), so `until (x, y) escapes` means
 x² + y² > escape_radius². Tuples of numbers (nested too) are vectors:

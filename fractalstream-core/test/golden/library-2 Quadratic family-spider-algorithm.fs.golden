@@ -49,7 +49,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                           write "B" at ((-(0.0 :+ 1.0 * star) / 2:R:C), 1.0 :+ 0.0)
                           let `t0` = (p mod q) in:
                             block:
-                              let `[internal] [std] preperiod_and_period #0` = (False, (0, 0)) in:
+                              let `[internal] [std] preperiod_and_period #0` = (False, 0, 0) in:
                                 block:
                                   let `[internal] [std] preperiod_and_period.iterations #0` = [internal] iteration count in:
                                     block:
@@ -61,8 +61,8 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                 let `[internal] [std] preperiod_and_period.max_steps #0` = q in:
                                                   block:
                                                     block:
-                                                      set `[internal] [std] preperiod_and_period #0` := (False, (0, 0))
-                                                      let `[internal] [std] find_cycle #1` = (False, (0, 0)) in:
+                                                      set `[internal] [std] preperiod_and_period #0` := (False, 0, 0)
+                                                      let `[internal] [std] find_cycle #1` = (False, 0, 0) in:
                                                         block:
                                                           let `[internal] [std] find_cycle.iterations #1` = [internal] iteration count in:
                                                             block:
@@ -76,7 +76,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                             let `[internal] [std] find_cycle.max_period #1` = [internal] [std] preperiod_and_period.max_steps #0 in:
                                                                               block:
                                                                                 block:
-                                                                                  set `[internal] [std] find_cycle #1` := (False, (0, 0))
+                                                                                  set `[internal] [std] find_cycle #1` := (False, 0, 0)
                                                                                   let `[internal] fresh #41` = 0 in:
                                                                                     let `[internal] fresh #42` = [internal] [std] find_cycle.warmup #1 in:
                                                                                       block:
@@ -149,7 +149,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                                             set `[internal] stuck` := ([internal] fresh #44 = [internal] fresh #45)
                                                                                                       if let [internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.v @213:24 = [internal] [std] find_cycle.hare #1 in ([internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle #1.v @213:24) then:
                                                                                                         block:
-                                                                                                          set `[internal] [std] find_cycle #1` := (True, ([internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1))
+                                                                                                          set `[internal] [std] find_cycle #1` := (True, [internal] [std] find_cycle.hare #1, [internal] [std] find_cycle.λ #1)
                                                                                                       else:
                                                                                                         no-op
                                                                                               else:
@@ -162,9 +162,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                     block:
                                                                       let `[internal] [std] preperiod_and_period.found #0` = (1st [internal] tuple #2) in:
                                                                         block:
-                                                                          let `[internal] [std] preperiod_and_period.w #0` = (1st (2nd [internal] tuple #2)) in:
+                                                                          let `[internal] [std] preperiod_and_period.w #0` = (2nd [internal] tuple #2) in:
                                                                             block:
-                                                                              let `[internal] [std] preperiod_and_period.period #0` = (2nd (2nd [internal] tuple #2)) in:
+                                                                              let `[internal] [std] preperiod_and_period.period #0` = (3rd [internal] tuple #2) in:
                                                                                 block:
                                                                                   if [internal] [std] preperiod_and_period.found #0 then:
                                                                                     block:
@@ -190,7 +190,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                                       no-op
                                                                                                     set `[internal] iteration count` := [internal] fresh #44
                                                                                                     set `[internal] stuck` := ([internal] fresh #44 = [internal] fresh #45)
-                                                                                              set `[internal] [std] preperiod_and_period #0` := (True, ([internal] [std] preperiod_and_period.μ #0, [internal] [std] preperiod_and_period.period #0))
+                                                                                              set `[internal] [std] preperiod_and_period #0` := (True, [internal] [std] preperiod_and_period.μ #0, [internal] [std] preperiod_and_period.period #0)
                                                                                   else:
                                                                                     no-op
                                           set `[internal] iteration count` := [internal] [std] preperiod_and_period.iterations #0
@@ -199,9 +199,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                             block:
                                               let `found` = (1st [internal] tuple #5) in:
                                                 block:
-                                                  let `pre` = (1st (2nd [internal] tuple #5)) in:
+                                                  let `pre` = (2nd [internal] tuple #5) in:
                                                     block:
-                                                      let `per` = (2nd (2nd [internal] tuple #5)) in:
+                                                      let `per` = (3rd [internal] tuple #5) in:
                                                         block:
                                                           let `t` = t0 in:
                                                             block:

@@ -46,9 +46,15 @@ value = indexedFold go'
 
       Const (Scalar t c) -> lift (constant t c)
 
-      PairV _ x y -> LPair <$> x <*> y
-      ProjV1 _ p -> p >>= \case { LPair a _ -> pure a; l -> lift (mismatch l) }
-      ProjV2 _ p -> p >>= \case { LPair _ b -> pure b; l -> lift (mismatch l) }
+      TupleV _ ps ->
+        let locs :: forall us. Parts CtxLoc env' us -> ReaderT (Context WLoc env') Gen [Loc]
+            locs PNil = pure []
+            locs (PCons x rest) = (:) <$> x <*> locs rest
+        in LTuple <$> locs ps
+      ProjV _ e p -> p >>= \case
+        LTuple ls | k < length ls -> pure (ls !! k)
+        l -> lift (mismatch l)
+        where k = partIndex e
 
       R2C r -> r >>= \case
         LReal x -> lift $ do
@@ -60,7 +66,7 @@ value = indexedFold go'
         LInt x -> lift (unaryTo F64 LReal [localGet x, f64ConvertI32S])
         l -> lift (mismatch l)
       C2R2 z -> z >>= \case
-        LComplex x y -> pure (LPair (LReal x) (LReal y))
+        LComplex x y -> pure (LTuple [LReal x, LReal y])
         l -> lift (mismatch l)
       ReC z -> z >>= \case { LComplex x _ -> pure (LReal x); l -> lift (mismatch l) }
       ImC z -> z >>= \case { LComplex _ y -> pure (LReal y); l -> lift (mismatch l) }
@@ -369,7 +375,7 @@ constant t c = case t of
     let (r, g, b) = colorToRGB c
         k v = unaryTo I32 id [i32Const (fromIntegral v)]
     LColor <$> k r <*> k g <*> k b
-  PairType t1 t2 -> let (x, y) = c in LPair <$> constant t1 x <*> constant t2 y
+  TupleType ts -> LTuple <$> sequence (valueParts constant ts c)
   TextType -> textLiteral c
   _ -> unsupported ("constants of type " ++ showType t)
 
@@ -526,12 +532,12 @@ equal t a b = case (t, a, b) of
   (ColorType, LColor r g bl, LColor r' g' b') ->
     cmp [ localGet r, localGet r', i32Eq, localGet g, localGet g', i32Eq, i32And
         , localGet bl, localGet b', i32Eq, i32And ]
-  (PairType t1 t2, LPair x1 x2, LPair y1 y2) -> do
-    c1 <- equal t1 x1 y1
-    c2 <- equal t2 x2 y2
-    case (c1, c2) of
-      (LBool p, LBool q) -> cmp [localGet p, localGet q, i32And]
-      _ -> mismatch c1
+  (TupleType ts, LTuple xs, LTuple ys) -> do
+    cs <- sequence (zipWith3 (\(SomeType t') x y -> equal t' x y) (typeProxiesList SomeType ts) xs ys)
+    bs <- forM cs $ \case { LBool p -> pure p; c -> mismatch c }
+    cmp (case bs of
+           [] -> [i32Const 1]
+           b0 : rest -> localGet b0 : concat [ [localGet b', i32And] | b' <- rest ])
   _ -> unsupported ("equality comparisons of type " ++ showType t)
   where cmp = unaryTo I32 LBool
 
@@ -546,12 +552,12 @@ notEqual t a b = case (t, a, b) of
   (ColorType, LColor r g bl, LColor r' g' b') ->
     cmp [ localGet r, localGet r', i32Ne, localGet g, localGet g', i32Ne, i32Or
         , localGet bl, localGet b', i32Ne, i32Or ]
-  (PairType t1 t2, LPair x1 x2, LPair y1 y2) -> do
-    c1 <- notEqual t1 x1 y1
-    c2 <- notEqual t2 x2 y2
-    case (c1, c2) of
-      (LBool p, LBool q) -> cmp [localGet p, localGet q, i32Or]
-      _ -> mismatch c1
+  (TupleType ts, LTuple xs, LTuple ys) -> do
+    cs <- sequence (zipWith3 (\(SomeType t') x y -> notEqual t' x y) (typeProxiesList SomeType ts) xs ys)
+    bs <- forM cs $ \case { LBool p -> pure p; c -> mismatch c }
+    cmp (case bs of
+           [] -> [i32Const 0]
+           b0 : rest -> localGet b0 : concat [ [localGet b', i32Or] | b' <- rest ])
   _ -> unsupported ("inequality comparisons of type " ++ showType t)
   where
     cmp = unaryTo I32 LBool

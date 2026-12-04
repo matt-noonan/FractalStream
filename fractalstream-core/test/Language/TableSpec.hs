@@ -93,24 +93,24 @@ readSpec = describe "tables" $ do
 
   it "give the cell a point is in, on the table or not" $ do
     t <- sample
-    evalIn t (PairType IntegerType IntegerType) "table_cell(T, 2 - i)" `shouldReturn` (3, 2)
-    evalIn t (PairType IntegerType IntegerType) "table_cell(T, 5 + 3 i)" `shouldReturn` (6, -2)
+    evalIn t (Pair2Type IntegerType IntegerType) "table_cell(T, 2 - i)" `shouldReturn` Pair2 3 (2)
+    evalIn t (Pair2Type IntegerType IntegerType) "table_cell(T, 5 + 3 i)" `shouldReturn` Pair2 6 (-2)
 
   -- (the sample covers -1/2 ≤ x ≤ 5/2 and -3/2 ≤ y ≤ 1/2)
   it "take a point between two cells as in the second, but cover their edges" $ do
     t <- sample
-    let cell = evalIn t (PairType IntegerType IntegerType)
+    let cell = evalIn t (Pair2Type IntegerType IntegerType)
     -- between cells: the one to the right, or below (a pixel's top left
     -- corner, where a viewer samples it)
-    cell "table_cell(T, 0.5 - 0.5 i)" `shouldReturn` (2, 2)
+    cell "table_cell(T, 0.5 - 0.5 i)" `shouldReturn` Pair2 2 (2)
     -- the left and top edges
-    cell "table_cell(T, -0.5 + 0.5 i)" `shouldReturn` (1, 1)
+    cell "table_cell(T, -0.5 + 0.5 i)" `shouldReturn` Pair2 1 (1)
     -- the right and bottom edges: the last cells, not past them
-    cell "table_cell(T, 2.5 - 1.5 i)" `shouldReturn` (3, 2)
+    cell "table_cell(T, 2.5 - 1.5 i)" `shouldReturn` Pair2 3 (2)
     evalIn t RealType "T @ point (2.5 - 1.5 i)" `shouldReturn` 23
     evalIn t BooleanType "(2.5 - 1.5 i) in T" `shouldReturn` True
     -- and beyond them, off the table
-    cell "table_cell(T, 2.6 - 1.6 i)" `shouldReturn` (4, 3)
+    cell "table_cell(T, 2.6 - 1.6 i)" `shouldReturn` Pair2 4 (3)
     evalIn t BooleanType "(2.6 + 0 i) in T" `shouldReturn` False
     evalIn t BooleanType "(-0.6 + 0 i) in T" `shouldReturn` False
 
@@ -132,7 +132,7 @@ readSpec = describe "tables" $ do
     t <- sample
     evalIn t BooleanType "(1, -1) in T" `shouldReturn` True
     evalIn t BooleanType "(1.0, 2) in T" `shouldReturn` False
-    evalIn t (PairType IntegerType IntegerType) "table_cell(T, (2, -1))" `shouldReturn` (3, 2)
+    evalIn t (Pair2Type IntegerType IntegerType) "table_cell(T, (2, -1))" `shouldReturn` Pair2 3 (2)
     evalIn t RealType "T @ point (2, -1)" `shouldReturn` 23
     evalIn t RealType "T @ point (9.0, 0.0) else -1" `shouldReturn` (-1)
     t0 <- frozenSample
@@ -145,7 +145,7 @@ readSpec = describe "tables" $ do
 
   it "have points only in two dimensions" $ do
     parseIn BooleanType "1 in 2" `shouldSatisfy` isLeft
-    parseIn (PairType IntegerType IntegerType) "table_cell(1, 0)" `shouldSatisfy` isLeft
+    parseIn (Pair2Type IntegerType IntegerType) "table_cell(1, 0)" `shouldSatisfy` isLeft
     parseIn ComplexType "table_point(T, 1)" `shouldSatisfy` isLeft
 
   it "are declared in @config with no default" $ do
@@ -316,7 +316,7 @@ layerSpec = describe "tables with more than two dimensions" $ do
     t <- layered
     evalL t BooleanType "(1 - i) in T" `shouldReturn` True
     evalL t BooleanType "(1 + i) in T" `shouldReturn` False
-    evalL t (PairType IntegerType IntegerType) "table_cell(T, 2 - i)" `shouldReturn` (3, 2)
+    evalL t (Pair2Type IntegerType IntegerType) "table_cell(T, 2 - i)" `shouldReturn` Pair2 3 (2)
     evalL t ComplexType "table_point(T, (3, 2))" `shouldReturn` (2 :+ (-1))
 
   it "read a slice with one `*` as a list" $ do
@@ -403,13 +403,13 @@ layerSpec = describe "tables with more than two dimensions" $ do
 ------------------------------------------------------------------------
 -- Tables of tuples
 
-type PEnv = '[ '("T", 'TableT 2 ('Pair 'ComplexT 'IntegerT)), '("x", 'ComplexT), '("n", 'IntegerT)
-             , '("xs", 'ListT ('Pair 'ComplexT 'IntegerT)) ]
+type PEnv = '[ '("T", 'TableT 2 ('TupleT '[ 'ComplexT, 'IntegerT ])), '("x", 'ComplexT), '("n", 'IntegerT)
+             , '("xs", 'ListT ('TupleT '[ 'ComplexT, 'IntegerT ])) ]
 
-pairType :: TypeProxy ('Pair 'ComplexT 'IntegerT)
-pairType = PairType ComplexType IntegerType
+pairType :: TypeProxy ('TupleT '[ 'ComplexT, 'IntegerT ])
+pairType = Pair2Type ComplexType IntegerType
 
-tableTypeP :: TypeProxy ('TableT 2 ('Pair 'ComplexT 'IntegerT))
+tableTypeP :: TypeProxy ('TableT 2 ('TupleT '[ 'ComplexT, 'IntegerT ]))
 tableTypeP = TableType natSing pairType
 
 pairEnv :: EnvironmentProxy PEnv
@@ -418,7 +418,7 @@ pairEnv = declare @"T" tableTypeP $ declare @"x" ComplexType $ declare @"n" Inte
 
 -- | Run some code with a table of pairs `T`, a complex `x`, an integer
 -- `n` and a list of pairs `xs`, giving back their final values.
-runP :: Table -> String -> IO (Table, Complex Double, Int64, [(Complex Double, Int64)])
+runP :: Table -> String -> IO (Table, Complex Double, Int64, [HTuple '[ 'ComplexT, 'IntegerT ]])
 runP t src = do
   tRef <- newIORef t
   xRef <- newIORef 0
@@ -435,9 +435,9 @@ tupleSpec = describe "tables of tuples" $ do
 
   it "lay tuples out as lists do, each in a slot of a multiple of 8 bytes" $ do
     elementSize pairType `shouldBe` Just 24
-    elementSize (PairType BooleanType BooleanType) `shouldBe` Just 16
-    elementSize (PairType IntegerType (PairType ComplexType IntegerType)) `shouldBe` Just 32
-    elementSize (PairType ColorType RealType) `shouldBe` Just 16
+    elementSize (Pair2Type BooleanType BooleanType) `shouldBe` Just 16
+    elementSize (Pair2Type IntegerType (Pair2Type ComplexType IntegerType)) `shouldBe` Just 32
+    elementSize (Pair2Type ColorType RealType) `shouldBe` Just 16
 
   it "are written and read a whole tuple at a time" $ do
     Just t0 <- newTable pairType [0, 0] (0, 0) (1, 1)
@@ -450,13 +450,13 @@ tupleSpec = describe "tables of tuples" $ do
       , "n <- k + 10 m" ])
     x `shouldBe` (1 :+ 2)
     n `shouldBe` (7 - 10)
-    readCell pairType t [1, 2] `shouldBe` Just (0, -1)
+    readCell pairType t [1, 2] `shouldBe` Just (Pair2 0 (-1))
 
   it "keep the parts of neighboring tuples apart" $ do
-    Just t <- newTable (PairType BooleanType (PairType ColorType IntegerType)) [4] (0, 0) (1, 1)
-    forM_ [1 .. 4] $ \j -> writeCell (PairType BooleanType (PairType ColorType IntegerType)) t [j]
-                                      (odd j, (rgbToColor (fromIntegral j, 2, 3), fromIntegral (100 * j)))
-    map (fmap (\(b, (_, k)) -> (b, k)) . readCell (PairType BooleanType (PairType ColorType IntegerType)) t . pure) [1 .. 4]
+    Just t <- newTable (Pair2Type BooleanType (Pair2Type ColorType IntegerType)) [4] (0, 0) (1, 1)
+    forM_ [1 .. 4] $ \j -> writeCell (Pair2Type BooleanType (Pair2Type ColorType IntegerType)) t [j]
+                                      (Pair2 (odd j) (Pair2 (rgbToColor (fromIntegral j, 2, 3)) (fromIntegral (100 * j))))
+    map (fmap (\(Pair2 b (Pair2 _ k)) -> (b, k)) . readCell (Pair2Type BooleanType (Pair2Type ColorType IntegerType)) t . pure) [1 .. 4]
       `shouldBe` [Just (True, 100), Just (False, 200), Just (True, 300), Just (False, 400)]
 
   it "are read at a point, and in slices, as lists of tuples" $ do
@@ -469,7 +469,7 @@ tupleSpec = describe "tables of tuples" $ do
       , "x <- z"
       , "xs <- T @ (*, 2)" ])
     x `shouldBe` (0 :+ 2)
-    xs `shouldBe` [(0 :+ 1, 1), (0 :+ 2, 2)]
+    xs `shouldBe` [Pair2 (0 :+ 1) 1, Pair2 (0 :+ 2) 2]
 
   it "fit a fallback or another branch to their tuples" $ do
     Just t0 <- newTable pairType [0, 0] (0, 0) (1, 1)
@@ -489,7 +489,7 @@ tupleSpec = describe "tables of tuples" $ do
       , "T @ (*, 1) <- [(1, 1), (2, 2)]"
       , "T @ (*, 2) <- T @ (*, 1)"
       , "resize T to (3, 2) filled with (9, 9)" ])
-    readSlice pairType t [Every, Fixed 2] `shouldBe` Just [(1, 1), (2, 2), (9, 9)]
+    readSlice pairType t [Every, Fixed 2] `shouldBe` Just [Pair2 1 1, Pair2 2 2, Pair2 9 9]
 
   it "need whole tuples written to them" $ do
     let bad src = first (const ()) (parseCode pairEnv noCommonDefs src) `shouldSatisfy` isLeft
@@ -502,8 +502,8 @@ packSpec = describe "packing tables, for saving" $ do
 
   it "packs each element's parts with no padding, little-endian" $ do
     Just t <- newTable pairType [2, 1] (0, 0) (1, 1)
-    _ <- writeCell pairType t [1, 1] (1.5 :+ (-2), 7)
-    _ <- writeCell pairType t [2, 1] (0 :+ 0, -1)
+    _ <- writeCell pairType t [1, 1] (Pair2 (1.5 :+ (-2)) 7)
+    _ <- writeCell pairType t [2, 1] (Pair2 (0 :+ 0) (-1))
     packedElementSize pairType `shouldBe` Just 20
     Just bytes <- pure (packTable pairType t)
     BS.length bytes `shouldBe` 40
@@ -513,11 +513,11 @@ packSpec = describe "packing tables, for saving" $ do
     BS.unpack (BS.drop 36 bytes) `shouldBe` [0xFF, 0xFF, 0xFF, 0xFF]
 
   it "unpacks what it packed, for any element type" $ do
-    let nested = PairType BooleanType (PairType ColorType IntegerType)
+    let nested = Pair2Type BooleanType (Pair2Type ColorType IntegerType)
     packedElementSize nested `shouldBe` Just 8
     Just t <- newTable nested [3, 2, 2] (-1, 2) (0.5, 0.25)
     forM_ [ [j, k, l] | j <- [1 .. 3], k <- [1, 2], l <- [1, 2] ] $ \ixs -> let (j, k, l) = (ixs !! 0, ixs !! 1, ixs !! 2) in
-      writeCell nested t ixs (odd (j + k + l), (rgbToColor (fromIntegral j, fromIntegral (10 * k), 200), fromIntegral (j - 5 * l)))
+      writeCell nested t ixs (Pair2 (odd (j + k + l)) (Pair2 (rgbToColor (fromIntegral j, fromIntegral (10 * k), 200)) (fromIntegral (j - 5 * l))))
     Just bytes <- pure (packTable nested t)
     Right t' <- unpackTable nested [3, 2, 2] (-1, 2) (0.5, 0.25) bytes
     tableDims t' `shouldBe` [3, 2, 2]

@@ -36,14 +36,14 @@ main = do
   let real = fromIntegral :: Int -> Double
   t <- table ComplexType [20, 15] (\[j, k] -> real j * 0.1 :+ real k * 0.07)
   b <- table BooleanType [20, 15] (\[j, k] -> (j + k) `mod` 3 == 0)
-  p <- table (PairType RealType IntegerType) [10, 10, 3] (\[j, k, m] -> (real j * 0.5 + real m, fromIntegral (k * m)))
+  p <- table (Pair2Type RealType IntegerType) [10, 10, 3] (\[j, k, m] -> Pair2 (real j * 0.5 + real m) (fromIntegral (k * m)))
   k <- table ColorType [7, 5] (\[j, i] -> rgbToColor (fromIntegral (j * 30), fromIntegral (i * 50), 200))
   l <- table IntegerType [9] (\[j] -> fromIntegral (j * j))
   u <- table ComplexType [300, 200] (\[j, i] -> real j :+ real i)
   vars <- mapM newVariable [t, b, p, k, l, u]
   saved <- captureTables (zip3 ["T", "B", "P", "K", "L", "U"]
     [ SomeType (TableType (natSing @2) ComplexType), SomeType (TableType (natSing @2) BooleanType)
-    , SomeType (TableType (natSing @3) (PairType RealType IntegerType)), SomeType (TableType (natSing @2) ColorType)
+    , SomeType (TableType (natSing @3) (Pair2Type RealType IntegerType)), SomeType (TableType (natSing @2) ColorType)
     , SomeType (TableType (natSing @1) IntegerType), SomeType (TableType (natSing @2) ComplexType) ] vars)
   -- (saved as the app saves a project with its tables)
   let template = "../dev-tools/wasm/tables/tables-read.fs.in"

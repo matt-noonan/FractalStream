@@ -241,7 +241,7 @@ hasZero = \case
   BooleanT -> True
   ColorT -> True
   TextT -> True
-  Pair a b -> hasZero a && hasZero b
+  TupleT ts -> all hasZero ts
   ListT _ -> True
   _ -> False
 

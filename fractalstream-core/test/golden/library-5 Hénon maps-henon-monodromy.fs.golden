@@ -117,7 +117,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                       block:
                                         let `[internal] tuple #0` = table_size(crits) in:
                                           block:
-                                            let `[internal] plane_color.layers #0` = (2nd (2nd [internal] tuple #0)) in:
+                                            let `[internal] plane_color.layers #0` = (3rd [internal] tuple #0) in:
                                               block:
                                                 if (([internal] plane_color.layers #0 = 0) or (plane_filled ≠ [internal] plane_color.which #0)) then:
                                                   block:
@@ -211,7 +211,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                       block:
                                         let `[internal] tuple #0` = table_size(crits) in:
                                           block:
-                                            let `[internal] plane_color.layers #0` = (2nd (2nd [internal] tuple #0)) in:
+                                            let `[internal] plane_color.layers #0` = (3rd [internal] tuple #0) in:
                                               block:
                                                 if (([internal] plane_color.layers #0 = 0) or (plane_filled ≠ [internal] plane_color.which #0)) then:
                                                   block:

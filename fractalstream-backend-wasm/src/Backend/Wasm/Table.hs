@@ -56,7 +56,7 @@ import Backend.Wasm.Gen
 import Backend.Wasm.List (alloc, elemStride, storeElem, loadElem, newList, forIndex, slotOf, walkList)
 
 import Language.Type
-import Language.Table (elementSize, secondOffset)
+import Language.Table (elementSize, partOffsets)
 
 -- | How many bytes a descriptor for a table of n dimensions takes.
 descriptorBytes :: Int -> Int
@@ -76,9 +76,9 @@ loadTableElem t p off = case t of
   ComplexType -> LComplex <$> one F64 [f64Load off] <*> one F64 [f64Load (off + 8)]
   ColorType -> LColor <$> one I32 [i32Load8U off] <*> one I32 [i32Load8U (off + 1)]
                       <*> one I32 [i32Load8U (off + 2)]
-  PairType a b -> do
-    off2 <- maybe (unsupported ("tables of " ++ showType t)) pure (secondOffset a)
-    LPair <$> loadTableElem a p off <*> loadTableElem b p (off + off2)
+  TupleType ts -> do
+    offs <- maybe (unsupported ("tables of " ++ showType t)) pure (partOffsets ts)
+    LTuple <$> sequence (zipWith (\(SomeType a) o -> loadTableElem a p (off + o)) (typeProxiesList SomeType ts) offs)
   _ -> unsupported ("tables of " ++ showType t)
   where
     one vt load = do
@@ -97,10 +97,9 @@ storeTableElem t p off v = case (t, v) of
   (ColorType, LColor r g b) ->
     emit [ localGet p, localGet r, i32Store8 off, localGet p, localGet g, i32Store8 (off + 1)
          , localGet p, localGet b, i32Store8 (off + 2) ]
-  (PairType a b, LPair x y) -> do
-    off2 <- maybe (unsupported ("tables of " ++ showType t)) pure (secondOffset a)
-    storeTableElem a p off x
-    storeTableElem b p (off + off2) y
+  (TupleType ts, LTuple ls) -> do
+    offs <- maybe (unsupported ("tables of " ++ showType t)) pure (partOffsets ts)
+    sequence_ (zipWith3 (\(SomeType a) o l -> storeTableElem a p (off + o) l) (typeProxiesList SomeType ts) offs ls)
   _ -> throwError ("internal error: storing a table element of the wrong shape: " ++ show v)
 
 -- | A slice of a table, given its indices (one per dimension, each an
@@ -209,15 +208,13 @@ tableSliceRead ty desc mz ixs = do
        , localGet inRange, IfElse readIt [ i32Const 1, localSet arBadIndex ] ]
   pure (LList out)
 
--- | A table's size: an integer, or nested pairs of them.
+-- | A table's size: an integer, or a tuple of them.
 tableSize :: TypeProxy sz -> Int -> Gen Loc
-tableSize sz0 desc = go sz0 0
+tableSize sz0 desc = case sz0 of
+  IntegerType -> dimension 0
+  TupleType ts -> LTuple <$> mapM dimension [0 .. length (typeProxiesList SomeType ts) - 1]
+  _ -> throwError "internal error: a table's size doesn't fit its type"
   where
-    go :: TypeProxy s -> Int -> Gen Loc
-    go sz k = case sz of
-      IntegerType -> dimension k
-      PairType IntegerType rest -> LPair <$> dimension k <*> go rest (k + 1)
-      _ -> throwError "internal error: a table's size doesn't fit its type"
     dimension k = do
       l <- newLocal I32
       emit [localGet desc, i32Load (48 + 4 * k), localSet l]
@@ -235,7 +232,7 @@ tableCellIndices :: TypeProxy sz -> Int -> (Int, Int) -> Gen Loc
 tableCellIndices sz desc (x, y) = do
   (j, k) <- pointIndices desc x y
   case sz of
-    PairType IntegerType IntegerType -> pure (LPair (LInt j) (LInt k))
+    Pair2Type IntegerType IntegerType -> pure (LTuple [LInt j, LInt k])
     _ -> throwError "internal error: a table's cell doesn't fit its type"
 
 -- | The point at the center of a 2-dimensional table's cell.
@@ -255,7 +252,7 @@ zeroOfTable t = case t of
   RealType -> LReal <$> zero F64
   ComplexType -> LComplex <$> zero F64 <*> zero F64
   ColorType -> LColor <$> zero I32 <*> zero I32 <*> zero I32
-  PairType a b -> LPair <$> zeroOfTable a <*> zeroOfTable b
+  TupleType ts -> LTuple <$> sequence (typeProxiesList zeroOfTable ts)
   _ -> unsupported ("tables of " ++ showType t)
   where
     zero vt = do

@@ -47,7 +47,7 @@ import GHC.IO.Encoding (utf8)
 import Backend.LLVM.Code
 import Backend.LLVM.Table (newDescriptor, freeDescriptor, lookupDescriptor, withTableCallbacks, TableCallbacks(..))
 import Language.Table (tableFrozen)
-import Backend.LLVM.Operand (listElemStride, pairSecondOffset)
+import Backend.LLVM.Operand (listElemStride, tupleOffsets)
 
 import Language.Value
 import Language.Value.Evaluator (HaskellValue)
@@ -168,29 +168,34 @@ toFFIArg _ t v = case t of
   TableType{} -> do
     d <- newDescriptor v True
     pure (argPtr d, freeDescriptor d)
-  PairType a b -> do
-    (cell, cleanup, _) <- pairArg a b v
+  TupleType ts -> do
+    (cell, cleanup, _) <- tupleArg ts v
     pure (argPtr cell, cleanup)
   _ -> error ("todo: toFFIArg " ++ showType t)
 
--- | A pair, as compiled code takes one (see 'Backend.LLVM.Operand.toLLVMType'):
--- a pointer to a struct of its two parts, each as its own argument would be,
+-- | A tuple, as compiled code takes one (see 'Backend.LLVM.Operand.toLLVMType'):
+-- a pointer to a struct of its parts, each as its own argument would be,
 -- a scalar or a pointer to a buffer. Also how to free it, and how to read it
 -- back (after a tool handler, which may have written through the buffers).
-pairArg :: TypeProxy a -> TypeProxy b -> (HaskellType a, HaskellType b)
-        -> IO (Ptr Word8, IO (), IO (HaskellType a, HaskellType b))
-pairArg a b (x, y) = do
-  let (sa, aa) = argFieldLayout a
-      (sb, ab) = argFieldLayout b
-      off2 = roundUpTo ab sa
-      size = roundUpTo (max aa ab) (off2 + sb)
-  cell <- mallocBytes size :: IO (Ptr Word8)
-  (freeX, readX) <- pokeArgField a cell x
-  (freeY, readY) <- pokeArgField b (cell `plusPtr` off2) y
-  pure (cell, freeX >> freeY >> free cell, (,) <$> readX <*> readY)
+tupleArg :: TypeProxies ts -> HTuple ts -> IO (Ptr Word8, IO (), IO (HTuple ts))
+tupleArg ts v = do
+  let layouts = typeProxiesList argFieldLayout ts
+      ends = scanl (\end (sz, al) -> roundUpTo al end + sz) 0 layouts
+      offsets = zipWith (\end (_, al) -> roundUpTo al end) ends layouts
+      size = roundUpTo (maximum (1 : map snd layouts)) (last ends)
+  cell <- mallocBytes (max 1 size) :: IO (Ptr Word8)
+  let fill :: TypeProxies us -> HTuple us -> [Int] -> IO (IO (), IO (HTuple us))
+      fill TNil HNil _ = pure (pure (), pure HNil)
+      fill (TCons t rest) (HCons x xs) (off : offs) = do
+        (freeX, readX) <- pokeArgField t (cell `plusPtr` off) x
+        (freeRest, readRest) <- fill rest xs offs
+        pure (freeX >> freeRest, HCons <$> readX <*> readRest)
+      fill _ _ [] = error "internal error: a tuple part without an offset"
+  (cleanup, readBack) <- fill ts v offsets
+  pure (cell, cleanup >> free cell, readBack)
   where roundUpTo n k = ((k + n - 1) `div` n) * n
 
--- | The size and alignment of a part of a pair, in its struct.
+-- | The size and alignment of a part of a tuple, in its struct.
 argFieldLayout :: TypeProxy t -> (Int, Int)
 argFieldLayout = \case
   BooleanType -> (1, 1)
@@ -222,11 +227,11 @@ pokeArgField t p v = case t of
     pokeArray c [r, g, b]
     poke (castPtr p) c
     pure (free c, peekArray 3 c <&> \case { [r', g', b'] -> rgbToColor (r', g', b'); _ -> v })
-  PairType a b -> do
-    (cell, cleanup, readBack) <- pairArg a b v
+  TupleType ts -> do
+    (cell, cleanup, readBack) <- tupleArg ts v
     poke (castPtr p) cell
     pure (cleanup, readBack)
-  _ -> error ("todo: a pair of " ++ showType t ++ " as an argument")
+  _ -> error ("todo: a tuple of " ++ showType t ++ " as an argument")
 
 -- | Like 'toFFIArg', but for tool handlers, which may /set/ config variables.
 -- Scalar values (Integer/Real/Boolean/Complex/Color) are passed as pointers and
@@ -300,9 +305,9 @@ toFFIArgInOut t earg v = case t of
     let writeBack = peek cell >>= \d' ->
           if d' /= d then maybe (pure ()) (setBack t) <$> lookupDescriptor d' else pure (pure ())
     pure (argPtr cell, free cell >> freeDescriptor d, writeBack)
-  -- (a pair of in/out parts: see 'toolInOut')
-  PairType a b | toolInOut t -> do
-    (cell, cleanup, readBack) <- pairArg a b v
+  -- (a tuple of in/out parts: see 'toolInOut')
+  TupleType ts | toolInOut t -> do
+    (cell, cleanup, readBack) <- tupleArg ts v
     pure (argPtr cell, cleanup, setBack t <$> readBack)
   _ -> do
     (arg, free') <- toFFIArg (Proxy @"tool-arg") t v
@@ -354,11 +359,14 @@ pokeListElem t ptr item = case t of
     str <- GHC.newCString utf8 item
     poke (castPtr ptr :: Ptr CString) str
     pure (free str)
-  PairType a b -> do
-    let (x, y) = item
-    freeX <- pokeListElem a ptr x
-    freeY <- pokeListElem b (ptr `plusPtr` pairSecondOffset a) y
-    pure (freeX >> freeY)
+  TupleType ts ->
+    let go :: TypeProxies us -> HTuple us -> [Int] -> IO (IO ())
+        go TNil HNil _ = pure (pure ())
+        go (TCons a rest) (HCons x xs) (off : offs) = do
+          freeX <- pokeListElem a (ptr `plusPtr` off) x
+          (freeX >>) <$> go rest xs offs
+        go _ _ [] = error "internal error: a tuple part without an offset"
+    in go ts item (tupleOffsets ts)
   _ -> done (pure ())  -- unsupported element types: leave zeroed
  where
   done action = action >> pure (pure ())
@@ -386,8 +394,12 @@ peekListElem t ptr = case t of
     pure (rgbToColor (r, g, b))
   ListType itemTy' -> peek (castPtr ptr) >>= peekList itemTy'
   TextType -> peek (castPtr ptr) >>= GHC.peekCString utf8
-  PairType a b -> (,) <$> peekListElem a ptr
-                      <*> peekListElem b (ptr `plusPtr` pairSecondOffset a)
+  TupleType ts ->
+    let go :: TypeProxies us -> [Int] -> IO (HTuple us)
+        go TNil _ = pure HNil
+        go (TCons a rest) (off : offs) = HCons <$> peekListElem a (ptr `plusPtr` off) <*> go rest offs
+        go _ [] = error "internal error: a tuple part without an offset"
+    in go ts (tupleOffsets ts)
   _ -> error ("internal error: can't read a list of " ++ showType t)
 
 fromFFIRetArg :: TypeProxy ty

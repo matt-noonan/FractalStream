@@ -174,13 +174,13 @@ forVariable tenv flow x xsr s = do
           advise vsr ("`diff` can't follow `" ++ displayName n ++ "` back to `" ++ displayName x
                       ++ "`: it's worked out from `" ++ displayName x ++ "`, but isn't a number.")
         err -> throwError err
-      -- (a pair of numbers, as a tuple assignment's value is, too)
+      -- (a tuple of numbers, as a tuple assignment's value is, too)
       numericType = \case
         RealT -> True
         ComplexT -> True
-        Pair a b -> inPair a && inPair b
+        TupleT ts -> all inTuple ts
         _ -> False
-      inPair = \case
+      inTuple = \case
         IntegerT -> True
         t -> numericType t
       numeric v = maybe False numericType (Map.lookup v types)
@@ -200,9 +200,9 @@ forVariable tenv flow x xsr s = do
       denvWith bars = DiffEnv x (tyX == RealT) (Map.fromSet companion needed)
                               (Set.filter (not . isInteger) dependsOn) (Map.fromSet companionBar bars)
       companionOf = \case
-        Pair a b -> Pair (companionOf a) (companionOf b)
+        TupleT ts -> TupleT (map companionOf ts)
         ComplexT -> ComplexT
-        _ -> if tyX == ComplexT then ComplexT else RealT   -- (an integer in a pair, too)
+        _ -> if tyX == ComplexT then ComplexT else RealT   -- (an integer in a tuple, too)
       companionType v = maybe RealT companionOf (Map.lookup v types)
       -- (a variable with a companion already, from an earlier round, keeps it)
       fresh = Set.filter (\v -> Map.notMember (companion v) types) needed
