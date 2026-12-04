@@ -199,8 +199,8 @@ stanzaFunctionScopes = go Set.empty
       [] -> []
       s@(Stmt _ sNode) : rest ->
         let uses = case sNode of
-              SFun f params e -> (f,) <$> Map.toList (freeVars e `Map.withoutKeys` Set.fromList params)
-              SFunction f params b -> (f,) <$> Map.toList (bodyUses f params b)
+              SFun f params e -> (f,) <$> Map.toList (freeVars e `Map.withoutKeys` Set.fromList (paramNames params))
+              SFunction f params b -> (f,) <$> Map.toList (bodyUses f (paramNames params) b)
               _ -> []
             here = case [ (f, n, usr) | (f, (n, usr)) <- uses, Set.member n declared ] of
               (f, n, usr) : _ -> [scopeError f n usr]
@@ -320,7 +320,7 @@ codeStatementsGrammar CommonDefs{..} = mdo
             <*> (optional value <* nl)) <?> "run"
     , node
       (SFun <$> ident
-            <*> argList
+            <*> procParams
             <*> (token ColonEquals *> value <* nl)) <?> "function definition"
     , node
       (SIf <$> (token If *> value <* (colon <* nl))
@@ -353,10 +353,8 @@ codeStatementsGrammar CommonDefs{..} = mdo
     , effect <?> "extended operation"
     ]
 
-  argList <- rule $
-    ((:) <$> (token OpenParen *> ident)
-         <*> ((many (token Comma *> ident)) <* token CloseParen))
-  -- (a `define`'s parameters: `&x` is the caller's variable itself)
+  -- (a function's or `define`'s parameters: `&x` is the caller's
+  -- variable itself)
   procParam <- rule $
     (\byName n -> Param n (isJust byName)) <$> optional (token Ampersand) <*> ident
   procParams <- rule $
@@ -366,7 +364,7 @@ codeStatementsGrammar CommonDefs{..} = mdo
   -- value it takes some statements to work out; a one-line one can't,
   -- since that's just a value, `x := e`)
   functionParams <- ruleChoice
-    [ argList
+    [ procParams
     , [] <$ (token OpenParen *> token CloseParen)
     ]
 

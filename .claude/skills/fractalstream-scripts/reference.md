@@ -684,6 +684,8 @@ run shade(blue)           # `run name` with no arguments, or run name(a, b)
 define deriv(w, &x, &out):   # `&x`: the caller's variable itself (argument
   out <- diff(w, x)          # must be a variable), not a copy: sets it, and
 run deriv(t^2, t, d)         # `diff` by it is by t (a copy would give 0)
+g(w, &x) := diff(w, x)       # functions too (read-only); g(t^2, t) is 2t; a
+                             # function with `&` can only be called, not passed
 reset T to (w, h)   # tools only: a table over the viewer's window
 reset T to (w, h) from p to q   # ... or over a rectangle (corners)
 reset T to (w, h) filled with v # ... starting every cell at v, not 0

@@ -47,6 +47,7 @@ import FractalStream.Prelude
 
 import qualified Data.Map as Map
 import qualified Data.Set as Set
+import Data.List (stripPrefix)
 
 import Language.Type
 import Language.Typecheck
@@ -56,7 +57,7 @@ import Language.Value.Typing (TypeEnv(..), strictTypeEnv, synth, check, internal
 import Language.Value.Differentiate
 import Language.Code.Syntax
 import Language.Code.Previous (mapStmtExprs)
-import Language.Code.Typecheck.Functions (FunDef(..), Funs, expandCalls, freeVars)
+import Language.Code.Typecheck.Functions (FunDef(..), Funs, expandCalls, freeVars, copyAdvice)
 
 -- | Expand every @diff@ whose variable is one of the code's (or its
 -- environment's), innermost first.
@@ -187,6 +188,15 @@ forVariable tenv flow x xsr s = do
   -- the diffs by x (innermost), with their arguments' calls expanded
   diffs <- forM [ (dsr, e) | (y, dsr, e) <- concatMap innermostOf (stmtExprs s), y == x ] $ \(dsr, e) ->
     (dsr,) <$> expandCalls funs e
+  -- (x a parameter's copy of a caller's variable, and a diff of what's
+  -- worked out from that variable, but not from x: zero, which is an error)
+  forM_ (copiedFrom x s) $ \(f, p, v) -> do
+    let fromV = fixpoint (\d -> d <> Set.fromList [ w | (w, uses) <- edges, not (Set.null (uses `Set.intersection` d)) ])
+                         (Set.singleton v)
+    forM_ diffs $ \(dsr, e) ->
+      let uses = valueDeps e
+      in when (Set.null (uses `Set.intersection` deps) && not (Set.null (uses `Set.intersection` fromV))) $
+           advise dsr (copyAdvice f p (displayName v))
   let -- what needs a companion: what the diffs use that depends on x, and
       -- (since its derivative uses theirs) what that's worked out from
       fromDiffs = Set.unions [ valueDeps e | (_, e) <- diffs ] `Set.intersection` dependsOn
@@ -233,6 +243,16 @@ forVariable tenv flow x xsr s = do
     innermostOf (Syn sr node) = case node of
       EDiff (Syn _ (EVar y)) e | readyArg flow y e -> [(y, sr, e)]
       _ -> foldMap innermostOf node
+
+-- | If a variable is a parameter's copy of a variable of the caller's
+-- (see 'parameterCopyName': from a call or a run, and never changed): the
+-- function or code block, the parameter, and the caller's variable.
+copiedFrom :: String -> Stmt -> Maybe (String, String, String)
+copiedFrom x s = case [ v | Stmt _ (SDecl y _ (Syn _ (EVar v))) <- everyStmt s, y == x ] of
+  [v] | null [ () | Stmt _ (SSet y _) <- everyStmt s, y == x ]
+      , Just (f, p) <- parameterCopyOf x
+      -> Just (fromMaybe f (stripPrefix "[std] " f), p, v)
+  _ -> Nothing
 
 fixpoint :: Eq a => (a -> a) -> a -> a
 fixpoint f a = let a' = f a in if a' == a then a else fixpoint f a'

@@ -205,9 +205,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                               block:
                                                                                                 let `[internal] j_invariant.[list at 34:2] #0` = [hoisted] [internal] j_invariant.[list at 34:2] #0 in:
                                                                                                   block:
-                                                                                                    let `[internal] j_invariant.w #0` = z in:
+                                                                                                    let `[internal] j_invariant.w #0 (parameter)` = z in:
                                                                                                       block:
-                                                                                                        let `[internal] j_invariant.q #0` = exp((((2:R * 3.141592653589793):C * 0.0 :+ 1.0) * [internal] j_invariant.w #0)) in:
+                                                                                                        let `[internal] j_invariant.q #0` = exp((((2:R * 3.141592653589793):C * 0.0 :+ 1.0) * [internal] j_invariant.w #0 (parameter))) in:
                                                                                                           block:
                                                                                                             let `[internal] j_invariant.qn #0` = [internal] j_invariant.q #0 in:
                                                                                                               block:
@@ -257,14 +257,14 @@ let `[internal] vanishing radius` = vanishing_radius in:
                     let `[internal] j_invariant #0` = 0.0 :+ 0.0 in:
                       block:
                         block:
-                          let `[internal] j_invariant.w #0` = p in:
+                          let `[internal] j_invariant.w #0 (parameter)` = p in:
                             block:
                               block:
                                 let `[internal] j_invariant.sigma3 #0` = [1; 9; 28; 73; 126; 252; 344; 585] in:
                                   block:
                                     let `[internal] j_invariant.sigma5 #0` = [1; 33; 244; 1057; 3126; 8052; 16808; 33825] in:
                                       block:
-                                        let `[internal] j_invariant.q #0` = exp((((2:R * 3.141592653589793):C * 0.0 :+ 1.0) * [internal] j_invariant.w #0)) in:
+                                        let `[internal] j_invariant.q #0` = exp((((2:R * 3.141592653589793):C * 0.0 :+ 1.0) * [internal] j_invariant.w #0 (parameter))) in:
                                           block:
                                             let `[internal] j_invariant.qn #0` = [internal] j_invariant.q #0 in:
                                               block:
@@ -302,14 +302,14 @@ let `[internal] vanishing radius` = vanishing_radius in:
                       let `[internal] j_invariant #0` = 0.0 :+ 0.0 in:
                         block:
                           block:
-                            let `[internal] j_invariant.w #0` = p in:
+                            let `[internal] j_invariant.w #0 (parameter)` = p in:
                               block:
                                 block:
                                   let `[internal] j_invariant.sigma3 #0` = [1; 9; 28; 73; 126; 252; 344; 585] in:
                                     block:
                                       let `[internal] j_invariant.sigma5 #0` = [1; 33; 244; 1057; 3126; 8052; 16808; 33825] in:
                                         block:
-                                          let `[internal] j_invariant.q #0` = exp((((2:R * 3.141592653589793):C * 0.0 :+ 1.0) * [internal] j_invariant.w #0)) in:
+                                          let `[internal] j_invariant.q #0` = exp((((2:R * 3.141592653589793):C * 0.0 :+ 1.0) * [internal] j_invariant.w #0 (parameter))) in:
                                             block:
                                               let `[internal] j_invariant.qn #0` = [internal] j_invariant.q #0 in:
                                                 block:

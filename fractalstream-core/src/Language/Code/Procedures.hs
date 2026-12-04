@@ -92,7 +92,7 @@ run procs sr name arg = do
   -- (a parameter given a function is put in place, applied, in the code:
   -- see "Language.Code.FunctionArgs")
   let (fnArgs, valArgs) = partition (isFunctionArg . snd) [ (p, a) | (Param p _, a) <- copyArgs ]
-      names = [ "[internal] " ++ name ++ "." ++ p ++ " #" ++ show k | (p, _) <- valArgs ]
+      names = [ parameterCopyName name p k | (p, _) <- valArgs ]
       tag = name ++ " #" ++ show k
       -- (an `&` parameter's name, until the code's own variables are
       -- renamed: one that can't be among them, or the caller's)
@@ -135,7 +135,7 @@ renameStmt m (Stmt sr node) = Stmt sr $ case node of
   SDeclTuple p e -> SDeclTuple (pat p) (expr e)
   SSetTuple p e -> SSetTuple (pat p) (expr e)
   SDeclHomogeneous ns e -> SDeclHomogeneous (map var ns) (expr e)
-  SFun f params e -> SFun f params (rename (Map.withoutKeys m (Set.fromList params)) e)
+  SFun f params e -> SFun f params (rename (Map.withoutKeys m (Set.fromList (paramNames params))) e)
   SIf c yes no -> SIf (expr c) (go yes) (go no)
   SLoop kind c lim body -> SLoop kind (expr c) (expr <$> lim) (go body)
   SIterate p e isWhile c lim -> SIterate (pat p) (expr e) isWhile (expr c) (expr <$> lim)
@@ -158,7 +158,7 @@ renameStmt m (Stmt sr node) = Stmt sr $ case node of
   SProc name params body ->
     SProc name params (renameStmt (Map.withoutKeys m (Set.fromList (paramNames params))) body)
   SFunction name params body ->
-    SFunction name params (renameStmt (Map.withoutKeys m (Set.fromList params)) body)
+    SFunction name params (renameStmt (Map.withoutKeys m (Set.fromList (paramNames params))) body)
   SRun name arg -> SRun name (expr <$> arg)
   where
     go = renameStmt m

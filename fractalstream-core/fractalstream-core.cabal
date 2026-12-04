@@ -115,6 +115,7 @@ library
                        Language.Code.Syntax
                        Language.Code.Infer
                        Language.Code.Procedures
+                       Language.Code.ByName
                        Language.Code.FunctionBlocks
                        Language.Code.FunctionArgs
                        Language.Code.Derivatives

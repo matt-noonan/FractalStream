@@ -34,17 +34,17 @@ let `[internal] vanishing radius` = vanishing_radius in:
                               let `[internal] [std] cycle_period #0` = 0 in:
                                 block:
                                   block:
-                                    let `[internal] [std] cycle_period.z #0` = z in:
+                                    let `[internal] [std] cycle_period.z #0 (parameter)` = z in:
                                       block:
-                                        let `[internal] [std] cycle_period.N #0` = 64 in:
+                                        let `[internal] [std] cycle_period.N #0 (parameter)` = 64 in:
                                           block:
                                             block:
-                                              let `[internal] [std] cycle_period.w #0` = [internal] [std] cycle_period.z #0 in:
+                                              let `[internal] [std] cycle_period.w #0` = [internal] [std] cycle_period.z #0 (parameter) in:
                                                 block:
                                                   let `[internal] fresh #28` = 0 in:
-                                                    let `[internal] fresh #29` = [internal] [std] cycle_period.N #0 in:
+                                                    let `[internal] fresh #29` = [internal] [std] cycle_period.N #0 (parameter) in:
                                                       block:
-                                                        do-while (!(|([internal] [std] cycle_period.w #0 - [internal] [std] cycle_period.z #0)| < [internal] vanishing radius) and ([internal] fresh #28 < [internal] fresh #29)):
+                                                        do-while (!(|([internal] [std] cycle_period.w #0 - [internal] [std] cycle_period.z #0 (parameter))| < [internal] vanishing radius) and ([internal] fresh #28 < [internal] fresh #29)):
                                                           block:
                                                             block:
                                                               set `[internal] [std] cycle_period.w #0` := let [internal] f.z #0 = [internal] [std] cycle_period.w #0 in ((([internal] f.z #0 ^ 2:R:C) + c) / (1:R:C - ([internal] f.z #0 ^ 2:R:C)))
@@ -122,17 +122,17 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                     let `[internal] [std] cycle_period #0` = 0 in:
                                                       block:
                                                         block:
-                                                          let `[internal] [std] cycle_period.z #0` = ((1st z), (2nd z)) in:
+                                                          let `[internal] [std] cycle_period.z #0 (parameter)` = ((1st z), (2nd z)) in:
                                                             block:
-                                                              let `[internal] [std] cycle_period.N #0` = 64 in:
+                                                              let `[internal] [std] cycle_period.N #0 (parameter)` = 64 in:
                                                                 block:
                                                                   block:
-                                                                    let `[internal] [std] cycle_period.w #0` = ((1st [internal] [std] cycle_period.z #0), (2nd [internal] [std] cycle_period.z #0)) in:
+                                                                    let `[internal] [std] cycle_period.w #0` = ((1st [internal] [std] cycle_period.z #0 (parameter)), (2nd [internal] [std] cycle_period.z #0 (parameter))) in:
                                                                       block:
                                                                         let `[internal] fresh #39` = 0 in:
-                                                                          let `[internal] fresh #40` = [internal] [std] cycle_period.N #0 in:
+                                                                          let `[internal] fresh #40` = [internal] [std] cycle_period.N #0 (parameter) in:
                                                                             block:
-                                                                              do-while (!let [internal] sphere.point #7 = ((1st [internal] [std] cycle_period.w #0), (2nd [internal] [std] cycle_period.w #0)) in let [internal] sphere.point #8 = ((1st [internal] [std] cycle_period.z #0), (2nd [internal] [std] cycle_period.z #0)) in ((2:R * sqrt((((re((((1st [internal] sphere.point #7) * (2nd [internal] sphere.point #8)) - ((2nd [internal] sphere.point #7) * (1st [internal] sphere.point #8)))) * re((((1st [internal] sphere.point #7) * (2nd [internal] sphere.point #8)) - ((2nd [internal] sphere.point #7) * (1st [internal] sphere.point #8))))) + (im((((1st [internal] sphere.point #7) * (2nd [internal] sphere.point #8)) - ((2nd [internal] sphere.point #7) * (1st [internal] sphere.point #8)))) * im((((1st [internal] sphere.point #7) * (2nd [internal] sphere.point #8)) - ((2nd [internal] sphere.point #7) * (1st [internal] sphere.point #8)))))) / ((((re((1st [internal] sphere.point #7)) * re((1st [internal] sphere.point #7))) + (im((1st [internal] sphere.point #7)) * im((1st [internal] sphere.point #7)))) + ((re((2nd [internal] sphere.point #7)) * re((2nd [internal] sphere.point #7))) + (im((2nd [internal] sphere.point #7)) * im((2nd [internal] sphere.point #7))))) * (((re((1st [internal] sphere.point #8)) * re((1st [internal] sphere.point #8))) + (im((1st [internal] sphere.point #8)) * im((1st [internal] sphere.point #8)))) + ((re((2nd [internal] sphere.point #8)) * re((2nd [internal] sphere.point #8))) + (im((2nd [internal] sphere.point #8)) * im((2nd [internal] sphere.point #8))))))))) < [internal] vanishing radius) and ([internal] fresh #39 < [internal] fresh #40)):
+                                                                              do-while (!let [internal] sphere.point #7 = ((1st [internal] [std] cycle_period.w #0), (2nd [internal] [std] cycle_period.w #0)) in let [internal] sphere.point #8 = ((1st [internal] [std] cycle_period.z #0 (parameter)), (2nd [internal] [std] cycle_period.z #0 (parameter))) in ((2:R * sqrt((((re((((1st [internal] sphere.point #7) * (2nd [internal] sphere.point #8)) - ((2nd [internal] sphere.point #7) * (1st [internal] sphere.point #8)))) * re((((1st [internal] sphere.point #7) * (2nd [internal] sphere.point #8)) - ((2nd [internal] sphere.point #7) * (1st [internal] sphere.point #8))))) + (im((((1st [internal] sphere.point #7) * (2nd [internal] sphere.point #8)) - ((2nd [internal] sphere.point #7) * (1st [internal] sphere.point #8)))) * im((((1st [internal] sphere.point #7) * (2nd [internal] sphere.point #8)) - ((2nd [internal] sphere.point #7) * (1st [internal] sphere.point #8)))))) / ((((re((1st [internal] sphere.point #7)) * re((1st [internal] sphere.point #7))) + (im((1st [internal] sphere.point #7)) * im((1st [internal] sphere.point #7)))) + ((re((2nd [internal] sphere.point #7)) * re((2nd [internal] sphere.point #7))) + (im((2nd [internal] sphere.point #7)) * im((2nd [internal] sphere.point #7))))) * (((re((1st [internal] sphere.point #8)) * re((1st [internal] sphere.point #8))) + (im((1st [internal] sphere.point #8)) * im((1st [internal] sphere.point #8)))) + ((re((2nd [internal] sphere.point #8)) * re((2nd [internal] sphere.point #8))) + (im((2nd [internal] sphere.point #8)) * im((2nd [internal] sphere.point #8))))))))) < [internal] vanishing radius) and ([internal] fresh #39 < [internal] fresh #40)):
                                                                                 block:
                                                                                   block:
                                                                                     set `[internal] [std] cycle_period.w #0` := let [internal] sphere.scaled #11 = let [internal] sphere.numerator #9 = (1st [internal] [std] cycle_period.w #0) in let [internal] sphere.denominator #10 = 1.0 :+ 0.0 in (((([internal] sphere.numerator #9 ^ 2:R:C) + ((c * ([internal] sphere.denominator #10 ^ 2:R:C)) * ((2nd [internal] [std] cycle_period.w #0) ^ 2:R:C))) * ([internal] sphere.denominator #10 ^ 2:R:C)), (([internal] sphere.denominator #10 ^ 2:R:C) * (((1:R:C * ([internal] sphere.denominator #10 ^ 2:R:C)) * ((2nd [internal] [std] cycle_period.w #0) ^ 2:R:C)) - ([internal] sphere.numerator #9 ^ 2:R:C)))) in if (((re((2nd [internal] sphere.scaled #11)) * re((2nd [internal] sphere.scaled #11))) + (im((2nd [internal] sphere.scaled #11)) * im((2nd [internal] sphere.scaled #11)))) < ((re((1st [internal] sphere.scaled #11)) * re((1st [internal] sphere.scaled #11))) + (im((1st [internal] sphere.scaled #11)) * im((1st [internal] sphere.scaled #11))))) then (1.0 :+ 0.0, ((2nd [internal] sphere.scaled #11) / (1st [internal] sphere.scaled #11))) else (((1st [internal] sphere.scaled #11) / (2nd [internal] sphere.scaled #11)), 1.0 :+ 0.0)
@@ -262,17 +262,17 @@ let `[internal] vanishing radius` = vanishing_radius in:
                               let `[internal] [std] cycle_period #0` = 0 in:
                                 block:
                                   block:
-                                    let `[internal] [std] cycle_period.z #0` = z in:
+                                    let `[internal] [std] cycle_period.z #0 (parameter)` = z in:
                                       block:
-                                        let `[internal] [std] cycle_period.N #0` = 64 in:
+                                        let `[internal] [std] cycle_period.N #0 (parameter)` = 64 in:
                                           block:
                                             block:
-                                              let `[internal] [std] cycle_period.w #0` = [internal] [std] cycle_period.z #0 in:
+                                              let `[internal] [std] cycle_period.w #0` = [internal] [std] cycle_period.z #0 (parameter) in:
                                                 block:
                                                   let `[internal] fresh #28` = 0 in:
-                                                    let `[internal] fresh #29` = [internal] [std] cycle_period.N #0 in:
+                                                    let `[internal] fresh #29` = [internal] [std] cycle_period.N #0 (parameter) in:
                                                       block:
-                                                        do-while (!(|([internal] [std] cycle_period.w #0 - [internal] [std] cycle_period.z #0)| < [internal] vanishing radius) and ([internal] fresh #28 < [internal] fresh #29)):
+                                                        do-while (!(|([internal] [std] cycle_period.w #0 - [internal] [std] cycle_period.z #0 (parameter))| < [internal] vanishing radius) and ([internal] fresh #28 < [internal] fresh #29)):
                                                           block:
                                                             block:
                                                               set `[internal] [std] cycle_period.w #0` := let [internal] g.z #0 = [internal] [std] cycle_period.w #0 in ((1:R:C / (b * [internal] g.z #0)) + (1:R:C / ([internal] g.z #0 ^ 2:R:C)))

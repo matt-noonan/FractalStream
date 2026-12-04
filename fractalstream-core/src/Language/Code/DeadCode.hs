@@ -79,7 +79,7 @@ functionReads code = closure direct
   where
     direct = Map.fromListWith (<>) (defs code)
     defs (Stmt _ node) = case node of
-      SFun f params body -> [(f, exprNames body `Set.difference` Set.fromList params)]
+      SFun f params body -> [(f, exprNames body `Set.difference` Set.fromList (paramNames params))]
       SBlock body -> concatMap defs body
       SIf _ yes no -> defs yes ++ defs no
       SLoop _ _ _ body -> defs body

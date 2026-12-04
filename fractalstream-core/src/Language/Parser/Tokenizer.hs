@@ -442,13 +442,15 @@ functionDefinitionBody = \case
   OpenParen : rest -> params rest
   _ -> Nothing
   where
+    -- (`&x` is a parameter too)
     params = \case
+      Ampersand : rest -> param rest
+      rest -> param rest
+    param = \case
       Identifier _ : CloseParen : ColonEquals : rest -> Just rest
       Identifier _ : Comma : rest -> params rest
       _ -> Nothing
 
--- | The names of the functions defined in the given tokens: a definition
--- is a name, its parameters in parentheses, then @:=@, starting a line.
 -- | The names of the blocks of code (@define f@) defined at the start of
 -- a line.
 definedCodeNames :: [Token] -> [String]
@@ -459,6 +461,8 @@ definedCodeNames = go True
       t : rest -> go (t `elem` [Newline, Indent, Dedent]) rest
       [] -> []
 
+-- | The names of the functions defined in the given tokens: a definition
+-- is a name, its parameters in parentheses, then @:=@, starting a line.
 definedFunctionNames :: [Token] -> [String]
 definedFunctionNames = go True
   where
