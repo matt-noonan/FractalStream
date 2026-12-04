@@ -88,7 +88,7 @@ displayName n
 -- the first).
 differentiatePair :: DiffEnv -> Expr -> TC (Expr, Maybe Expr)
 differentiatePair env e@(Syn sr node)
-  | not (dependsOn e) = pure (zero sr, Nothing)
+  | not (dependsOn e) = pure (zeroLike sr e, Nothing)
   | otherwise = case node of
 
       EVar n | n == x -> pure (one sr, Nothing)
@@ -104,20 +104,20 @@ differentiatePair env e@(Syn sr node)
         | not (deReal env), t `elem` [RealT, IntegerT] -> both (Syn sr . EWiden ComplexT) <$> d a
         | otherwise -> both (\da -> Syn sr (ECast da t)) <$> d a
       EWiden t a -> both (Syn sr . EWiden t) <$> d a
-      EITE c a b -> lift2 (\da db -> Syn sr (EITE c da db)) <$> d a <*> d b
+      EITE c a b -> lift2 a b (\da db -> Syn sr (EITE c da db)) <$> d a <*> d b
 
       EBin op a b -> case op of
-        OpAdd -> lift2 (add sr) <$> d a <*> d b
-        OpSub -> lift2 (sub sr) <$> d a <*> d b
+        OpAdd -> lift2 a b (add sr) <$> d a <*> d b
+        OpSub -> lift2 a b (sub sr) <$> d a <*> d b
         -- (a b)' = b a' + a b'
-        OpMul -> lift2 (\da db -> add sr (mul sr b da) (mul sr a db)) <$> d a <*> d b
+        OpMul -> lift2 a b (\da db -> add sr (mul sr b da) (mul sr a db)) <$> d a <*> d b
         -- (a / b)' = (a' - (a / b) b') / b, with b worked out once: never
         -- b^2, which could overflow (or underflow) where b doesn't, and
         -- which, for an integer b such as 2^k, would be an integer product
         -- that wraps (b is only ever divided by here, so it's computed as
         -- a real number). For a b that doesn't depend on x, just a' / b.
-        OpDiv -> lift2 (\da db ->
-          if isInt 0 db then divide sr da b
+        OpDiv -> lift2 a b (\da db ->
+          if isZero db then divide sr da b
           else let n = divisorName e
                    v = Syn sr (EVar n)
                in Syn sr (ELet n (Syn (synRange b) (EWiden RealT b))
@@ -127,7 +127,7 @@ differentiatePair env e@(Syn sr node)
           -- (a^n)' = n a^(n-1) a', for n independent of x
           | not (dependsOn b) -> both (\da -> mul sr (mul sr b (pow sr a (minusOne sr b))) da) <$> d a
           -- (a^b)' = a^b (b' log a + b a' / a)
-          | otherwise -> lift2 (\da db -> mul sr e (add sr (mul sr db (call sr "log" a))
+          | otherwise -> lift2 a b (\da db -> mul sr e (add sr (mul sr db (call sr "log" a))
                                                            (divide sr (mul sr b da) a)))
                            <$> d a <*> d b
         -- (a mod b = a - |b| floor(a / |b|), Euclidean: just a', for a b
@@ -143,8 +143,9 @@ differentiatePair env e@(Syn sr node)
       EUn OpNeg a -> both (neg sr) <$> d a
 
       -- (pairs, as tuple assignments make)
-      EPair a b -> lift2 (\da db -> Syn sr (EPair da db)) <$> d a <*> d b
+      EPair a b -> lift2 a b (\da db -> Syn sr (EPair da db)) <$> d a <*> d b
       EProj isSecond p -> both (Syn sr . EProj isSecond) <$> d p
+      ETupleProj k p -> both (Syn sr . ETupleProj k) <$> d p
 
       -- |u| = (u ū)^(1/2), and 0 where u is (where it has no derivative)
       EUn OpAbs a
@@ -178,6 +179,22 @@ differentiatePair env e@(Syn sr node)
       -- v's derivative)
       ELet p v b
         | p == x -> throwError (Internal (Advice sr "differentiating by a shadowed variable"))
+        -- A tuple (one the body takes apart), as a call spreads its
+        -- argument over a function's parameters: forward, with the tuple's
+        -- derivative bound beside it, and the body's derivative following
+        -- it there, part by part:
+        -- ∂/∂x (let p = v in b) = let p = v, ∂p = ∂v in ∂b
+        | projects p b, dependsOn v -> do
+            (dvx, dbvx) <- d v
+            let dp = "[internal] ∂ " ++ p ++ " / ∂ " ++ x
+                dpb = "[internal] ∂̄ " ++ p ++ " / ∂ " ++ x
+                env' = env { deFollow = Map.insert p dp (deFollow env)
+                           , deDepends = Set.insert p (deDepends env)
+                           , deFollowBar = maybe id (const (Map.insert p dpb)) dbvx (deFollowBar env) }
+            (dbx, dbbx) <- differentiatePair env' b
+            let bound body = Syn sr (ELet p v (Syn sr (ELet dp dvx
+                               (maybe body (\dvb -> Syn sr (ELet dpb dvb body)) dbvx))))
+            pure (bound dbx, bound <$> dbbx)
         | otherwise -> do
             (dbx, dbbx) <- d b
             (dbp, dbbp) <- differentiatePair (DiffEnv p False Map.empty Set.empty Map.empty) b
@@ -187,7 +204,7 @@ differentiatePair env e@(Syn sr node)
                 -- ∂v̄ and ∂̄v̄
                 dvbar = if deReal env then Just (conjOf dvx) else conjOf <$> dbvx
                 dbvbar = conjOf dvx
-                total = addParts sr dbx (addParts sr (scaleParts sr dbp dvx) (scalePartsM dbbp dvbar))
+                total = addParts sr dbx (addParts sr (scaleParts sr dbp dvx) (scalePartsM b dbbp dvbar))
                 totalBar = sumM [ dbbx, scalePartsM' dbp dbvx, (\k -> scaleParts sr k dbvbar) <$> dbbp ]
             pure (bound total, if deReal env then Nothing else bound <$> totalBar)
 
@@ -212,15 +229,15 @@ differentiatePair env e@(Syn sr node)
     both f (a, mb) = (f a, f <$> mb)
     -- (a rule linear in each derivative, for ∂ and for ∂̄; ∂̄ is zero when
     -- both of the parts' are)
-    lift2 f (da, mda) (db, mdb) = (f da db, case (mda, mdb) of
+    lift2 a b f (da, mda) (db, mdb) = (f da db, case (mda, mdb) of
       (Nothing, Nothing) -> Nothing
-      _ -> Just (f (fromMaybe (zero sr) mda) (fromMaybe (zero sr) mdb)))
+      _ -> Just (f (fromMaybe (zeroLike sr a) mda) (fromMaybe (zeroLike sr b) mdb)))
 
     -- A function F(u, ū) of u, given ∂F/∂u and ∂F/∂ū at u, and ∂u and ∂̄u:
     -- ∂F = F_u ∂u + F_ū ∂ū, ∂̄F = F_u ∂̄u + F_ū ∂̄ū, where ∂ū is the conjugate
     -- of ∂̄u and ∂̄ū that of ∂u
     wirtinger fu fubar (du, mdbu) =
-      ( add sr (mul sr fu du) (maybe (zero sr) (mul sr fubar . call sr "conj") mdbu)
+      ( add sr (mul sr fu du) (maybe (zeroLike sr e) (mul sr fubar . call sr "conj") mdbu)
       , sumM [ mul sr fu <$> mdbu, Just (mul sr fubar (call sr "conj" du)) ] )
 
     -- (0 where u is 0)
@@ -229,10 +246,21 @@ differentiatePair env e@(Syn sr node)
     sumM ms = case catMaybes ms of
       [] -> Nothing
       t : ts -> Just (foldl' (addParts sr) t ts)
-    scalePartsM ma mk = case (ma, mk) of
+    scalePartsM b ma mk = case (ma, mk) of
       (Just a', Just k) -> scaleParts sr a' k
-      _ -> zero sr
+      _ -> zeroLike sr b
     scalePartsM' a' mk = scaleParts sr a' <$> mk
+
+-- | Whether an expression takes a part of the named variable (which is
+-- then a tuple).
+projects :: String -> Expr -> Bool
+projects p = go
+  where
+    go (Syn _ node) = case node of
+      EProj _ (Syn _ (EVar n)) | n == p -> True
+      ETupleProj _ (Syn _ (EVar n)) | n == p -> True
+      ELet m v _ | m == p -> go v
+      _ -> any go node
 
 -- | The variables an expression's value depends on, in a way a derivative
 -- could follow: not through conditions (which pick a branch, and aren't
@@ -263,6 +291,8 @@ valueDeps (Syn _ node) = case node of
   ETableHas{} -> Set.empty
   ETableCell{} -> Set.empty
   ETableCellPoint{} -> Set.empty
+  -- (only typed, for its shape)
+  EZeroLike{} -> Set.empty
   _ -> foldMap valueDeps node
 
 -- (the free variables of an expression with binders of its own)
@@ -290,8 +320,8 @@ addParts sr a b = case (a, b) of
   -- (both from the same function body: the same binding, once)
   (Syn lsr (ELet n v a'), Syn _ (ELet m _ b')) | n == m ->
     Syn lsr (ELet n v (addParts sr (dropRebinding n v a') (dropRebinding n v b')))
-  (Syn lsr (ELet n v a'), _) | not (isInt 0 b) -> Syn lsr (ELet n v (addParts sr a' (dropRebinding n v b)))
-  (_, Syn lsr (ELet n v b')) | not (isInt 0 a) -> Syn lsr (ELet n v (addParts sr (dropRebinding n v a) b'))
+  (Syn lsr (ELet n v a'), _) | not (isZero b) -> Syn lsr (ELet n v (addParts sr a' (dropRebinding n v b)))
+  (_, Syn lsr (ELet n v b')) | not (isZero a) -> Syn lsr (ELet n v (addParts sr (dropRebinding n v a) b'))
   _ -> add sr a b
 
 scaleParts :: SourceRange -> Expr -> Expr -> Expr
@@ -364,6 +394,21 @@ complex sr v = Syn sr (ELit (show v) (SomeHaskellType ComplexType v))
 
 zero, one :: SourceRange -> Expr
 zero sr = int sr 0
+
+-- | The derivative of a value that doesn't depend on the variable: zero,
+-- in the value's shape (a tuple's has a 0 for each number in it), which
+-- typing works out (see 'EZeroLike').
+zeroLike :: SourceRange -> Expr -> Expr
+zeroLike sr e = case e of
+  Syn _ EZeroLike{} -> e
+  _ -> Syn sr (EZeroLike e)
+
+-- | Whether an expression is a derivative's zero: the integer 0, or zero
+-- in the shape of a value.
+isZero :: Expr -> Bool
+isZero = \case
+  Syn _ EZeroLike{} -> True
+  e -> isInt 0 e
 one sr = int sr 1
 
 isInt :: Int64 -> Expr -> Bool
@@ -387,20 +432,20 @@ divisorName q = "[internal] divisor #" ++ show (fnv1a (show (fmap (const ()) q))
 
 add, sub, mul, divide, pow :: SourceRange -> Expr -> Expr -> Expr
 add sr a b
-  | isInt 0 a = b
-  | isInt 0 b = a
+  | isZero a = b
+  | isZero b = a
   | otherwise = Syn sr (EBin OpAdd a b)
 sub sr a b
-  | isInt 0 b = a
-  | isInt 0 a = neg sr b
+  | isZero b = a
+  | isZero a = neg sr b
   | otherwise = Syn sr (EBin OpSub a b)
 mul sr a b
-  | isInt 0 a || isInt 0 b = zero sr
+  | isZero a || isZero b = zeroLike sr (Syn sr (EBin OpMul a b))
   | isInt 1 a = b
   | isInt 1 b = a
   | otherwise = Syn sr (EBin OpMul a b)
 divide sr a b
-  | isInt 0 a = zero sr
+  | isZero a = zeroLike sr (Syn sr (EBin OpDiv a b))
   | isInt 1 b = a
   | otherwise = Syn sr (EBin OpDiv a b)
 pow sr a b
@@ -409,7 +454,7 @@ pow sr a b
 
 neg :: SourceRange -> Expr -> Expr
 neg sr a
-  | isInt 0 a = a
+  | isZero a = a
   | otherwise = Syn sr (EUn OpNeg a)
 
 call :: SourceRange -> String -> Expr -> Expr

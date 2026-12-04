@@ -191,6 +191,13 @@ data ExprF r
     -- @[]@: what the result of a @function@ starts out as before its body
     -- gives it a value (see "Language.Code.FunctionBlocks"). No script can
     -- write one.
+  | EZeroLike r
+    -- ^ Zero, in the shape of the value given: what a derivative is
+    -- where the value doesn't depend on the variable (see
+    -- "Language.Value.Differentiate", which works before types are
+    -- known). The value is only typed, never computed: a number's zero
+    -- is the integer 0, and a tuple's has a 0 for each number in it. No
+    -- script can write one.
   deriving (Show, Functor, Foldable, Traversable)
 
 -- | Values straight out of the parser.

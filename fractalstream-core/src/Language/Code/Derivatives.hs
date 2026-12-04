@@ -50,7 +50,8 @@ import Language.Type
 import Language.Typecheck
 import Language.Parser.SourceRange
 import Language.Value.Syntax
-import Language.Value.Typing (TypeEnv(..))
+import Language.Value.Typing (TypeEnv(..), strictTypeEnv, synth)
+import Data.Functor.Identity (runIdentity)
 import Language.Value.Differentiate
 import Language.Code.Syntax
 import Language.Code.Previous (mapStmtExprs)
@@ -214,7 +215,9 @@ forVariable tenv flow x xsr s = do
       top = [ st (SDecl (c v) (Just (companionType v)) (zeroOf (companionType v)))
             | v <- envOnes, c <- companion : [ companionBar | Set.member v freshBars ] ]
   s'' <- mapStmtExprs (replaceDiffs funs flow denv tyX) s'
-  pure (if null top then s'' else st (SBlock (top ++ [s''])))
+  -- (a derivative's zeros take their shapes now, while every variable's
+  -- type is known, so that later passes see plain zeros)
+  pure (resolveZeros types (if null top then s'' else st (SBlock (top ++ [s'']))))
   where
     innermostOf (Syn sr node) = case node of
       EDiff (Syn _ (EVar y)) e | readyArg flow y e -> [(y, sr, e)]
@@ -394,6 +397,27 @@ withCompanions funs denv companion companionBar companionType needed bars = stmt
         (\b f -> [Stmt sr (SWithFirst item p list b f)]) <$> stmt body <*> traverse stmt fb
       _ -> pure [st]
 
+-- | A derivative's zeros ('EZeroLike') as plain zeros, in the shapes of
+-- the values they're the derivatives of, typed with the variables' types
+-- (and those of the bindings around them). Where a value can't be typed
+-- here, its zero is the integer 0, as for a number.
+resolveZeros :: Map String FSType -> Stmt -> Stmt
+resolveZeros types = runIdentity . mapStmtExprs (pure . go types)
+  where
+    go env (Syn sr node) = case node of
+      EZeroLike x -> maybe (intZero sr) (zerosOf sr) (typeOf env x)
+      ELet n v b ->
+        let env' = maybe env (\t -> Map.insert n t env) (typeOf env v)
+        in Syn sr (ELet n (go env v) (go env' b))
+      _ -> Syn sr (fmap (go env) node)
+    typeOf env x = case synth (strictTypeEnv env) x of
+      TC (Right t) -> Just (exprType t)
+      TC (Left _) -> Nothing
+    zerosOf sr = \case
+      Pair a b -> Syn sr (EPair (zerosOf sr a) (zerosOf sr b))
+      _ -> intZero sr
+    intZero sr = Syn sr (ELit "0" (SomeHaskellType IntegerType 0))
+
 -- | Each innermost @diff@ by the variable that's ready ('readyArg'), as
 -- the derivative.
 replaceDiffs :: Funs -> Flow -> DiffEnv -> FSType -> Expr -> TC Expr
@@ -402,6 +426,7 @@ replaceDiffs funs flow denv tyX = go
     go e@(Syn sr node) = case node of
       EDiff (Syn _ (EVar y)) arg | y == deVar denv, readyArg flow y arg -> do
         d <- differentiateWith denv =<< expandCalls funs arg
+        -- (a tuple's derivative is widened part by part: see 'EWiden')
         pure (Syn sr (EWiden (if tyX == ComplexT then ComplexT else RealT) d))
       _ | hasDiff e -> Syn sr <$> traverse go node
         | otherwise -> pure e

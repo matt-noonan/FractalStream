@@ -68,6 +68,11 @@ So `(1, 2) + (3, 4.5)` is `(4, 6.5)`, `2 (1, i)` is `(2, 2i)`, and
 system of any size is then written as for one equation:
 `s + h (k1 + 2 k2 + 2 k3 + k4) / 6`.
 
+A tuple converts to a tuple of the same shape part by part, as numbers
+do: a `Z x Z` value can be given where a `R x C` is wanted. The branches
+of an `if` that are tuples join part by part, too:
+`if c then (1, 0) else (0, 1.5)` is a `Z x R`.
+
 There's no product of two tuples (`v w` is an error), no tuple plus a
 number, and no division by a tuple. A tuple with anything but numbers in
 it (a color, a truth value, a point of ℙ¹) has no arithmetic.
@@ -165,6 +170,17 @@ derivative (the same as `diff(diff(expr, x), x)`), and so on.
   an error. In particular, to differentiate a loop's result with respect
   to where it started, work from a copy (`w := z` above), not from `z`.
 - An item of a list or table can't be followed: that's an error.
+
+A tuple of numbers is differentiated part by part: `diff((t, t^2), t)`
+is `(1, 2 t)`, `f'(t)` of a function that gives a tuple is a tuple, and a
+variable holding a tuple is followed like any other. With a call that
+spreads a tuple over a function's parameters (and arithmetic on tuples),
+the derivative of a vector field at `s` in the direction `v` is one line,
+at `ε = 0`:
+
+```
+along(s, v, ε) := diff(flow(s + ε v), ε)
+```
 
 With respect to a complex variable `z = x + y i`, `diff` is the
 *Wirtinger derivative* ∂ = ½(∂/∂x − i ∂/∂y). Where `expr` is holomorphic,
