@@ -216,6 +216,13 @@ spec = describe "highlighting scripts" $ do
     classOf src "diff_bar" 0 `shouldBe` Just BuiltinFunction
     classOf src "℘" 0 `shouldBe` Just BuiltinFunction
 
+  it "knows the standard library's blocks of code, and `&`" $ do
+    let src = "@viewer \"V\"\nn := 0\nrun heap_pop(Q, n, z, w -> re w)\ndefine bump(&a):\n  a <- a + 1\ncolor <- red\n"
+    classOf src "heap_pop" 0 `shouldBe` Just BuiltinFunction
+    classOf src "&" 0 `shouldBe` Just Operator
+    classOf src "a" 0 `shouldBe` Just Variable
+    classOf src "a" 1 `shouldBe` Just Variable
+
   it "knows a header's phrases and a setup: block's settings" $ do
     let src = "@config \"P\"\nn : Z := 2\n\n@viewer \"V\" over w\nsetup:\n  center: 0\n  show if: n > 1\n  coloring:\n    color_speed <- 3\ncolor <- if |w| < n then red else blue\n"
     classOf src "setup" 0 `shouldBe` Just Keyword
