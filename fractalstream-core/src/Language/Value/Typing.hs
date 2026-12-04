@@ -185,6 +185,8 @@ check env ty e = case pushdown env ty e of
     t <- synth env e
     if coercible (exprType t) ty then pure t
     else if isProjective (exprType t) && isNumeric ty then onTheSphere t
+    -- (a tuple whose parts each convert: part by part)
+    else if isPairT ty && tupleJoin (exprType t) ty == Just ty then widenTuple env (synRange t) ty t
     else throwError (mismatch t ty)
   where
     -- Use the synthesized type if it converts to the expected one,
@@ -257,15 +259,7 @@ synthNumericDerivative env sr x f x' f' = do
   -- the variable and the function (each part's, for a tuple: see 'EWiden').
   let t = fromMaybe ComplexT (joinType RealT =<< joinType (exprType x')
                                                  (if tupleValued then RealT else exprType f'))
-  if tupleValued && isInt0 df
-    -- (a tuple that's constant: zero, in each part)
-    then synth env (Syn sr (EWiden t (zeros (exprType f'))))
-    else synth env (Syn sr (EWiden t df))
-  where
-    isInt0 e = integerLiteral e == Just 0
-    zeros = \case
-      Pair a b -> Syn sr (EPair (zeros a) (zeros b))
-      _ -> Syn sr (ELit "0" (SomeHaskellType IntegerType 0))
+  synth env (Syn sr (EWiden t df))
 
 -- | Push an expected type into a node that can adopt it, for the nodes
 -- where that can succeed even though synthesis did not produce a type
@@ -361,6 +355,15 @@ synth env (Syn sr node) = case node of
         `catchError` \_ ->
         (do yes'' <- check env (exprType no') yes
             done (exprType no') (EITE c' yes'' no'))
+        `catchError` \_ ->
+        -- (tuples whose parts join, as `(1, 0)` and `(0, 1.0)` do: each
+        -- branch at the tuple of the joined parts)
+        (case tupleJoin (exprType yes') (exprType no') of
+           Just t -> do
+             yes'' <- check env t yes
+             no'' <- check env t no
+             done t (EITE c' yes'' no'')
+           Nothing -> throwError (mismatch no' (exprType yes')))
         `catchError` \_ -> throwError (mismatch no' (exprType yes'))
 
   EPair x y -> do
@@ -655,6 +658,16 @@ synth env (Syn sr node) = case node of
   EAdvice msg -> advise sr msg
   -- (only checked against a type, never synthesized: see 'pushdown')
   EZero -> advise sr "I couldn't work out what type of value this function gives."
+
+  -- (a derivative's zero: in the shape of the value, which is typed for
+  -- that alone; the integer 0 for a number, or if its type can't be had)
+  EZeroLike x -> do
+    shape <- (Just . exprType <$> synth env x) `catchError` \_ -> pure Nothing
+    let zeros = \case
+          Pair a b | Just za <- zeros a, Just zb <- zeros b -> Just (Syn sr (EPair za zb))
+          t | isNumeric t -> Just (intZero sr)
+          _ -> Nothing
+    synth env (fromMaybe (intZero sr) (shape >>= zeros))
   EFunRef f -> advise sr ("`" ++ f ++ "` is a function, so here, without an argument, it can only be \
                           \given to a function or a code block, as one of its arguments.")
   ELambda{} -> advise sr "This is a function, so it can only be given to a function or a code \
@@ -929,6 +942,29 @@ tupleArith env sr op x' y' = withLocals2 env sr x' y' $ \a b ->
     numbers t = isJust (numericParts sr t (Syn sr (EVar "")))
     scaled t f v = maybe (notNumbers sr) pure (mapParts sr f t v)
 
+-- | The integer 0, as a derivative's zero is.
+intZero :: SourceRange -> Expr
+intZero sr = Syn sr (ELit "0" (SomeHaskellType IntegerType 0))
+
+-- | Tuples of numbers of the same shape, joined part by part.
+tupleJoin :: FSType -> FSType -> Maybe FSType
+tupleJoin a b = case (a, b) of
+  (Pair a1 a2, Pair b1 b2) -> Pair <$> tupleJoin a1 b1 <*> tupleJoin a2 b2
+  _ | isNumeric a, isNumeric b -> joinType a b
+    | otherwise -> Nothing
+
+-- | A tuple of numbers (already typed) converted to a tuple of the same
+-- shape whose parts are at least as big, part by part.
+widenTuple :: TypeEnv -> SourceRange -> FSType -> TExpr -> TC TExpr
+widenTuple env sr ty x' = withLocal env sr x' $ \a ->
+  maybe (notNumbers sr) pure (go ty a)
+  where
+    go t e = case t of
+      Pair t1 t2 -> (\p q -> Syn sr (EPair p q)) <$> go t1 (Syn sr (EProj False e))
+                                                 <*> go t2 (Syn sr (EProj True e))
+      _ | isNumeric t -> Just (Syn sr (EWiden t e))
+        | otherwise -> Nothing
+
 -- | @-v@, for a tuple (already typed): the function on each part.
 tupleUnary :: TypeEnv -> SourceRange -> TExpr -> (Expr -> Expr) -> TC TExpr
 tupleUnary env sr x' f = withLocal env sr x' $ \a ->
@@ -1154,6 +1190,7 @@ describe = \case
   ETupleProj k _ -> "this part of a tuple (`proj" ++ show k ++ "`)"
   EAdvice{} -> "this expression"
   EZero -> "this function's value"
+  EZeroLike{} -> "this derivative"
   EInfinity -> "∞"
   EHomogeneous{} -> "this point"
   EChart{} -> "the result of chart"

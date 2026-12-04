@@ -625,6 +625,11 @@ x <- total|] `shouldBe` Right 41
       "x <- |((3, 0), 4 i)|" `gives` 5
       "v := (1.0, 2.0)\nw := (4.0, 6.0)\nx <- |v - w|" `gives` 5
 
+    it "converts a tuple part by part, and joins tuples in an `if` part by part" $ do
+      "u : Z x Z := (1, 2)\nw : R x C := u\n(a, b) := w\nx <- a + 10 re b" `gives` 21
+      "pick(c) := if c then (1, 0) else (0, 1.5)\n(a, b) := pick(false)\nx <- a + 10 b" `gives` 15
+      "u : Z x Z := (1, 2)\nv := (0.5, 0.5)\n(a, b) := if true then u else v\nx <- a + 10 b" `gives` 21
+
     it "says what it can't do" $ do
       failsWith "(a, b) := (1, 2) (3, 4)\nx <- a" "Two tuples can't be multiplied."
       failsWith "(a, b) := (1, 2) + 3\nx <- a" "A tuple and a number can't be added."
@@ -773,6 +778,16 @@ x <- total|] `shouldBe` Right 41
       "t := 3.0\n(p, q) := diff((t, t^2), t, 2)\nx <- p + 10 q" `gives` 20
       "z := 1 + 2 i\n(p, w) := diff_bar((z, conj(z) z), z)\nx <- |p| + re w + 10 im w" `gives` 21
       "(a, w) := conj((1, 2 + 3 i))\nx <- re a + im w" `gives` (-2)
+
+    it "give a constant part of a tuple zero in its own shape" $ do
+      -- (nested, a call, and a call spreading a tuple with a constant part)
+      "t := 3.0\n(p, (q, r)) := diff((t, (1, 2)), t)\nx <- p + 10 q + 100 r + 1000" `gives` 1001
+      "fl(a, b) := (b^2, a b)\nt := 3.0\ns := (1.0, 2.0)\n(p, q) := diff(fl(s), t)\nx <- p + q + 1" `gives` 1
+      "sw(a, b) := (proj3(b), a)\nt := 3.0\n(p, q) := diff(sw(t, (1, (2, t))), t)\nx <- p + 10 q" `gives` 11
+      "sw(a, b) := (proj3(b), a)\nh(t) := diff(sw(t, (1, (2, 5))), t)\n(p, q) := h(3.0)\nx <- p + 10 q" `gives` 10
+      -- (a branch's, and complex parts')
+      "g(t) := diff((if t > 0 then (t, 1) else (1, t)), t)\n(p, q) := g(2.0)\nx <- p + 10 q" `gives` 1
+      "z := 1 + 2 i\n(p, (w, u)) := diff((z^2, (i, conj z)), z)\nx <- re p + im p + |w| + |u|" `gives` 6
 
     it "differentiate a quotient by an integer power without overflow" $ do
       -- (2^k divides, so it's a real power: its square, as an integer,

@@ -68,6 +68,11 @@ So `(1, 2) + (3, 4.5)` is `(4, 6.5)`, `2 (1, i)` is `(2, 2i)`, and
 system of any size is then written as for one equation:
 `s + h (k1 + 2 k2 + 2 k3 + k4) / 6`.
 
+A tuple converts to a tuple of the same shape part by part, as numbers
+do: a `Z x Z` value can be given where a `R x C` is wanted. The branches
+of an `if` that are tuples join part by part, too:
+`if c then (1, 0) else (0, 1.5)` is a `Z x R`.
+
 There's no product of two tuples (`v w` is an error), no tuple plus a
 number, and no division by a tuple. A tuple with anything but numbers in
 it (a color, a truth value, a point of ℙ¹) has no arithmetic.
