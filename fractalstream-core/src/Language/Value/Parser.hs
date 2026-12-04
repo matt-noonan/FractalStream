@@ -42,6 +42,7 @@ import Language.Parser.Tokenizer
 import Language.Parser.SourceRange
 import Language.Stdlib (isStdlibFunction, stdlibName, stdlibSource, fromStdlibName)
 import Language.Code.Typecheck.Functions (Funs, FunDef(..), expandCalls, rename)
+import Language.Code.Syntax (Param(..))
 import Language.Value.Evaluator (evaluateInContext)
 
 ------------------------------------------------------
@@ -180,7 +181,7 @@ stdlibInternalNames =
 -- value that isn't part of a script's code (see 'expandStdlibCalls').
 stdlibFuns :: Funs
 stdlibFuns = foldl' define Map.empty stdlibDefinitions
-  where define funs (f, params, body) = Map.insert (stdlibName f) (FunDef params body funs) funs
+  where define funs (f, params, body) = Map.insert (stdlibName f) (FunDef (map (`Param` False) params) body funs) funs
 
 -- | Expand the calls to the standard library's functions in a value that
 -- isn't part of a script's code, like a configuration value's default.

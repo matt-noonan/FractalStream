@@ -48,16 +48,17 @@ import Language.Value.Syntax
 import Language.Value.Builtins (internalIterations, internalStuck)
 import Language.Code.Procedures (renameStmt)
 import Language.Code.Previous (declaredIn, mapStmtRanges, mapStmtExprs)
-import Language.Code.Typecheck.Functions (splitArgs, freeVars, isFunctionArg, rename, substituteFunction, applyFunction)
+import Language.Code.Typecheck.Functions (splitArgs, freeVars, isFunctionArg, rename, substituteFunction, applyFunction, freshenBinders)
 import Language.Type (FSType(RealT))
 import Language.Code.FunctionArgs (substituteFunctionInStmt)
 import Data.List (partition)
+import Data.Functor.Identity (runIdentity)
 import Control.Monad.Writer.Strict (WriterT, runWriterT, tell)
 import Language.Parser (functionValueName)
 
 -- | A function with a body: its parameters, its body, and the functions
 -- defined where it was (the ones its body can call).
-data FunctionDef = FunctionDef [String] Stmt FunctionDefs
+data FunctionDef = FunctionDef [Param] Stmt FunctionDefs
 
 type FunctionDefs = Map String FunctionDef
 
@@ -525,11 +526,11 @@ allStmts s@(Stmt _ node) = s : case node of
 -- Definitions
 ------------------------------------------------------
 
-checkDefinition :: Ctx -> SourceRange -> String -> [String] -> Stmt -> TC ()
-checkDefinition ctx sr f params body = do
+checkDefinition :: Ctx -> SourceRange -> String -> [Param] -> Stmt -> TC ()
+checkDefinition ctx sr f ps body = do
   when (length (Set.fromList params) /= length params) $
     advise sr ("The parameters of " ++ f ++ " must all have different names.")
-  let own = Set.fromList params <> declaredIn body
+  let own = (Set.fromList params `Set.difference` byName) <> declaredIn body
       value = functionValueName f
   when (Set.member value own) $
     advise sr ("`" ++ f ++ "` names the function, so its parameters and variables can't also be called `"
@@ -562,12 +563,19 @@ checkDefinition ctx sr f params body = do
      ++ f ++ " <- ...` on each path: in every branch of an `if` (with an `else`), and not \
      \only inside a loop, which might not run.")
   where
+    params = paramNames ps
+    -- (an `&` parameter is the caller's variable, which a function can't
+    -- change)
+    byName = Set.fromList [ p | Param p True <- ps ]
     changesTable ssr n = advise ssr (f ++ " can't change the table `" ++ n ++ "`: a function only \
                                      \works out a value. Change it in the tool that calls " ++ f ++ ".")
     nested ssr g = advise ssr ("A function's body can't define `" ++ g ++ "`: define it before "
                                ++ f ++ ", outside it.")
     assigns ssr own names = forM_ names $ \n ->
-      unless (n == functionValueName f || Set.member n own) $ advise ssr
+      if Set.member n byName
+        then advise ssr (f ++ " can't change `" ++ n ++ "`, which is the caller's variable (an `&` \
+                         \parameter): a function only works out a value (its own, by `" ++ f ++ " <- ...`).")
+      else unless (n == functionValueName f || Set.member n own) $ advise ssr
         (f ++ " can't change `" ++ n ++ "`, which isn't one of its parameters or variables: \
          \a function only works out a value (its own, by `" ++ f ++ " <- ...`).")
 
@@ -635,15 +643,29 @@ expandCall defs sr f args = do
   -- (a parameter given a function is put in place, applied, in the body,
   -- after the body's own names are renamed, so that a function written in
   -- place keeps the caller's: see "Language.Code.FunctionArgs")
-  let (fnArgs, valArgs) = partition (isFunctionArg . snd) (zip params args')
+  -- (an `&` parameter is the caller's variable: see "Language.Code.ByName",
+  -- which has checked that it's given one; it's renamed to that after the
+  -- body's own names are, so that none of them is taken for it)
+  let (refArgs, copyArgs) = partition (paramByName . fst) (zip params args')
+  refs <- forM refArgs $ \(Param p _, a) -> case a of
+    Syn _ (EVar v) | not (isFunctionArg a) -> pure (p, v)
+    Syn asr _ -> lift (advise asr ("The argument for `&" ++ p ++ "` must be a variable."))
+  let (fnArgs, valArgs) = partition (isFunctionArg . snd) [ (p, a) | (Param p _, a) <- copyArgs ]
       tag n = "[internal] " ++ f ++ "." ++ n ++ " #" ++ show k
+      held n = "[internal] " ++ f ++ ".&" ++ n ++ " #" ++ show k
       result = "[internal] " ++ f ++ " #" ++ show k
       names = Map.fromList ((functionValueName f, result)
-                            : [ (n, tag n) | n <- map fst valArgs ++ Set.toList (declaredIn body) ])
+                            : [ (p, parameterCopyName f p k) | (p, _) <- valArgs ]
+                            ++ [ (n, tag n) | n <- Set.toList (declaredIn body) ]
+                            ++ [ (p, held p) | (p, _) <- refs ])
+      callers = Map.fromList [ (held p, v) | (p, v) <- refs ]
       st = Stmt sr
       var = Syn sr . EVar
+  -- (and a function written in place in the body that has a parameter of
+  -- the same name as a caller's variable has it renamed, so as not to take it)
+  let freshened = runIdentity (mapStmtExprs (pure . freshenBinders (++ (" #" ++ show k)) (Set.fromList (map snd refs))) body)
   body1 <- lift (foldM (\b (p, a) -> substituteFunctionInStmt (f ++ " #" ++ show k) p a b)
-                       (renameStmt names body) fnArgs)
+                       (renameStmt callers (renameStmt names freshened)) fnArgs)
   -- (a function given by name can be one defined where the call is)
   body' <- stmt (Ctx (bodyDefs `Map.union` defs) Set.empty) body1
   let hasLoops = not (null [ () | Stmt _ node <- allStmts body
@@ -655,7 +677,7 @@ expandCall defs sr f args = do
       restore = [ st (SSet internalIterations (var savedIterations))
                 , st (SSet internalStuck (var savedStuck)) ]
       run = st (SBlock ([ st (SDecl n Nothing a) | (n, a) <- spread ]
-                        ++ [ st (SDecl (tag p) Nothing a) | (p, a) <- valArgs ] ++ [body']))
+                        ++ [ st (SDecl (parameterCopyName f p k) Nothing a) | (p, a) <- valArgs ] ++ [body']))
   pure ( st (SDecl result Nothing (Syn sr EZero))
            : (if hasLoops then save ++ [run] ++ restore else [run])
        , result )

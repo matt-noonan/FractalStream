@@ -17,9 +17,9 @@ let `color` = Color 128 128 128 in:
                             block:
                               let `[internal] boettcher #0` = 0.0 :+ 0.0 in:
                                 block:
-                                  let `d [internal] boettcher.start #0/d z` = 1:R:C in:
+                                  let `d [internal] boettcher.start #0 (parameter)/d z` = 1:R:C in:
                                     block:
-                                      let `d [internal] boettcher.w #0/d z` = d [internal] boettcher.start #0/d z in:
+                                      let `d [internal] boettcher.w #0/d z` = d [internal] boettcher.start #0 (parameter)/d z in:
                                         block:
                                           let `[internal] boettcher.safe #0` = let [internal] [std] max.x #0 = 2 in let [internal] [std] max.y #0 = (2:R * sqrt(|C|)) in if ([internal] [std] max.y #0 < [internal] [std] max.x #0:R) then [internal] [std] max.x #0:R else [internal] [std] max.y #0 in:
                                             block:
@@ -28,7 +28,7 @@ let `color` = Color 128 128 128 in:
                                                   set `[hoisted] v` := v
                                                   set `[hoisted] d [internal] boettcher #0/d z` := d [internal] boettcher #0/d z
                                                   set `[hoisted] [internal] boettcher #0` := [internal] boettcher #0
-                                                  set `[hoisted] d [internal] boettcher.start #0/d z` := d [internal] boettcher.start #0/d z
+                                                  set `[hoisted] d [internal] boettcher.start #0 (parameter)/d z` := d [internal] boettcher.start #0 (parameter)/d z
                                                   set `[hoisted] d [internal] boettcher.w #0/d z` := d [internal] boettcher.w #0/d z
                                                   set `[hoisted] [internal] boettcher.safe #0` := [internal] boettcher.safe #0
                                                   set `[hoisted] [internal] boettcher.m #0` := [internal] boettcher.m #0
@@ -48,7 +48,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                       block:
                         let `[internal] boettcher #0` = 0.0 :+ 0.0 in:
                           block:
-                            let `d [internal] boettcher.start #0/d z` = [hoisted] d [internal] boettcher.start #0/d z in:
+                            let `d [internal] boettcher.start #0 (parameter)/d z` = [hoisted] d [internal] boettcher.start #0 (parameter)/d z in:
                               block:
                                 let `d [internal] boettcher.w #0/d z` = [hoisted] d [internal] boettcher.w #0/d z in:
                                   block:
@@ -70,9 +70,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                   set `[internal] stuck` := ([internal] fresh #40 = [internal] fresh #41)
                                             let `crit` = if [internal] stuck then 0:R else (log(|v|) / (2:R ^ ([internal] iteration count + 1):R)) in:
                                               block:
-                                                let `[internal] boettcher.start #0` = z in:
+                                                let `[internal] boettcher.start #0 (parameter)` = z in:
                                                   block:
-                                                    let `[internal] boettcher.w #0` = [internal] boettcher.start #0 in:
+                                                    let `[internal] boettcher.w #0` = [internal] boettcher.start #0 (parameter) in:
                                                       block:
                                                         let `[internal] fresh #43` = 0 in:
                                                           let `[internal] fresh #44` = [internal] iteration limit in:
@@ -132,29 +132,29 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                                       let `[internal] [std] compose #1` = 0.0 :+ 0.0 in:
                                                                                                         block:
                                                                                                           block:
-                                                                                                            let `[internal] [std] compose.N #1` = [internal] boettcher.k #0 in:
+                                                                                                            let `[internal] [std] compose.N #1 (parameter)` = [internal] boettcher.k #0 in:
                                                                                                               block:
-                                                                                                                let `d [internal] [std] compose.x #1/d z` = d [internal] boettcher.start #0/d z in:
+                                                                                                                let `d [internal] [std] compose.x #1 (parameter)/d z` = d [internal] boettcher.start #0 (parameter)/d z in:
                                                                                                                   block:
-                                                                                                                    let `[internal] [std] compose.x #1` = [internal] boettcher.start #0 in:
+                                                                                                                    let `[internal] [std] compose.x #1 (parameter)` = [internal] boettcher.start #0 (parameter) in:
                                                                                                                       block:
                                                                                                                         block:
                                                                                                                           let `[internal] fresh #56` = 0 in:
-                                                                                                                            let `[internal] fresh #57` = [internal] [std] compose.N #1 in:
+                                                                                                                            let `[internal] fresh #57` = [internal] [std] compose.N #1 (parameter) in:
                                                                                                                               block:
                                                                                                                                 if (True and ([internal] fresh #56 < [internal] fresh #57)) then:
                                                                                                                                   do-while (True and ([internal] fresh #56 < [internal] fresh #57)):
                                                                                                                                     block:
                                                                                                                                       block:
-                                                                                                                                        set `d [internal] [std] compose.x #1/d z` := let [internal] f.z #0 = [internal] [std] compose.x #1 in ((2:R:C * [internal] f.z #0) * d [internal] [std] compose.x #1/d z)
-                                                                                                                                        set `[internal] [std] compose.x #1` := let [internal] f.z #0 = [internal] [std] compose.x #1 in (([internal] f.z #0 ^ 2:R:C) + C)
+                                                                                                                                        set `d [internal] [std] compose.x #1 (parameter)/d z` := let [internal] f.z #0 = [internal] [std] compose.x #1 (parameter) in ((2:R:C * [internal] f.z #0) * d [internal] [std] compose.x #1 (parameter)/d z)
+                                                                                                                                        set `[internal] [std] compose.x #1 (parameter)` := let [internal] f.z #0 = [internal] [std] compose.x #1 (parameter) in (([internal] f.z #0 ^ 2:R:C) + C)
                                                                                                                                       set `[internal] fresh #56` := ([internal] fresh #56 + 1)
                                                                                                                                 else:
                                                                                                                                   no-op
                                                                                                                                 set `[internal] iteration count` := [internal] fresh #56
                                                                                                                                 set `[internal] stuck` := ([internal] fresh #56 = [internal] fresh #57)
-                                                                                                                          set `d [internal] [std] compose #1/d z` := d [internal] [std] compose.x #1/d z
-                                                                                                                          set `[internal] [std] compose #1` := [internal] [std] compose.x #1
+                                                                                                                          set `d [internal] [std] compose #1/d z` := d [internal] [std] compose.x #1 (parameter)/d z
+                                                                                                                          set `[internal] [std] compose #1` := [internal] [std] compose.x #1 (parameter)
                                                                                                           set `d [internal] boettcher.r #0/d z` := ((((1:R:C + (C / ([internal] [std] compose #1 ^ 2:R:C))) * d [internal] boettcher.r #0/d z) + ([internal] boettcher.r #0 * let [internal] divisor #1734460002633267493 = ([internal] [std] compose #1 ^ 2:R:C) in (-((C / [internal] divisor #1734460002633267493) * ((2:R:C * [internal] [std] compose #1) * d [internal] [std] compose #1/d z)) / [internal] divisor #1734460002633267493))) / (2:R:C * sqrt(([internal] boettcher.r #0 * (1:R:C + (C / ([internal] [std] compose #1 ^ 2:R:C)))))))
                                                                                                           set `[internal] boettcher.r #0` := sqrt(([internal] boettcher.r #0 * (1:R:C + (C / ([internal] [std] compose #1 ^ 2:R:C)))))
                                                                                                           set `[internal] boettcher.k #0` := ([internal] boettcher.k #0 - 1)
@@ -163,8 +163,8 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                             no-op
                                                                                           set `[internal] iteration count` := [internal] fresh #49
                                                                                           set `[internal] stuck` := ([internal] fresh #49 = [internal] fresh #50)
-                                                                                    set `d [internal] boettcher #0/d z` := (([internal] boettcher.r #0 * d [internal] boettcher.start #0/d z) + ([internal] boettcher.start #0 * d [internal] boettcher.r #0/d z))
-                                                                                    set `[internal] boettcher #0` := ([internal] boettcher.start #0 * [internal] boettcher.r #0)
+                                                                                    set `d [internal] boettcher #0/d z` := (([internal] boettcher.r #0 * d [internal] boettcher.start #0 (parameter)/d z) + ([internal] boettcher.start #0 (parameter) * d [internal] boettcher.r #0/d z))
+                                                                                    set `[internal] boettcher #0` := ([internal] boettcher.start #0 (parameter) * [internal] boettcher.r #0)
                                                         else:
                                                           block:
                                                             set `d [internal] boettcher #0/d z` := 0:R:C
@@ -178,7 +178,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                     let `grad` = |(d phi/d z / phi)| in:
                                                                       block:
                                                                         block:
-                                                                          let `[internal] paint.valid #0` = (crit < log(|phi|)) in:
+                                                                          let `[internal] paint.valid #0 (parameter)` = (crit < log(|phi|)) in:
                                                                             block:
                                                                               block:
                                                                                 let `[internal] paint.t #0` = (arg(phi) / (2:R * 3.141592653589793)) in:
@@ -228,7 +228,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                                                     let `[internal] paint.band #0` = ([internal] paint.u #0 - floor([internal] paint.u #0):R) in:
                                                                                                                       block:
                                                                                                                         set `color` := blend((0.35 + (0.65 * [internal] paint.band #0)), Color 0 0 0, let [internal] [std] rainbow.t #0 = [internal] paint.t #0 in let [internal] [std] wheel8.t #2 = [internal] [std] rainbow.t #0 in let [internal] [std] wheel8.c1 #2 = Color 255 0 0 in let [internal] [std] wheel8.c2 #2 = Color 255 100 0 in let [internal] [std] wheel8.c3 #2 = Color 255 255 0 in let [internal] [std] wheel8.c4 #2 = Color 0 180 0 in let [internal] [std] wheel8.c5 #2 = let [internal] [std] rgb255.r #1 = 0 in let [internal] [std] rgb255.g #1 = 128 in let [internal] [std] rgb255.b #1 = 128 in rgb(([internal] [std] rgb255.r #1:R / 255:R), ([internal] [std] rgb255.g #1:R / 255:R), ([internal] [std] rgb255.b #1:R / 255:R)) in let [internal] [std] wheel8.c6 #2 = Color 0 0 255 in let [internal] [std] wheel8.c7 #2 = Color 128 0 128 in let [internal] [std] wheel8.c8 #2 = Color 255 0 160 in let [internal] [std] wheel8_at.u #3 = ([internal] [std] wheel8.t #2 mod 1.0) in let [internal] [std] wheel8_at.c1 #3 = [internal] [std] wheel8.c1 #2 in let [internal] [std] wheel8_at.c2 #3 = [internal] [std] wheel8.c2 #2 in let [internal] [std] wheel8_at.c3 #3 = [internal] [std] wheel8.c3 #2 in let [internal] [std] wheel8_at.c4 #3 = [internal] [std] wheel8.c4 #2 in let [internal] [std] wheel8_at.c5 #3 = [internal] [std] wheel8.c5 #2 in let [internal] [std] wheel8_at.c6 #3 = [internal] [std] wheel8.c6 #2 in let [internal] [std] wheel8_at.c7 #3 = [internal] [std] wheel8.c7 #2 in let [internal] [std] wheel8_at.c8 #3 = [internal] [std] wheel8.c8 #2 in if ([internal] [std] wheel8_at.u #3 < 0.5) then let [internal] [std] wheel4_at.u #4 = [internal] [std] wheel8_at.u #3 in let [internal] [std] wheel4_at.lo #4 = 0.0 in let [internal] [std] wheel4_at.c1 #4 = [internal] [std] wheel8_at.c1 #3 in let [internal] [std] wheel4_at.c2 #4 = [internal] [std] wheel8_at.c2 #3 in let [internal] [std] wheel4_at.c3 #4 = [internal] [std] wheel8_at.c3 #3 in let [internal] [std] wheel4_at.c4 #4 = [internal] [std] wheel8_at.c4 #3 in let [internal] [std] wheel4_at.c5 #4 = [internal] [std] wheel8_at.c5 #3 in if ([internal] [std] wheel4_at.u #4 < ([internal] [std] wheel4_at.lo #4 + 0.25)) then let [internal] [std] wheel2_at.u #5 = [internal] [std] wheel4_at.u #4 in let [internal] [std] wheel2_at.lo #5 = [internal] [std] wheel4_at.lo #4 in let [internal] [std] wheel2_at.c1 #5 = [internal] [std] wheel4_at.c1 #4 in let [internal] [std] wheel2_at.c2 #5 = [internal] [std] wheel4_at.c2 #4 in let [internal] [std] wheel2_at.c3 #5 = [internal] [std] wheel4_at.c3 #4 in if ([internal] [std] wheel2_at.u #5 < ([internal] [std] wheel2_at.lo #5 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #5 - [internal] [std] wheel2_at.lo #5)), [internal] [std] wheel2_at.c1 #5, [internal] [std] wheel2_at.c2 #5) else blend((8:R * ([internal] [std] wheel2_at.u #5 - ([internal] [std] wheel2_at.lo #5 + 0.125))), [internal] [std] wheel2_at.c2 #5, [internal] [std] wheel2_at.c3 #5) else let [internal] [std] wheel2_at.u #6 = [internal] [std] wheel4_at.u #4 in let [internal] [std] wheel2_at.lo #6 = ([internal] [std] wheel4_at.lo #4 + 0.25) in let [internal] [std] wheel2_at.c1 #6 = [internal] [std] wheel4_at.c3 #4 in let [internal] [std] wheel2_at.c2 #6 = [internal] [std] wheel4_at.c4 #4 in let [internal] [std] wheel2_at.c3 #6 = [internal] [std] wheel4_at.c5 #4 in if ([internal] [std] wheel2_at.u #6 < ([internal] [std] wheel2_at.lo #6 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #6 - [internal] [std] wheel2_at.lo #6)), [internal] [std] wheel2_at.c1 #6, [internal] [std] wheel2_at.c2 #6) else blend((8:R * ([internal] [std] wheel2_at.u #6 - ([internal] [std] wheel2_at.lo #6 + 0.125))), [internal] [std] wheel2_at.c2 #6, [internal] [std] wheel2_at.c3 #6) else let [internal] [std] wheel4_at.u #7 = [internal] [std] wheel8_at.u #3 in let [internal] [std] wheel4_at.lo #7 = 0.5 in let [internal] [std] wheel4_at.c1 #7 = [internal] [std] wheel8_at.c5 #3 in let [internal] [std] wheel4_at.c2 #7 = [internal] [std] wheel8_at.c6 #3 in let [internal] [std] wheel4_at.c3 #7 = [internal] [std] wheel8_at.c7 #3 in let [internal] [std] wheel4_at.c4 #7 = [internal] [std] wheel8_at.c8 #3 in let [internal] [std] wheel4_at.c5 #7 = [internal] [std] wheel8_at.c1 #3 in if ([internal] [std] wheel4_at.u #7 < ([internal] [std] wheel4_at.lo #7 + 0.25)) then let [internal] [std] wheel2_at.u #8 = [internal] [std] wheel4_at.u #7 in let [internal] [std] wheel2_at.lo #8 = [internal] [std] wheel4_at.lo #7 in let [internal] [std] wheel2_at.c1 #8 = [internal] [std] wheel4_at.c1 #7 in let [internal] [std] wheel2_at.c2 #8 = [internal] [std] wheel4_at.c2 #7 in let [internal] [std] wheel2_at.c3 #8 = [internal] [std] wheel4_at.c3 #7 in if ([internal] [std] wheel2_at.u #8 < ([internal] [std] wheel2_at.lo #8 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #8 - [internal] [std] wheel2_at.lo #8)), [internal] [std] wheel2_at.c1 #8, [internal] [std] wheel2_at.c2 #8) else blend((8:R * ([internal] [std] wheel2_at.u #8 - ([internal] [std] wheel2_at.lo #8 + 0.125))), [internal] [std] wheel2_at.c2 #8, [internal] [std] wheel2_at.c3 #8) else let [internal] [std] wheel2_at.u #9 = [internal] [std] wheel4_at.u #7 in let [internal] [std] wheel2_at.lo #9 = ([internal] [std] wheel4_at.lo #7 + 0.25) in let [internal] [std] wheel2_at.c1 #9 = [internal] [std] wheel4_at.c3 #7 in let [internal] [std] wheel2_at.c2 #9 = [internal] [std] wheel4_at.c4 #7 in let [internal] [std] wheel2_at.c3 #9 = [internal] [std] wheel4_at.c5 #7 in if ([internal] [std] wheel2_at.u #9 < ([internal] [std] wheel2_at.lo #9 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #9 - [internal] [std] wheel2_at.lo #9)), [internal] [std] wheel2_at.c1 #9, [internal] [std] wheel2_at.c2 #9) else blend((8:R * ([internal] [std] wheel2_at.u #9 - ([internal] [std] wheel2_at.lo #9 + 0.125))), [internal] [std] wheel2_at.c2 #9, [internal] [std] wheel2_at.c3 #9))
-                                                                                                            if (dim_invalid and ![internal] paint.valid #0) then:
+                                                                                                            if (dim_invalid and ![internal] paint.valid #0 (parameter)) then:
                                                                                                               block:
                                                                                                                 set `color` := blend(0.35, Color 128 128 128, color)
                                                                                                             else:
@@ -258,10 +258,10 @@ let `[internal] vanishing radius` = vanishing_radius in:
                             let `[internal] boettcher.stuck #0` = [internal] stuck in:
                               block:
                                 block:
-                                  let `[internal] boettcher.start #0` = w in:
+                                  let `[internal] boettcher.start #0 (parameter)` = w in:
                                     block:
                                       block:
-                                        let `[internal] boettcher.w #0` = [internal] boettcher.start #0 in:
+                                        let `[internal] boettcher.w #0` = [internal] boettcher.start #0 (parameter) in:
                                           block:
                                             let `[internal] boettcher.safe #0` = let [internal] [std] max.x #0 = 2 in let [internal] [std] max.y #0 = (2:R * sqrt(|C|)) in if ([internal] [std] max.y #0 < [internal] [std] max.x #0:R) then [internal] [std] max.x #0:R else [internal] [std] max.y #0 in:
                                               block:
@@ -320,25 +320,25 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                               let `[internal] [std] compose.stuck #1` = [internal] stuck in:
                                                                                                 block:
                                                                                                   block:
-                                                                                                    let `[internal] [std] compose.N #1` = [internal] boettcher.k #0 in:
+                                                                                                    let `[internal] [std] compose.N #1 (parameter)` = [internal] boettcher.k #0 in:
                                                                                                       block:
-                                                                                                        let `[internal] [std] compose.x #1` = [internal] boettcher.start #0 in:
+                                                                                                        let `[internal] [std] compose.x #1 (parameter)` = [internal] boettcher.start #0 (parameter) in:
                                                                                                           block:
                                                                                                             block:
                                                                                                               let `[internal] fresh #43` = 0 in:
-                                                                                                                let `[internal] fresh #44` = [internal] [std] compose.N #1 in:
+                                                                                                                let `[internal] fresh #44` = [internal] [std] compose.N #1 (parameter) in:
                                                                                                                   block:
                                                                                                                     if (True and ([internal] fresh #43 < [internal] fresh #44)) then:
                                                                                                                       do-while (True and ([internal] fresh #43 < [internal] fresh #44)):
                                                                                                                         block:
                                                                                                                           block:
-                                                                                                                            set `[internal] [std] compose.x #1` := let [internal] f.z #0 = [internal] [std] compose.x #1 in (([internal] f.z #0 ^ 2:R:C) + C)
+                                                                                                                            set `[internal] [std] compose.x #1 (parameter)` := let [internal] f.z #0 = [internal] [std] compose.x #1 (parameter) in (([internal] f.z #0 ^ 2:R:C) + C)
                                                                                                                           set `[internal] fresh #43` := ([internal] fresh #43 + 1)
                                                                                                                     else:
                                                                                                                       no-op
                                                                                                                     set `[internal] iteration count` := [internal] fresh #43
                                                                                                                     set `[internal] stuck` := ([internal] fresh #43 = [internal] fresh #44)
-                                                                                                              set `[internal] [std] compose #1` := [internal] [std] compose.x #1
+                                                                                                              set `[internal] [std] compose #1` := [internal] [std] compose.x #1 (parameter)
                                                                                                   set `[internal] iteration count` := [internal] [std] compose.iterations #1
                                                                                                   set `[internal] stuck` := [internal] [std] compose.stuck #1
                                                                                                   set `[internal] boettcher.r #0` := sqrt(([internal] boettcher.r #0 * (1:R:C + (C / ([internal] [std] compose #1 ^ 2:R:C)))))
@@ -348,7 +348,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                 no-op
                                                                               set `[internal] iteration count` := [internal] fresh #36
                                                                               set `[internal] stuck` := ([internal] fresh #36 = [internal] fresh #37)
-                                                                        set `[internal] boettcher #0` := ([internal] boettcher.start #0 * [internal] boettcher.r #0)
+                                                                        set `[internal] boettcher #0` := ([internal] boettcher.start #0 (parameter) * [internal] boettcher.r #0)
                                                     else:
                                                       block:
                                                         set `[internal] boettcher #0` := 0:R:C
@@ -397,10 +397,10 @@ let `[internal] vanishing radius` = vanishing_radius in:
                               let `[internal] boettcher.stuck #0` = [internal] stuck in:
                                 block:
                                   block:
-                                    let `[internal] boettcher.start #0` = w in:
+                                    let `[internal] boettcher.start #0 (parameter)` = w in:
                                       block:
                                         block:
-                                          let `[internal] boettcher.w #0` = [internal] boettcher.start #0 in:
+                                          let `[internal] boettcher.w #0` = [internal] boettcher.start #0 (parameter) in:
                                             block:
                                               let `[internal] boettcher.safe #0` = let [internal] [std] max.x #0 = 2 in let [internal] [std] max.y #0 = (2:R * sqrt(|C|)) in if ([internal] [std] max.y #0 < [internal] [std] max.x #0:R) then [internal] [std] max.x #0:R else [internal] [std] max.y #0 in:
                                                 block:
@@ -459,25 +459,25 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                                 let `[internal] [std] compose.stuck #1` = [internal] stuck in:
                                                                                                   block:
                                                                                                     block:
-                                                                                                      let `[internal] [std] compose.N #1` = [internal] boettcher.k #0 in:
+                                                                                                      let `[internal] [std] compose.N #1 (parameter)` = [internal] boettcher.k #0 in:
                                                                                                         block:
-                                                                                                          let `[internal] [std] compose.x #1` = [internal] boettcher.start #0 in:
+                                                                                                          let `[internal] [std] compose.x #1 (parameter)` = [internal] boettcher.start #0 (parameter) in:
                                                                                                             block:
                                                                                                               block:
                                                                                                                 let `[internal] fresh #46` = 0 in:
-                                                                                                                  let `[internal] fresh #47` = [internal] [std] compose.N #1 in:
+                                                                                                                  let `[internal] fresh #47` = [internal] [std] compose.N #1 (parameter) in:
                                                                                                                     block:
                                                                                                                       if (True and ([internal] fresh #46 < [internal] fresh #47)) then:
                                                                                                                         do-while (True and ([internal] fresh #46 < [internal] fresh #47)):
                                                                                                                           block:
                                                                                                                             block:
-                                                                                                                              set `[internal] [std] compose.x #1` := let [internal] f.z #0 = [internal] [std] compose.x #1 in (([internal] f.z #0 ^ 2:R:C) + C)
+                                                                                                                              set `[internal] [std] compose.x #1 (parameter)` := let [internal] f.z #0 = [internal] [std] compose.x #1 (parameter) in (([internal] f.z #0 ^ 2:R:C) + C)
                                                                                                                             set `[internal] fresh #46` := ([internal] fresh #46 + 1)
                                                                                                                       else:
                                                                                                                         no-op
                                                                                                                       set `[internal] iteration count` := [internal] fresh #46
                                                                                                                       set `[internal] stuck` := ([internal] fresh #46 = [internal] fresh #47)
-                                                                                                                set `[internal] [std] compose #1` := [internal] [std] compose.x #1
+                                                                                                                set `[internal] [std] compose #1` := [internal] [std] compose.x #1 (parameter)
                                                                                                     set `[internal] iteration count` := [internal] [std] compose.iterations #1
                                                                                                     set `[internal] stuck` := [internal] [std] compose.stuck #1
                                                                                                     set `[internal] boettcher.r #0` := sqrt(([internal] boettcher.r #0 * (1:R:C + (C / ([internal] [std] compose #1 ^ 2:R:C)))))
@@ -487,7 +487,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                   no-op
                                                                                 set `[internal] iteration count` := [internal] fresh #39
                                                                                 set `[internal] stuck` := ([internal] fresh #39 = [internal] fresh #40)
-                                                                          set `[internal] boettcher #0` := ([internal] boettcher.start #0 * [internal] boettcher.r #0)
+                                                                          set `[internal] boettcher #0` := ([internal] boettcher.start #0 (parameter) * [internal] boettcher.r #0)
                                                       else:
                                                         block:
                                                           set `[internal] boettcher #0` := 0:R:C
@@ -625,9 +625,9 @@ let `color` = Color 128 128 128 in:
                                 block:
                                   let `[internal] boettcher.stuck #0` = [internal] stuck in:
                                     block:
-                                      let `d [internal] boettcher.start #0/d C` = 1:R:C in:
+                                      let `d [internal] boettcher.start #0 (parameter)/d C` = 1:R:C in:
                                         block:
-                                          let `d [internal] boettcher.w #0/d C` = d [internal] boettcher.start #0/d C in:
+                                          let `d [internal] boettcher.w #0/d C` = d [internal] boettcher.start #0 (parameter)/d C in:
                                             block:
                                               let `[internal] boettcher.m #0` = 0 in:
                                                 block:
@@ -635,7 +635,7 @@ let `color` = Color 128 128 128 in:
                                                   set `[hoisted] [internal] boettcher #0` := [internal] boettcher #0
                                                   set `[hoisted] [internal] boettcher.iterations #0` := [internal] boettcher.iterations #0
                                                   set `[hoisted] [internal] boettcher.stuck #0` := [internal] boettcher.stuck #0
-                                                  set `[hoisted] d [internal] boettcher.start #0/d C` := d [internal] boettcher.start #0/d C
+                                                  set `[hoisted] d [internal] boettcher.start #0 (parameter)/d C` := d [internal] boettcher.start #0 (parameter)/d C
                                                   set `[hoisted] d [internal] boettcher.w #0/d C` := d [internal] boettcher.w #0/d C
                                                   set `[hoisted] [internal] boettcher.m #0` := [internal] boettcher.m #0
 
@@ -653,15 +653,15 @@ let `[internal] vanishing radius` = vanishing_radius in:
                   block:
                     let `[internal] boettcher #0` = 0.0 :+ 0.0 in:
                       block:
-                        let `d [internal] boettcher.start #0/d C` = [hoisted] d [internal] boettcher.start #0/d C in:
+                        let `d [internal] boettcher.start #0 (parameter)/d C` = [hoisted] d [internal] boettcher.start #0 (parameter)/d C in:
                           block:
                             let `d [internal] boettcher.w #0/d C` = [hoisted] d [internal] boettcher.w #0/d C in:
                               block:
                                 let `[internal] boettcher.m #0` = [hoisted] [internal] boettcher.m #0 in:
                                   block:
-                                    let `[internal] boettcher.start #0` = C in:
+                                    let `[internal] boettcher.start #0 (parameter)` = C in:
                                       block:
-                                        let `[internal] boettcher.w #0` = [internal] boettcher.start #0 in:
+                                        let `[internal] boettcher.w #0` = [internal] boettcher.start #0 (parameter) in:
                                           block:
                                             let `[internal] boettcher.safe #0` = let [internal] [std] max.x #0 = 2 in let [internal] [std] max.y #0 = (2:R * sqrt(|C|)) in if ([internal] [std] max.y #0 < [internal] [std] max.x #0:R) then [internal] [std] max.x #0:R else [internal] [std] max.y #0 in:
                                               block:
@@ -723,29 +723,29 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                               let `[internal] [std] compose #1` = 0.0 :+ 0.0 in:
                                                                                                 block:
                                                                                                   block:
-                                                                                                    let `[internal] [std] compose.N #1` = [internal] boettcher.k #0 in:
+                                                                                                    let `[internal] [std] compose.N #1 (parameter)` = [internal] boettcher.k #0 in:
                                                                                                       block:
-                                                                                                        let `d [internal] [std] compose.x #1/d C` = d [internal] boettcher.start #0/d C in:
+                                                                                                        let `d [internal] [std] compose.x #1 (parameter)/d C` = d [internal] boettcher.start #0 (parameter)/d C in:
                                                                                                           block:
-                                                                                                            let `[internal] [std] compose.x #1` = [internal] boettcher.start #0 in:
+                                                                                                            let `[internal] [std] compose.x #1 (parameter)` = [internal] boettcher.start #0 (parameter) in:
                                                                                                               block:
                                                                                                                 block:
                                                                                                                   let `[internal] fresh #53` = 0 in:
-                                                                                                                    let `[internal] fresh #54` = [internal] [std] compose.N #1 in:
+                                                                                                                    let `[internal] fresh #54` = [internal] [std] compose.N #1 (parameter) in:
                                                                                                                       block:
                                                                                                                         if (True and ([internal] fresh #53 < [internal] fresh #54)) then:
                                                                                                                           do-while (True and ([internal] fresh #53 < [internal] fresh #54)):
                                                                                                                             block:
                                                                                                                               block:
-                                                                                                                                set `d [internal] [std] compose.x #1/d C` := let [internal] f.z #0 = [internal] [std] compose.x #1 in (1:R:C + ((2:R:C * [internal] f.z #0) * d [internal] [std] compose.x #1/d C))
-                                                                                                                                set `[internal] [std] compose.x #1` := let [internal] f.z #0 = [internal] [std] compose.x #1 in (([internal] f.z #0 ^ 2:R:C) + C)
+                                                                                                                                set `d [internal] [std] compose.x #1 (parameter)/d C` := let [internal] f.z #0 = [internal] [std] compose.x #1 (parameter) in (1:R:C + ((2:R:C * [internal] f.z #0) * d [internal] [std] compose.x #1 (parameter)/d C))
+                                                                                                                                set `[internal] [std] compose.x #1 (parameter)` := let [internal] f.z #0 = [internal] [std] compose.x #1 (parameter) in (([internal] f.z #0 ^ 2:R:C) + C)
                                                                                                                               set `[internal] fresh #53` := ([internal] fresh #53 + 1)
                                                                                                                         else:
                                                                                                                           no-op
                                                                                                                         set `[internal] iteration count` := [internal] fresh #53
                                                                                                                         set `[internal] stuck` := ([internal] fresh #53 = [internal] fresh #54)
-                                                                                                                  set `d [internal] [std] compose #1/d C` := d [internal] [std] compose.x #1/d C
-                                                                                                                  set `[internal] [std] compose #1` := [internal] [std] compose.x #1
+                                                                                                                  set `d [internal] [std] compose #1/d C` := d [internal] [std] compose.x #1 (parameter)/d C
+                                                                                                                  set `[internal] [std] compose #1` := [internal] [std] compose.x #1 (parameter)
                                                                                                   set `d [internal] boettcher.r #0/d C` := ((((1:R:C + (C / ([internal] [std] compose #1 ^ 2:R:C))) * d [internal] boettcher.r #0/d C) + ([internal] boettcher.r #0 * let [internal] divisor #1734460002633267493 = ([internal] [std] compose #1 ^ 2:R:C) in ((1:R:C - ((C / [internal] divisor #1734460002633267493) * ((2:R:C * [internal] [std] compose #1) * d [internal] [std] compose #1/d C))) / [internal] divisor #1734460002633267493))) / (2:R:C * sqrt(([internal] boettcher.r #0 * (1:R:C + (C / ([internal] [std] compose #1 ^ 2:R:C)))))))
                                                                                                   set `[internal] boettcher.r #0` := sqrt(([internal] boettcher.r #0 * (1:R:C + (C / ([internal] [std] compose #1 ^ 2:R:C)))))
                                                                                                   set `[internal] boettcher.k #0` := ([internal] boettcher.k #0 - 1)
@@ -754,8 +754,8 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                     no-op
                                                                                   set `[internal] iteration count` := [internal] fresh #46
                                                                                   set `[internal] stuck` := ([internal] fresh #46 = [internal] fresh #47)
-                                                                            set `d [internal] boettcher #0/d C` := (([internal] boettcher.r #0 * d [internal] boettcher.start #0/d C) + ([internal] boettcher.start #0 * d [internal] boettcher.r #0/d C))
-                                                                            set `[internal] boettcher #0` := ([internal] boettcher.start #0 * [internal] boettcher.r #0)
+                                                                            set `d [internal] boettcher #0/d C` := (([internal] boettcher.r #0 * d [internal] boettcher.start #0 (parameter)/d C) + ([internal] boettcher.start #0 (parameter) * d [internal] boettcher.r #0/d C))
+                                                                            set `[internal] boettcher #0` := ([internal] boettcher.start #0 (parameter) * [internal] boettcher.r #0)
                                                 else:
                                                   block:
                                                     set `d [internal] boettcher #0/d C` := 0:R:C
@@ -769,7 +769,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                             let `grad` = |(d phi/d C / phi)| in:
                                                               block:
                                                                 block:
-                                                                  let `[internal] paint.valid #0` = True in:
+                                                                  let `[internal] paint.valid #0 (parameter)` = True in:
                                                                     block:
                                                                       block:
                                                                         let `[internal] paint.t #0` = (arg(phi) / (2:R * 3.141592653589793)) in:
@@ -819,7 +819,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                                             let `[internal] paint.band #0` = ([internal] paint.u #0 - floor([internal] paint.u #0):R) in:
                                                                                                               block:
                                                                                                                 set `color` := blend((0.35 + (0.65 * [internal] paint.band #0)), Color 0 0 0, let [internal] [std] rainbow.t #0 = [internal] paint.t #0 in let [internal] [std] wheel8.t #2 = [internal] [std] rainbow.t #0 in let [internal] [std] wheel8.c1 #2 = Color 255 0 0 in let [internal] [std] wheel8.c2 #2 = Color 255 100 0 in let [internal] [std] wheel8.c3 #2 = Color 255 255 0 in let [internal] [std] wheel8.c4 #2 = Color 0 180 0 in let [internal] [std] wheel8.c5 #2 = let [internal] [std] rgb255.r #1 = 0 in let [internal] [std] rgb255.g #1 = 128 in let [internal] [std] rgb255.b #1 = 128 in rgb(([internal] [std] rgb255.r #1:R / 255:R), ([internal] [std] rgb255.g #1:R / 255:R), ([internal] [std] rgb255.b #1:R / 255:R)) in let [internal] [std] wheel8.c6 #2 = Color 0 0 255 in let [internal] [std] wheel8.c7 #2 = Color 128 0 128 in let [internal] [std] wheel8.c8 #2 = Color 255 0 160 in let [internal] [std] wheel8_at.u #3 = ([internal] [std] wheel8.t #2 mod 1.0) in let [internal] [std] wheel8_at.c1 #3 = [internal] [std] wheel8.c1 #2 in let [internal] [std] wheel8_at.c2 #3 = [internal] [std] wheel8.c2 #2 in let [internal] [std] wheel8_at.c3 #3 = [internal] [std] wheel8.c3 #2 in let [internal] [std] wheel8_at.c4 #3 = [internal] [std] wheel8.c4 #2 in let [internal] [std] wheel8_at.c5 #3 = [internal] [std] wheel8.c5 #2 in let [internal] [std] wheel8_at.c6 #3 = [internal] [std] wheel8.c6 #2 in let [internal] [std] wheel8_at.c7 #3 = [internal] [std] wheel8.c7 #2 in let [internal] [std] wheel8_at.c8 #3 = [internal] [std] wheel8.c8 #2 in if ([internal] [std] wheel8_at.u #3 < 0.5) then let [internal] [std] wheel4_at.u #4 = [internal] [std] wheel8_at.u #3 in let [internal] [std] wheel4_at.lo #4 = 0.0 in let [internal] [std] wheel4_at.c1 #4 = [internal] [std] wheel8_at.c1 #3 in let [internal] [std] wheel4_at.c2 #4 = [internal] [std] wheel8_at.c2 #3 in let [internal] [std] wheel4_at.c3 #4 = [internal] [std] wheel8_at.c3 #3 in let [internal] [std] wheel4_at.c4 #4 = [internal] [std] wheel8_at.c4 #3 in let [internal] [std] wheel4_at.c5 #4 = [internal] [std] wheel8_at.c5 #3 in if ([internal] [std] wheel4_at.u #4 < ([internal] [std] wheel4_at.lo #4 + 0.25)) then let [internal] [std] wheel2_at.u #5 = [internal] [std] wheel4_at.u #4 in let [internal] [std] wheel2_at.lo #5 = [internal] [std] wheel4_at.lo #4 in let [internal] [std] wheel2_at.c1 #5 = [internal] [std] wheel4_at.c1 #4 in let [internal] [std] wheel2_at.c2 #5 = [internal] [std] wheel4_at.c2 #4 in let [internal] [std] wheel2_at.c3 #5 = [internal] [std] wheel4_at.c3 #4 in if ([internal] [std] wheel2_at.u #5 < ([internal] [std] wheel2_at.lo #5 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #5 - [internal] [std] wheel2_at.lo #5)), [internal] [std] wheel2_at.c1 #5, [internal] [std] wheel2_at.c2 #5) else blend((8:R * ([internal] [std] wheel2_at.u #5 - ([internal] [std] wheel2_at.lo #5 + 0.125))), [internal] [std] wheel2_at.c2 #5, [internal] [std] wheel2_at.c3 #5) else let [internal] [std] wheel2_at.u #6 = [internal] [std] wheel4_at.u #4 in let [internal] [std] wheel2_at.lo #6 = ([internal] [std] wheel4_at.lo #4 + 0.25) in let [internal] [std] wheel2_at.c1 #6 = [internal] [std] wheel4_at.c3 #4 in let [internal] [std] wheel2_at.c2 #6 = [internal] [std] wheel4_at.c4 #4 in let [internal] [std] wheel2_at.c3 #6 = [internal] [std] wheel4_at.c5 #4 in if ([internal] [std] wheel2_at.u #6 < ([internal] [std] wheel2_at.lo #6 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #6 - [internal] [std] wheel2_at.lo #6)), [internal] [std] wheel2_at.c1 #6, [internal] [std] wheel2_at.c2 #6) else blend((8:R * ([internal] [std] wheel2_at.u #6 - ([internal] [std] wheel2_at.lo #6 + 0.125))), [internal] [std] wheel2_at.c2 #6, [internal] [std] wheel2_at.c3 #6) else let [internal] [std] wheel4_at.u #7 = [internal] [std] wheel8_at.u #3 in let [internal] [std] wheel4_at.lo #7 = 0.5 in let [internal] [std] wheel4_at.c1 #7 = [internal] [std] wheel8_at.c5 #3 in let [internal] [std] wheel4_at.c2 #7 = [internal] [std] wheel8_at.c6 #3 in let [internal] [std] wheel4_at.c3 #7 = [internal] [std] wheel8_at.c7 #3 in let [internal] [std] wheel4_at.c4 #7 = [internal] [std] wheel8_at.c8 #3 in let [internal] [std] wheel4_at.c5 #7 = [internal] [std] wheel8_at.c1 #3 in if ([internal] [std] wheel4_at.u #7 < ([internal] [std] wheel4_at.lo #7 + 0.25)) then let [internal] [std] wheel2_at.u #8 = [internal] [std] wheel4_at.u #7 in let [internal] [std] wheel2_at.lo #8 = [internal] [std] wheel4_at.lo #7 in let [internal] [std] wheel2_at.c1 #8 = [internal] [std] wheel4_at.c1 #7 in let [internal] [std] wheel2_at.c2 #8 = [internal] [std] wheel4_at.c2 #7 in let [internal] [std] wheel2_at.c3 #8 = [internal] [std] wheel4_at.c3 #7 in if ([internal] [std] wheel2_at.u #8 < ([internal] [std] wheel2_at.lo #8 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #8 - [internal] [std] wheel2_at.lo #8)), [internal] [std] wheel2_at.c1 #8, [internal] [std] wheel2_at.c2 #8) else blend((8:R * ([internal] [std] wheel2_at.u #8 - ([internal] [std] wheel2_at.lo #8 + 0.125))), [internal] [std] wheel2_at.c2 #8, [internal] [std] wheel2_at.c3 #8) else let [internal] [std] wheel2_at.u #9 = [internal] [std] wheel4_at.u #7 in let [internal] [std] wheel2_at.lo #9 = ([internal] [std] wheel4_at.lo #7 + 0.25) in let [internal] [std] wheel2_at.c1 #9 = [internal] [std] wheel4_at.c3 #7 in let [internal] [std] wheel2_at.c2 #9 = [internal] [std] wheel4_at.c4 #7 in let [internal] [std] wheel2_at.c3 #9 = [internal] [std] wheel4_at.c5 #7 in if ([internal] [std] wheel2_at.u #9 < ([internal] [std] wheel2_at.lo #9 + 0.125)) then blend((8:R * ([internal] [std] wheel2_at.u #9 - [internal] [std] wheel2_at.lo #9)), [internal] [std] wheel2_at.c1 #9, [internal] [std] wheel2_at.c2 #9) else blend((8:R * ([internal] [std] wheel2_at.u #9 - ([internal] [std] wheel2_at.lo #9 + 0.125))), [internal] [std] wheel2_at.c2 #9, [internal] [std] wheel2_at.c3 #9))
-                                                                                                    if (dim_invalid and ![internal] paint.valid #0) then:
+                                                                                                    if (dim_invalid and ![internal] paint.valid #0 (parameter)) then:
                                                                                                       block:
                                                                                                         set `color` := blend(0.35, Color 128 128 128, color)
                                                                                                     else:

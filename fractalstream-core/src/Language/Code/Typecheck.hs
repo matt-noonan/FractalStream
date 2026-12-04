@@ -29,6 +29,7 @@ import Language.Code
 import Language.Code.Syntax
 import Language.Code.Typecheck.Functions
 import Language.Code.Infer
+import Language.Code.ByName (checkByName)
 import Language.Code.Procedures
 import Language.Code.FunctionBlocks
 import Language.Code.Derivatives
@@ -76,7 +77,7 @@ runExpandedCodeFor results env = runCodeWith (Just results) (typeEnvOf env) env
 
 runCodeWith :: forall env. Maybe (Set String) -> TypeEnv -> EnvironmentProxy env -> ParsedCode -> Either TCError (Code env)
 runCodeWith mresults tenv env c =
-  case withEnvironment env (expandRuns c >>= expandPrevious >>= expandFunctionBlocks (Map.keysSet (tyVars tenv)) >>= expandStops >>= expandTuples >>= (expandDerivatives tenv . inferDeclarations tenv Map.empty >=> expandProjective tenv) >>= elabFor) of
+  case withEnvironment env (checkByName c >> expandRuns c >>= expandPrevious >>= expandFunctionBlocks (Map.keysSet (tyVars tenv)) >>= expandStops >>= expandTuples >>= (expandDerivatives tenv . inferDeclarations tenv Map.empty >=> expandProjective tenv) >>= elabFor) of
     TC x -> x
   where
     elabFor :: KnownEnvironment env => ParsedCode -> TC (Code env)
@@ -92,7 +93,7 @@ runCodeWith mresults tenv env c =
 -- result does nothing more to it before elaborating it.)
 expandParsedCode :: TypeEnv -> ParsedCode -> Either TCError ParsedCode
 expandParsedCode tenv c =
-  case (expandDerivatives tenv . inferDeclarations tenv Map.empty >=> expandProjective tenv) =<< (expandRuns c >>= expandPrevious >>= expandFunctionBlocks (Map.keysSet (tyVars tenv)) >>= expandStops >>= expandTuples) of
+  case (expandDerivatives tenv . inferDeclarations tenv Map.empty >=> expandProjective tenv) =<< (checkByName c >> expandRuns c >>= expandPrevious >>= expandFunctionBlocks (Map.keysSet (tyVars tenv)) >>= expandStops >>= expandTuples) of
     TC x -> x
 
 ------------------------------------------------------

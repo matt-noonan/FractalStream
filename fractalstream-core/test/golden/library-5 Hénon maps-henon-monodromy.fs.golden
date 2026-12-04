@@ -85,13 +85,13 @@ let `color` = Color 128 128 128 in:
                                 block:
                                   let `lost` = 2 in:
                                     block:
-                                      let `[internal] plane_color.which #0` = 1 in:
+                                      let `[internal] plane_color.which #0 (parameter)` = 1 in:
                                         block:
                                           set `[hoisted] far` := far
                                           set `[hoisted] untried` := untried
                                           set `[hoisted] continued` := continued
                                           set `[hoisted] lost` := lost
-                                          set `[hoisted] [internal] plane_color.which #0` := [internal] plane_color.which #0
+                                          set `[hoisted] [internal] plane_color.which #0 (parameter)` := [internal] plane_color.which #0 (parameter)
 
 --- body
 let `[internal] vanishing radius` = vanishing_radius in:
@@ -111,17 +111,17 @@ let `[internal] vanishing radius` = vanishing_radius in:
                           block:
                             let `lost` = [hoisted] lost in:
                               block:
-                                let `[internal] plane_color.which #0` = [hoisted] [internal] plane_color.which #0 in:
+                                let `[internal] plane_color.which #0 (parameter)` = [hoisted] [internal] plane_color.which #0 (parameter) in:
                                   block:
-                                    let `[internal] plane_color.t #0` = a in:
+                                    let `[internal] plane_color.t #0 (parameter)` = a in:
                                       block:
                                         let `[internal] tuple #0` = table_size(crits) in:
                                           block:
                                             let `[internal] plane_color.layers #0` = (3rd [internal] tuple #0) in:
                                               block:
-                                                if (([internal] plane_color.layers #0 = 0) or (plane_filled ≠ [internal] plane_color.which #0)) then:
+                                                if (([internal] plane_color.layers #0 = 0) or (plane_filled ≠ [internal] plane_color.which #0 (parameter))) then:
                                                   block:
-                                                    set `color` := if ((|re([internal] plane_color.t #0)| < (2:R * pixel_size)) or (|im([internal] plane_color.t #0)| < (2:R * pixel_size))) then Color 0 0 0 else Color 255 255 255
+                                                    set `color` := if ((|re([internal] plane_color.t #0 (parameter))| < (2:R * pixel_size)) or (|im([internal] plane_color.t #0 (parameter))| < (2:R * pixel_size))) then Color 0 0 0 else Color 255 255 255
                                                 else:
                                                   block:
                                                     let `[internal] plane_color.slowest #0` = 0 in:
@@ -179,13 +179,13 @@ let `color` = Color 128 128 128 in:
                                 block:
                                   let `lost` = 2 in:
                                     block:
-                                      let `[internal] plane_color.which #0` = 2 in:
+                                      let `[internal] plane_color.which #0 (parameter)` = 2 in:
                                         block:
                                           set `[hoisted] far` := far
                                           set `[hoisted] untried` := untried
                                           set `[hoisted] continued` := continued
                                           set `[hoisted] lost` := lost
-                                          set `[hoisted] [internal] plane_color.which #0` := [internal] plane_color.which #0
+                                          set `[hoisted] [internal] plane_color.which #0 (parameter)` := [internal] plane_color.which #0 (parameter)
 
 --- body
 let `[internal] vanishing radius` = vanishing_radius in:
@@ -205,17 +205,17 @@ let `[internal] vanishing radius` = vanishing_radius in:
                           block:
                             let `lost` = [hoisted] lost in:
                               block:
-                                let `[internal] plane_color.which #0` = [hoisted] [internal] plane_color.which #0 in:
+                                let `[internal] plane_color.which #0 (parameter)` = [hoisted] [internal] plane_color.which #0 (parameter) in:
                                   block:
-                                    let `[internal] plane_color.t #0` = c in:
+                                    let `[internal] plane_color.t #0 (parameter)` = c in:
                                       block:
                                         let `[internal] tuple #0` = table_size(crits) in:
                                           block:
                                             let `[internal] plane_color.layers #0` = (3rd [internal] tuple #0) in:
                                               block:
-                                                if (([internal] plane_color.layers #0 = 0) or (plane_filled ≠ [internal] plane_color.which #0)) then:
+                                                if (([internal] plane_color.layers #0 = 0) or (plane_filled ≠ [internal] plane_color.which #0 (parameter))) then:
                                                   block:
-                                                    set `color` := if ((|re([internal] plane_color.t #0)| < (2:R * pixel_size)) or (|im([internal] plane_color.t #0)| < (2:R * pixel_size))) then Color 0 0 0 else Color 255 255 255
+                                                    set `color` := if ((|re([internal] plane_color.t #0 (parameter))| < (2:R * pixel_size)) or (|im([internal] plane_color.t #0 (parameter))| < (2:R * pixel_size))) then Color 0 0 0 else Color 255 255 255
                                                 else:
                                                   block:
                                                     let `[internal] plane_color.slowest #0` = 0 in:

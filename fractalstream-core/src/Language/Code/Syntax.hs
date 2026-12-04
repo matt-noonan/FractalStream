@@ -11,6 +11,8 @@ module Language.Code.Syntax
   , Pattern(..)
   , Param(..)
   , paramNames
+  , parameterCopyName
+  , parameterCopyOf
   , patternNames
   , patternRange
   , stmtNames
@@ -19,6 +21,7 @@ module Language.Code.Syntax
 
 import qualified Data.Set as Set
 import Data.Set (Set)
+import Data.List (stripPrefix)
 
 import Language.Type
 import Language.Parser.SourceRange
@@ -31,14 +34,36 @@ data Stmt = Stmt { stmtRange :: SourceRange, stmtNode :: StmtF }
 -- | What a tuple assignment assigns to: a variable, or a tuple of
 -- patterns: @(a, b, c)@ takes a tuple of three apart, and @(a, (b, c))@
 -- one of two whose second part is a tuple of two.
--- | A @define@'s parameter: a variable of its own, holding a copy of the
--- argument, or (written @&x@) the caller's variable itself, by another
--- name (see "Language.Code.Procedures").
+-- | A function's or @define@'s parameter: a variable of its own, holding
+-- a copy of the argument, or (written @&x@) the caller's variable itself,
+-- by another name (see "Language.Code.Procedures" and
+-- "Language.Code.ByName"). A function can't change one.
 data Param = Param { paramName :: String, paramByName :: Bool }
   deriving (Eq, Show)
 
 paramNames :: [Param] -> [String]
 paramNames = map paramName
+
+-- | The name of the variable holding a value parameter's copy of its
+-- argument, for one call or run (the k-th) of a function with a body or a
+-- code block: @[internal] f.p #k (parameter)@. (Its own variables are
+-- @[internal] f.v #k@.)
+parameterCopyName :: String -> String -> Int -> String
+parameterCopyName f p k = "[internal] " ++ f ++ "." ++ p ++ " #" ++ show k ++ parameterMark
+
+-- | The function or code block, and the parameter, a parameter's copy is
+-- of (see 'parameterCopyName').
+parameterCopyOf :: String -> Maybe (String, String)
+parameterCopyOf n = do
+  rest <- stripPrefix "[internal] " n
+  fpk <- reverse <$> stripPrefix (reverse parameterMark) (reverse rest)
+  -- (`f.p #k`, read from the end, as f can have a space in it: `[std] f`)
+  case break (== '.') (drop 1 (dropWhile (/= ' ') (reverse fpk))) of
+    (rp, _ : rf) | not (null rp) -> Just (reverse rf, reverse rp)
+    _ -> Nothing
+
+parameterMark :: String
+parameterMark = " (parameter)"
 
 data Pattern
   = PVar SourceRange String
@@ -79,9 +104,9 @@ data StmtF
   | SSetTuple Pattern Expr
     -- ^ @x, y <- e@ (or @(x, y) <- e@): set each variable at once to the
     -- matching part of @e@'s value
-  | SFun String [String] Expr
+  | SFun String [Param] Expr
     -- ^ @f(x, y) := e@
-  | SFunction String [String] Stmt
+  | SFunction String [Param] Stmt
     -- ^ @function f(x, y):@ followed by a block, which gives @f@ its value
     -- (see "Language.Code.FunctionBlocks")
   | SIf Expr Stmt Stmt

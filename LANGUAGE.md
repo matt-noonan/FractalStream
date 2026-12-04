@@ -562,6 +562,11 @@ it is defined in, and its name can't also be used as a variable.
 Functions don't need type annotations: each use of a function works with
 whatever kinds of numbers it is given, so `f(2)` and `f(z)` are both fine.
 
+A parameter is a copy of what it's given, so `diff` by one, as in
+`g(w, x) := diff(w, x)`, is by the copy, which nothing depends on. To
+differentiate by the variable a parameter is given, write the parameter
+`&x` (see "Defining code to run").
+
 The derivative of a function can be written with a prime: `f'(z)` means
 the same as `diff(f(z), z)`, and `f''(z)` is the second derivative. (You
 can also use `′`.) For a function of several variables, the prime is the
@@ -781,7 +786,16 @@ run does exactly what its code would do written out in place, with each
 `&` parameter replaced by the variable it is given. (Two `&` parameters
 can be given the same variable: then they're the same variable.) Without
 the `&`, `x` would be a copy of `t` made after `w` was worked out, so
-nothing would depend on it, and the derivative would be 0.
+nothing would depend on it, and the derivative would be 0: that's an
+error, saying to make the parameter `&x`.
+
+A function's parameters can be written with `&` too, as in
+`g(w, &x) := diff(w, x)`: `g(t^2, t)` is then 2t. A function can't change
+an `&` parameter (it only works out a value), and a function with one can
+only be called, with a variable for it written where it's called: it
+can't be given to another function or a code block, or composed with
+`∘`, and a parameter of a function written in place (the `w` of
+`w -> g(w^2, w)`) isn't a variable it can be given.
 
 ### Sharing definitions between scripts
 

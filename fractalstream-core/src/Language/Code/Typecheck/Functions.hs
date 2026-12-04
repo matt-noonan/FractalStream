@@ -13,6 +13,8 @@ module Language.Code.Typecheck.Functions
   , isFunctionArg
   , substituteFunction
   , applyFunction
+  , freshenBinders
+  , copyAdvice
   ) where
 
 import FractalStream.Prelude
@@ -23,15 +25,16 @@ import Language.Environment (EnvironmentProxy)
 import Language.Value.Syntax
 import Language.Value.Typing (typeEnvOf, TypeEnv(..))
 import Language.Parser.SourceRange
+import Language.Code.Syntax (Param(..), paramNames)
 
 import qualified Data.Map as Map
 import qualified Data.Set as Set
 import Data.List (partition)
 
--- | A user-defined function: its parameter names, its body, and the
+-- | A user-defined function: its parameters, its body, and the
 -- functions that were in scope where it was defined.
 data FunDef = FunDef
-  { fdParams :: [String]
+  { fdParams :: [Param]
   , fdBody   :: Expr
   , fdFuns   :: Funs
   }
@@ -43,9 +46,10 @@ type Funs = Map String FunDef
 ------------------------------------------------------
 
 defineFunction :: SourceRange -> Funs -> EnvironmentProxy env
-               -> String -> [String] -> Expr -> TC Funs
-defineFunction sr funs env f params body = do
+               -> String -> [Param] -> Expr -> TC Funs
+defineFunction sr funs env f ps body = do
   let tenv = tyVars (typeEnvOf env)
+      params = paramNames ps
   when (Map.member f tenv || Map.member f funs) $
     throwError (AlreadyDefined sr f)
   when (length (Set.fromList params) /= length params) $
@@ -56,7 +60,7 @@ defineFunction sr funs env f params body = do
   -- (a parameter differentiated, `g'(x)`, is given its function at each call)
   forM_ (Map.toList (calledFunctions body `Map.withoutKeys` Set.fromList params)) $ \(g, gsr) ->
     unless (Map.member g funs) $ throwError (MissingFunction gsr g)
-  pure (Map.insert f (FunDef params body funs) funs)
+  pure (Map.insert f (FunDef ps body funs) funs)
 
 -- | Replace each call to a user-defined function with local bindings of
 -- its (freshly renamed) parameters around a copy of its body, and each
@@ -78,20 +82,35 @@ expandCalls funs0 e0 = evalStateT (expand funs0 e0) (0 :: Int)
         (spread, args0) <- lift (splitArgs sr f (length params) tuple args)
         spread' <- traverse (traverse (go funs)) spread
         args' <- traverse (go funs) args0
+        -- (an `&` parameter is the caller's variable: see
+        -- "Language.Code.ByName", which has checked that it's given one)
+        let (refArgs, copyArgs) = partition (paramByName . fst) (zip params args')
+        refs <- forM refArgs $ \(Param p _, a) -> case a of
+          Syn _ (EVar v) | not (isFunctionArg a) -> pure (p, v)
+          Syn asr _ -> lift (advise asr ("The argument for `&" ++ p ++ "` must be a variable."))
         -- (a parameter given a function is put in place, applied, in the
         -- body: see "Language.Code.FunctionArgs")
-        let (fnArgs, valArgs) = partition (isFunctionArg . snd) (zip params args')
+        let (fnArgs, valArgs) = partition (isFunctionArg . snd) [ (p, a) | (Param p _, a) <- copyArgs ]
         fnArgs' <- forM fnArgs $ \(p, a) -> (p,) <$> closed f funs a
+        lift (silentZeros f (Map.fromList valArgs) body)
         names <- freshNames f (map fst valArgs)
         tag <- if null fnArgs then pure "" else freshName f "function"
+        own <- if null refs then pure "" else freshName f "own"
+        let -- (in what a `diff` differentiates, a parameter is its
+            -- argument, which `diff` can follow back to the caller's
+            -- variables: see 'inDiffs')
+            body0' = inDiffs (Map.fromList valArgs) body
+            -- (the body's own names for the caller's variables, renamed
+            -- out of the way first)
+            freshened = freshenBinders (\n -> n ++ " " ++ own) (Set.fromList (map snd refs)) body0'
         body1 <- lift (foldM (\b (p, a) -> substituteFunction tag p a b)
-                             (rename (Map.fromList (zip (map fst valArgs) names)) body) fnArgs')
+                             (rename (Map.fromList (zip (map fst valArgs) names ++ refs)) freshened) fnArgs')
         body' <- expand bodyFuns body1
         pure (foldr (\(n, a) b -> Syn sr (ELet n a b)) body' (spread' ++ zip names (map snd valArgs)))
 
       -- (a function of several variables: the derivative in its first,
       -- f'(a, b) being diff(f(t, b), t) with t bound to a)
-      EDerivCall f order args | Just (FunDef params@(p : _ : _) _ _) <- Map.lookup f funs -> do
+      EDerivCall f order args | Just (FunDef (paramNames -> params@(p : _ : _)) _ _) <- Map.lookup f funs -> do
         let f' = f ++ replicate order '\''
         tuple <- gets (\k -> "[internal] " ++ f' ++ " #" ++ show k)
         (spread, args0) <- lift (splitArgs sr f (length params) tuple args)
@@ -109,7 +128,7 @@ expandCalls funs0 e0 = evalStateT (expand funs0 e0) (0 :: Int)
         let body = atCallSite sr body0
             f' = f ++ replicate order '\''
         param <- case params of
-          [p] -> pure p
+          [Param p _] -> pure p
           _ -> throwError (Internal (Advice sr (f ++ " has no parameters")))
         arg <- lift (splitArgs sr f 1 "" args) >>= \case
           (_, [a]) -> go funs a
@@ -127,7 +146,7 @@ expandCalls funs0 e0 = evalStateT (expand funs0 e0) (0 :: Int)
     -- where it's given (a function given by name, as its own definition)
     closed f funs a@(Syn asr node) = case node of
       EFunRef g -> case Map.lookup g funs of
-        Just (FunDef ps b gFuns) -> (\b' -> Syn asr (ELambda ps b')) <$> expand gFuns b
+        Just (FunDef ps b gFuns) -> (\b' -> Syn asr (ELambda (paramNames ps) b')) <$> expand gFuns b
         Nothing -> lift (advise asr ("`" ++ g ++ "` can't be given to the one-line function `" ++ f
                                      ++ "`: give it a one-line function, or write one in place (`w -> ...`)."))
       ELambda ps b -> Syn asr . ELambda ps <$> go funs b
@@ -160,7 +179,7 @@ expandCalls funs0 e0 = evalStateT (expand funs0 e0) (0 :: Int)
     asFunction funs (Syn sr node) = case node of
       EFunRef g -> do
         (ps, _, _) <- lookupFun sr g funs
-        ns <- traverse (freshName g) ps
+        ns <- traverse (freshName g) (paramNames ps)
         pure (Syn sr (ELambda ns (Syn sr (ECall g (map (Syn sr . EVar) ns)))))
       ELambda ps b -> do
         ns <- traverse (freshName "λ") ps
@@ -215,6 +234,71 @@ splitArgs sr f n tuple = \case
 -- call.
 atCallSite :: SourceRange -> Expr -> Expr
 atCallSite sr = fmap (\case { NoSourceRange -> sr; r -> r })
+
+-- | In what each @diff@ differentiates, the value parameters (but the
+-- one it's by) replaced by their arguments: so that @g(w) := diff(w, z)@
+-- differentiates what @w@ is given, which @diff@ can follow back to @z@
+-- (a variable bound to it, it couldn't).
+inDiffs :: Map String Expr -> Expr -> Expr
+inDiffs args = go Set.empty
+  where
+    go keep (Syn sr node) = Syn sr $ case node of
+      EDiff x@(Syn _ (EVar v)) e -> EDiff x (substitute (Map.withoutKeys args (Set.insert v keep)) (go (Set.insert v keep) e))
+      _ -> go keep <$> node
+
+-- | Put expressions in place of free variables (the expressions' own
+-- free variables aren't among the ones bound where they go: they're a
+-- call's arguments, in the caller's names, and the body binds only
+-- internal names, or a function written in place's).
+substitute :: Map String Expr -> Expr -> Expr
+substitute m e@(Syn sr node)
+  | Map.null m = e
+  | otherwise = case node of
+      EVar n | Just a <- Map.lookup n m -> a
+      ERemove lst n p -> Syn sr (ERemove (substitute m lst) n (substitute (Map.delete n m) p))
+      EFind lst n p d -> Syn sr (EFind (substitute m lst) n (substitute (Map.delete n m) p) (substitute m d))
+      ETransform lst n f -> Syn sr (ETransform (substitute m lst) n (substitute (Map.delete n m) f))
+      ELet n v body -> Syn sr (ELet n (substitute m v) (substitute (Map.delete n m) body))
+      ELambda ps body -> Syn sr (ELambda ps (substitute (Map.withoutKeys m (Set.fromList ps)) body))
+      _ -> Syn sr (substitute m <$> node)
+
+-- | A @diff@ by a value parameter given a variable of the caller's, of
+-- an expression that uses that variable but not the parameter: the
+-- parameter is a copy, so nothing depends on it, and the derivative
+-- would be zero. That's an error, saying to make it an @&@ parameter.
+silentZeros :: String -> Map String Expr -> Expr -> TC ()
+silentZeros f args = go
+  where
+    go (Syn sr node) = case node of
+      EDiff (Syn _ (EVar x)) e
+        | Just (Syn _ (EVar v)) <- Map.lookup x args
+        , let uses = freeVars (substitute (Map.delete x args) e)
+        , Map.member v uses, not (Map.member x uses) -> advise sr (copyAdvice f x v)
+      _ -> mapM_ go node
+
+-- | Why a @diff@ by a copy of a variable is zero, and what to write.
+copyAdvice :: String -> String -> String -> String
+copyAdvice f x v =
+  "`" ++ x ++ "` is a copy of `" ++ v ++ "` here, so nothing depends on it, and `diff` by it is 0. \
+  \To differentiate by `" ++ v ++ "`, make " ++ f ++ "'s parameter `&" ++ x ++ "`."
+
+-- | Rename the variables an expression binds itself (a function written
+-- in place's parameters, and the like) that are among these, so that
+-- they can't capture variables of these names put in place.
+freshenBinders :: (String -> String) -> Set String -> Expr -> Expr
+freshenBinders new names
+  | Set.null names = id
+  | otherwise = go
+  where
+    fresh n = if Set.member n names then new n else n
+    bind ns body = rename (Map.fromList [ (n, new n) | n <- ns, Set.member n names ]) (go body)
+    go (Syn sr node) = Syn sr $ case node of
+      ERemove lst n p -> ERemove (go lst) (fresh n) (bind [n] p)
+      EFind lst n p d -> EFind (go lst) (fresh n) (bind [n] p) (go d)
+      ETransform lst n g -> ETransform (go lst) (fresh n) (bind [n] g)
+      ELet n v body -> ELet (fresh n) (go v) (bind [n] body)
+      ELambda ps body -> ELambda (map fresh ps) (bind ps body)
+      _ -> go <$> node
 
 -- | Rename free variables.
 rename :: Map String String -> Expr -> Expr

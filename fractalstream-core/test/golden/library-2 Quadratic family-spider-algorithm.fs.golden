@@ -56,9 +56,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                       let `[internal] [std] preperiod_and_period.stuck #0` = [internal] stuck in:
                                         block:
                                           block:
-                                            let `[internal] [std] preperiod_and_period.z #0` = t0 in:
+                                            let `[internal] [std] preperiod_and_period.z #0 (parameter)` = t0 in:
                                               block:
-                                                let `[internal] [std] preperiod_and_period.max_steps #0` = q in:
+                                                let `[internal] [std] preperiod_and_period.max_steps #0 (parameter)` = q in:
                                                   block:
                                                     block:
                                                       set `[internal] [std] preperiod_and_period #0` := (False, 0, 0)
@@ -69,34 +69,34 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                               let `[internal] [std] find_cycle.stuck #1` = [internal] stuck in:
                                                                 block:
                                                                   block:
-                                                                    let `[internal] [std] find_cycle.z #1` = [internal] [std] preperiod_and_period.z #0 in:
+                                                                    let `[internal] [std] find_cycle.z #1 (parameter)` = [internal] [std] preperiod_and_period.z #0 (parameter) in:
                                                                       block:
-                                                                        let `[internal] [std] find_cycle.warmup #1` = 0 in:
+                                                                        let `[internal] [std] find_cycle.warmup #1 (parameter)` = 0 in:
                                                                           block:
-                                                                            let `[internal] [std] find_cycle.max_period #1` = [internal] [std] preperiod_and_period.max_steps #0 in:
+                                                                            let `[internal] [std] find_cycle.max_period #1 (parameter)` = [internal] [std] preperiod_and_period.max_steps #0 (parameter) in:
                                                                               block:
                                                                                 block:
                                                                                   set `[internal] [std] find_cycle #1` := (False, 0, 0)
                                                                                   let `[internal] fresh #41` = 0 in:
-                                                                                    let `[internal] fresh #42` = [internal] [std] find_cycle.warmup #1 in:
+                                                                                    let `[internal] fresh #42` = [internal] [std] find_cycle.warmup #1 (parameter) in:
                                                                                       block:
-                                                                                        if (let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.z #1 in True and ([internal] fresh #41 < [internal] fresh #42)) then:
-                                                                                          do-while (let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.z #1 in True and ([internal] fresh #41 < [internal] fresh #42)):
+                                                                                        if (let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.z #1 (parameter) in True and ([internal] fresh #41 < [internal] fresh #42)) then:
+                                                                                          do-while (let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.z #1 (parameter) in True and ([internal] fresh #41 < [internal] fresh #42)):
                                                                                             block:
-                                                                                              set `[internal] [std] find_cycle.z #1` := let [internal] [std] find_cycle #1.t @213:24 = [internal] [std] find_cycle.z #1 in ((2 * [internal] [std] find_cycle #1.t @213:24) mod q)
+                                                                                              set `[internal] [std] find_cycle.z #1 (parameter)` := let [internal] [std] find_cycle #1.t @213:24 = [internal] [std] find_cycle.z #1 (parameter) in ((2 * [internal] [std] find_cycle #1.t @213:24) mod q)
                                                                                               set `[internal] fresh #41` := ([internal] fresh #41 + 1)
                                                                                         else:
                                                                                           no-op
                                                                                         set `[internal] iteration count` := [internal] fresh #41
                                                                                         set `[internal] stuck` := ([internal] fresh #41 = [internal] fresh #42)
-                                                                                  if let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.z #1 in True then:
+                                                                                  if let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.z #1 (parameter) in True then:
                                                                                     block:
-                                                                                      let `[internal] [std] find_cycle.tortoise #1` = let [internal] [std] find_cycle #1.t @213:24 = [internal] [std] find_cycle.z #1 in ((2 * [internal] [std] find_cycle #1.t @213:24) mod q) in:
+                                                                                      let `[internal] [std] find_cycle.tortoise #1` = let [internal] [std] find_cycle #1.t @213:24 = [internal] [std] find_cycle.z #1 (parameter) in ((2 * [internal] [std] find_cycle #1.t @213:24) mod q) in:
                                                                                         block:
                                                                                           let `[internal] [std] find_cycle.hare #1` = let [internal] [std] find_cycle #1.t @213:24 = [internal] [std] find_cycle.tortoise #1 in ((2 * [internal] [std] find_cycle #1.t @213:24) mod q) in:
                                                                                             block:
                                                                                               let `[internal] fresh #43` = 0 in:
-                                                                                                let `[internal] fresh #44` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                                let `[internal] fresh #44` = [internal] [std] find_cycle.max_period #1 (parameter) in:
                                                                                                   block:
                                                                                                     if ((let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.tortoise #1 in True and (let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.hare #1 in True and !let [internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.v @213:24 = [internal] [std] find_cycle.hare #1 in ([internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle #1.v @213:24))) and ([internal] fresh #43 < [internal] fresh #44)) then:
                                                                                                       do-while ((let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.tortoise #1 in True and (let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.hare #1 in True and !let [internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.v @213:24 = [internal] [std] find_cycle.hare #1 in ([internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle #1.v @213:24))) and ([internal] fresh #43 < [internal] fresh #44)):
@@ -111,9 +111,9 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                                     set `[internal] stuck` := ([internal] fresh #43 = [internal] fresh #44)
                                                                                               if (let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.tortoise #1 in True and (let [internal] [std] find_cycle #1.x @213:24 = [internal] [std] find_cycle.hare #1 in True and let [internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.v @213:24 = [internal] [std] find_cycle.hare #1 in ([internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle #1.v @213:24))) then:
                                                                                                 block:
-                                                                                                  set `[internal] [std] find_cycle.tortoise #1` := [internal] [std] find_cycle.z #1
+                                                                                                  set `[internal] [std] find_cycle.tortoise #1` := [internal] [std] find_cycle.z #1 (parameter)
                                                                                                   let `[internal] fresh #43` = 0 in:
-                                                                                                    let `[internal] fresh #44` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                                    let `[internal] fresh #44` = [internal] [std] find_cycle.max_period #1 (parameter) in:
                                                                                                       block:
                                                                                                         if (!let [internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.v @213:24 = [internal] [std] find_cycle.hare #1 in ([internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle #1.v @213:24) and ([internal] fresh #43 < [internal] fresh #44)) then:
                                                                                                           do-while (!let [internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.v @213:24 = [internal] [std] find_cycle.hare #1 in ([internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle #1.v @213:24) and ([internal] fresh #43 < [internal] fresh #44)):
@@ -130,7 +130,7 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                                     block:
                                                                                                       set `[internal] [std] find_cycle.hare #1` := let [internal] [std] find_cycle #1.t @213:24 = [internal] [std] find_cycle.tortoise #1 in ((2 * [internal] [std] find_cycle #1.t @213:24) mod q)
                                                                                                       let `[internal] fresh #44` = 0 in:
-                                                                                                        let `[internal] fresh #45` = [internal] [std] find_cycle.max_period #1 in:
+                                                                                                        let `[internal] fresh #45` = [internal] [std] find_cycle.max_period #1 (parameter) in:
                                                                                                           block:
                                                                                                             if (!let [internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.v @213:24 = [internal] [std] find_cycle.hare #1 in ([internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle #1.v @213:24) and ([internal] fresh #44 < [internal] fresh #45)) then:
                                                                                                               do-while (!let [internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle.tortoise #1 in let [internal] [std] find_cycle #1.v @213:24 = [internal] [std] find_cycle.hare #1 in ([internal] [std] find_cycle #1.u @213:24 = [internal] [std] find_cycle #1.v @213:24) and ([internal] fresh #44 < [internal] fresh #45)):
@@ -168,12 +168,12 @@ let `[internal] vanishing radius` = vanishing_radius in:
                                                                                 block:
                                                                                   if [internal] [std] preperiod_and_period.found #0 then:
                                                                                     block:
-                                                                                      let `[internal] [std] preperiod_and_period.x #0` = [internal] [std] preperiod_and_period.z #0 in:
+                                                                                      let `[internal] [std] preperiod_and_period.x #0` = [internal] [std] preperiod_and_period.z #0 (parameter) in:
                                                                                         block:
                                                                                           let `[internal] [std] preperiod_and_period.μ #0` = 0 in:
                                                                                             block:
                                                                                               let `[internal] fresh #44` = 0 in:
-                                                                                                let `[internal] fresh #45` = [internal] [std] preperiod_and_period.max_steps #0 in:
+                                                                                                let `[internal] fresh #45` = [internal] [std] preperiod_and_period.max_steps #0 (parameter) in:
                                                                                                   block:
                                                                                                     if (!let [internal] [std] preperiod_and_period #0.u @213:24 = [internal] [std] preperiod_and_period.x #0 in let [internal] [std] preperiod_and_period #0.v @213:24 = [internal] [std] preperiod_and_period.w #0 in ([internal] [std] preperiod_and_period #0.u @213:24 = [internal] [std] preperiod_and_period #0.v @213:24) and ([internal] fresh #44 < [internal] fresh #45)) then:
                                                                                                       do-while (!let [internal] [std] preperiod_and_period #0.u @213:24 = [internal] [std] preperiod_and_period.x #0 in let [internal] [std] preperiod_and_period #0.v @213:24 = [internal] [std] preperiod_and_period.w #0 in ([internal] [std] preperiod_and_period #0.u @213:24 = [internal] [std] preperiod_and_period #0.v @213:24) and ([internal] fresh #44 < [internal] fresh #45)):

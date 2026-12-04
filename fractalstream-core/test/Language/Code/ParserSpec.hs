@@ -1263,6 +1263,48 @@ x <- total|] `shouldBe` Right 41
       failsWith "sq(a) := a a\ny := sq\nx <- 1" "`sq` is a function"
       failsWith "f(a) := a + 1\nsq(a) := a a\nx <- f(sq)" "a function, so it can only be given to a function or a code block"
 
+  describe "`&` parameters of functions" $ do
+
+    let gives input v = runWithX (Scalar RealType 0) input `shouldBe` Right v
+        failsWith input needle =
+          runWithX (Scalar RealType 0) input `shouldSatisfy` either (needle `isInfixOf`) (const False)
+
+    it "are the caller's variable, so `diff` by one is by it" $ do
+      "g(w, &v) := diff(w, v)\nt := 3.0\nx <- g(t^2, t)" `gives` 6
+      "function g(w, &v):\n  g <- diff(w, v)\nt := 3.0\nx <- g(t^2, t)" `gives` 6
+      "g(&a, &b) := a + 10 b\nt := 3.0\nx <- g(t, t)" `gives` 33
+
+    it "say when `diff` is by a copy of the caller's variable, which nothing depends on" $ do
+      let advice = "`v` is a copy of `t` here, so nothing depends on it, and `diff` by it is 0. \
+                   \To differentiate by `t`, make g's parameter `&v`."
+      failsWith "g(w, v) := diff(w, v)\nt := 3.0\nx <- g(t^2, t)" advice
+      failsWith "function g(w, v):\n  g <- diff(w, v)\nt := 3.0\nx <- g(t^2, t)" advice
+      failsWith "define g(w, v):\n  x <- diff(w, v)\nt := 3.0\nrun g(t^2, t)" advice
+      -- (a copy that's differentiated by, of what's worked out from it, is fine)
+      "g(v) := diff(v^2, v)\nt := 3.0\nx <- g(t)" `gives` 6
+      "define g(v):\n  w := v^2\n  x <- diff(w, v)\nt := 3.0\nrun g(t)" `gives` 6
+
+    it "let `diff` follow a one-line function's other parameters to what they're given" $
+      "g(w) := diff(w, x)\nx <- 3.0\nx <- g(x^2)" `gives` 6
+
+    it "can't be changed by a function" $
+      failsWith "function g(&v):\n  v <- 1\n  g <- v\nt := 3.0\nx <- g(t)" "g can't change `v`, which is the caller's variable"
+
+    it "must be given a variable, written where the function is called" $ do
+      failsWith "sq(&v) := v v\nx <- sq(x + 1)" "The argument for `&v` must be a variable."
+      failsWith "sq(&v) := v v\nap(h, a) := h(a)\nx <- ap(w -> sq(w), 2)"
+        "The argument for `&v` must be a variable: `w` is a parameter of the function written here."
+
+    it "make a function one that can only be called" $ do
+      failsWith "sq(&v) := v v\nap(h, a) := h(a)\nx <- ap(sq, 2)" "`sq` has an `&` parameter, so it can only be called"
+      failsWith "sq(&v) := v v\nx <- (sq ∘ sq)(2)" "`sq` has an `&` parameter, so it can only be called"
+      -- (but its derivative can be taken where it's called)
+      "sq(&v) := v v\nx <- 3\nx <- sq'(x)" `gives` 6
+
+    it "aren't captured by the body's own names" $ do
+      "ap(h, a) := h(a)\nf(&v) := ap(w -> w + v, 0)\nw := 2.0\nx <- f(w)" `gives` 2
+      "function f(&v):\n  w := 5.0\n  f <- v + w\nw := 2.0\nx <- f(w)" `gives` 7
+
   describe "points of the Riemann sphere" $ do
 
     let gives input v = runSphere input `shouldSatisfy` either (const False) (\z -> magnitude (z - v) < 1.0e-9)
