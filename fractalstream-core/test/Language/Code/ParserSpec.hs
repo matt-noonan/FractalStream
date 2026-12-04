@@ -999,6 +999,14 @@ x <- total|] `shouldBe` Right 41
       -- (no cycle within the steps allowed)
       "(ok, μ, λ) := preperiod_and_period(t -> t + 1, 0, 50, (a, b) -> a = b)\nx <- if ok then 1 else 0" `gives` 0
 
+    it "gives the period of the cycle a point is on, with the standard library's cycle_period" $ do
+      "x <- cycle_period(z -> z^2, 1, 10)" `gives` 1
+      "x <- cycle_period(z -> z^2 - 1, 0, 10)" `gives` 2
+      "x <- cycle_period(t -> mod(t + 2, 10), 0, 10)" `gives` 5
+      -- (not on a cycle, or not one short enough)
+      "x <- cycle_period(t -> t + 1, 0, 10)" `gives` 0
+      "x <- cycle_period(t -> mod(t + 2, 10), 0, 4)" `gives` 0
+
     it "winds polygons around points, and picks the closest of some values" $ do
       "x <- polygon_winding_number([1 - i, 1 + i, -1 + i, -1 - i], 0)" `gives` 1
       "x <- polygon_winding_number([1 - i, -1 - i, -1 + i, 1 + i], 0)" `gives` (-1)

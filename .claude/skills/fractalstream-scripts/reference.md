@@ -550,6 +550,16 @@ Colors:
   `fractalstream-core/stdlib/standard.fs`, present in every project as if
   in `@common`. A script's own definition of one of these names wins; the
   standard library's definitions only ever use each other.
+- Standard library functions that take functions (`x -> ...`, or a
+  function's name): `compose(f, N, x)` (f applied N times),
+  `newton_root(f, x)` / `full_newton_root(f, x0, N, stop)` /
+  `capped_newton_root(f, x0, cap, N, stop)` (each `(ok, root)` but the
+  first), `S(f, x)` (Schwarzian), `cycle_period(f, z, N)` (period of the
+  cycle z is on, 0 if none within N), `find_cycle(f, z, warmup, max_period,
+  same, χ)`, `preperiod_and_period(f, z, max_steps, same)`,
+  `riemann_sum(γ, f, N)`, `residue(f, z, r, N)`, `winding_number(γ, z0, N)`;
+  and `polygon_winding_number(points, z0)`, `reverse(xs)`, `drop(n, xs)`,
+  `closest(points, w)`, `min`, `max`, `clamp`. LANGUAGE.md has the details.
 
 Text: `text(a, b, ...)` concatenates two or more values of any scalar type
 into Text. It can't take pairs.

@@ -73,11 +73,8 @@ script: |
     if z escaped:
       color <- rainbow(iterations / period)
     else if periods:
-      w := z
-      repeat up to 64 times:
-        w <- f(w)
-      until w = z
-      color <- if stuck then black else blend(0.5, white, rainbow(iterations / 8))
+      cycle := cycle_period(f, z, 64)
+      color <- if cycle = 0 then black else blend(0.5, white, rainbow(cycle / 8))
     else:
       color <- black
 

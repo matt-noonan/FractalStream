@@ -780,6 +780,7 @@ that defines its own `wheel8` still gets the standard `rainbow`.
 | `full_newton_root(f, x, N, stop)` | The same, with at most `N` steps, stopping when `stop(new, old)` holds |
 | `capped_newton_root(f, x, cap, N, stop)` | The same, with each step at most `cap` long, so that it settles on a root near `x` rather than jumping to another |
 | `find_cycle(f, z, warmup, max_period, same, χ)` | A cycle the orbit of `z` under `f` settles into: `(found, w, period)`, with `w` on the cycle |
+| `cycle_period(f, z, N)` | The period of the cycle `z` is on: the least `n ≤ N` with `fⁿ(z) = z` (up to `vanishing_radius`), or 0 if there's none |
 | `preperiod_and_period(f, z, max_steps, same)` | How many steps `z` takes to reach a cycle of `f`, and the cycle's period: `(found, preperiod, period)`. For example, `preperiod_and_period(t -> mod(2 t, q), p, q, (a, b) -> a = b)` gives those of the angle `p / q` under doubling |
 | `riemann_sum(γ, f, N)` | The integral of `f` along the path `γ(t)`, `0 ≤ t ≤ 1`, as a sum of `N` steps |
 | `residue(f, z, r, N)` | The residue of `f` at `z`, from the integral around the circle of radius `r` |
