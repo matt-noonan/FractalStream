@@ -230,9 +230,9 @@ synthDerivative env sr x f = do
     -- at ∞ would)
     EVar n | exprType x' == ExtComplexT, isDerivativeCallVar n
            , isProjective (exprType f') || isNumeric (exprType f') -> do
-      df <- differentiateWith (DiffEnv n False Map.empty Set.empty Map.empty) f
+      df <- differentiateWith (DiffEnv n False Map.empty Set.empty Map.empty) f'
       synth env (Syn sr (EWiden ExtComplexT df))
-    _ -> synthNumericDerivative env sr x f x' f'
+    _ -> synthNumericDerivative env sr x x' f'
 
 -- | Whether a variable is the one a derivative call @f'(a)@ is expanded
 -- around (see 'Language.Code.Typecheck.Functions.expandCalls', which
@@ -240,8 +240,8 @@ synthDerivative env sr x f = do
 isDerivativeCallVar :: String -> Bool
 isDerivativeCallVar n = "[internal] " `isPrefixOf` n && "'." `isInfixOf` n
 
-synthNumericDerivative :: TypeEnv -> SourceRange -> Expr -> Expr -> TExpr -> TExpr -> TC TExpr
-synthNumericDerivative env sr x f x' f' = do
+synthNumericDerivative :: TypeEnv -> SourceRange -> Expr -> TExpr -> TExpr -> TC TExpr
+synthNumericDerivative env sr x x' f' = do
   when (any (isProjective . exprType) [x', f']) $
     advise sr "A derivative on the Riemann sphere depends on the chart it's taken in, so it \
               \isn't there yet: take it of `affine(1, p)`, or of the complex numbers the point is \
@@ -254,7 +254,7 @@ synthNumericDerivative env sr x f x' f' = do
   var <- case synNode x of
     EVar n | exprType x' `elem` [RealT, ComplexT] -> pure n
     _ -> throwError (DiffInputMustBeVariable (synRange x))
-  df <- differentiateWith (DiffEnv var (exprType x' == RealT) Map.empty Set.empty Map.empty) f
+  df <- differentiateWith (DiffEnv var (exprType x' == RealT) Map.empty Set.empty Map.empty) f'
   -- The derivative is at least real, and at least as big as the types of
   -- the variable and the function (each part's, for a tuple: see 'EWiden').
   let t = fromMaybe ComplexT (joinType RealT =<< joinType (exprType x')
@@ -659,15 +659,6 @@ synth env (Syn sr node) = case node of
   -- (only checked against a type, never synthesized: see 'pushdown')
   EZero -> advise sr "I couldn't work out what type of value this function gives."
 
-  -- (a derivative's zero: in the shape of the value, which is typed for
-  -- that alone; the integer 0 for a number, or if its type can't be had)
-  EZeroLike x -> do
-    shape <- (Just . exprType <$> synth env x) `catchError` \_ -> pure Nothing
-    let zeros = \case
-          Pair a b | Just za <- zeros a, Just zb <- zeros b -> Just (Syn sr (EPair za zb))
-          t | isNumeric t -> Just (intZero sr)
-          _ -> Nothing
-    synth env (fromMaybe (intZero sr) (shape >>= zeros))
   EFunRef f -> advise sr ("`" ++ f ++ "` is a function, so here, without an argument, it can only be \
                           \given to a function or a code block, as one of its arguments.")
   ELambda{} -> advise sr "This is a function, so it can only be given to a function or a code \
@@ -942,10 +933,6 @@ tupleArith env sr op x' y' = withLocals2 env sr x' y' $ \a b ->
     numbers t = isJust (numericParts sr t (Syn sr (EVar "")))
     scaled t f v = maybe (notNumbers sr) pure (mapParts sr f t v)
 
--- | The integer 0, as a derivative's zero is.
-intZero :: SourceRange -> Expr
-intZero sr = Syn sr (ELit "0" (SomeHaskellType IntegerType 0))
-
 -- | Tuples of numbers of the same shape, joined part by part.
 tupleJoin :: FSType -> FSType -> Maybe FSType
 tupleJoin a b = case (a, b) of
@@ -1190,7 +1177,6 @@ describe = \case
   ETupleProj k _ -> "this part of a tuple (`proj" ++ show k ++ "`)"
   EAdvice{} -> "this expression"
   EZero -> "this function's value"
-  EZeroLike{} -> "this derivative"
   EInfinity -> "∞"
   EHomogeneous{} -> "this point"
   EChart{} -> "the result of chart"

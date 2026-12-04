@@ -3,9 +3,11 @@
 -- derivative of @v@'s value with respect to @x@'s.
 --
 -- This is forward-mode differentiation, done to the code before it's
--- typed. Each variable that depends on @x@, and that a @diff@ needs the
--- derivative of, gets a companion holding that derivative (named
--- @d v/d x@), updated just before each assignment to the variable:
+-- elaborated, but after its variables' types are inferred: each
+-- expression is typed before it's differentiated. Each variable that
+-- depends on @x@, and that a @diff@ needs the derivative of, gets a
+-- companion holding that derivative (named @d v/d x@), updated just
+-- before each assignment to the variable:
 --
 -- > d z/d c := 0          z := 0
 -- > (in a loop:)
@@ -50,8 +52,7 @@ import Language.Type
 import Language.Typecheck
 import Language.Parser.SourceRange
 import Language.Value.Syntax
-import Language.Value.Typing (TypeEnv(..), strictTypeEnv, synth)
-import Data.Functor.Identity (runIdentity)
+import Language.Value.Typing (TypeEnv(..), strictTypeEnv, synth, check)
 import Language.Value.Differentiate
 import Language.Code.Syntax
 import Language.Code.Previous (mapStmtExprs)
@@ -161,6 +162,18 @@ forVariable tenv flow x xsr s = do
       deps = fixpoint (\d -> d <> Set.fromList [ v | (v, uses) <- edges, not (Set.null (uses `Set.intersection` d)) ])
                       (Set.singleton x)
       dependsOn = Set.delete x deps
+      -- (each expression is typed before it's differentiated: what's
+      -- assigned to a variable, as the variable's type, which a function
+      -- with a body's result, starting out as a placeholder, needs)
+      typed e = synth (strictTypeEnv types) e `catchError` unknown
+      typedFor v e = maybe (typed e) (\t -> check (strictTypeEnv types) t e `catchError` unknown)
+                           (Map.lookup v types)
+      -- (a variable worked out from x whose type isn't known)
+      unknown = \case
+        MissingName vsr n | Set.member n deps ->
+          advise vsr ("`diff` can't follow `" ++ displayName n ++ "` back to `" ++ displayName x
+                      ++ "`: it's worked out from `" ++ displayName x ++ "`, but isn't a number.")
+        err -> throwError err
       -- (a pair of numbers, as a tuple assignment's value is, too)
       numericType = \case
         RealT -> True
@@ -198,14 +211,14 @@ forVariable tenv flow x xsr s = do
   assigned <- assignedExprs funs needed s
   let growBars bars = do
         more <- forM assigned $ \(v, e) ->
-          differentiatePair (denvWith bars) e <&> \(_, mbar) -> [ v | isJust mbar ]
+          (typedFor v e >>= differentiatePair (denvWith bars)) <&> \(_, mbar) -> [ v | isJust mbar ]
         let bars' = bars <> Set.fromList (concat more)
         if bars' == bars then pure bars else growBars bars'
   bars <- if tyX == ComplexT then growBars Set.empty else pure Set.empty
   let denv = denvWith bars
       freshBars = Set.filter (\v -> Map.notMember (companionBar v) types) bars
   checkUnchanged funs x needed (needed `Set.intersection` Map.keysSet (tyVars tenv)) s
-  s' <- withCompanions funs denv companion companionBar companionType fresh freshBars s
+  s' <- withCompanions funs typedFor denv companion companionBar companionType fresh freshBars s
   -- companions of the environment's variables (those the code assigns)
   let envOnes = [ v | v <- Set.toList fresh, Map.member v (tyVars tenv) ]
       st = Stmt xsr
@@ -214,10 +227,8 @@ forVariable tenv flow x xsr s = do
         _ -> SomeHaskellType RealType 0))
       top = [ st (SDecl (c v) (Just (companionType v)) (zeroOf (companionType v)))
             | v <- envOnes, c <- companion : [ companionBar | Set.member v freshBars ] ]
-  s'' <- mapStmtExprs (replaceDiffs funs flow denv tyX) s'
-  -- (a derivative's zeros take their shapes now, while every variable's
-  -- type is known, so that later passes see plain zeros)
-  pure (resolveZeros types (if null top then s'' else st (SBlock (top ++ [s'']))))
+  s'' <- mapStmtExprs (replaceDiffs funs typed flow denv tyX) s'
+  pure (if null top then s'' else st (SBlock (top ++ [s''])))
   where
     innermostOf (Syn sr node) = case node of
       EDiff (Syn _ (EVar y)) e | readyArg flow y e -> [(y, sr, e)]
@@ -232,9 +243,18 @@ allFunctions s = funs
   where
     funs = Map.fromList [ (f, FunDef ps body funs) | Stmt _ (SFun f ps body) <- everyStmt s ]
 
--- | The declared types of the code's variables.
+-- | The types of the code's variables: those declared (or inferred), and
+-- the items of the lists the code loops over.
 declaredTypes :: Stmt -> Map String FSType
-declaredTypes s = Map.fromList [ (n, t) | Stmt _ (SDecl n (Just t) _) <- everyStmt s ]
+declaredTypes s = items <> decls
+  where
+    decls = Map.fromList [ (n, t) | Stmt _ (SDecl n (Just t) _) <- everyStmt s ]
+    items = Map.fromList [ (i, t) | Stmt _ node <- everyStmt s, (i, l) <- loopItem node
+                                  , Just (ListT t) <- [Map.lookup l decls] ]
+    loopItem = \case
+      SForEach i l _ -> [(i, l)]
+      SWithFirst i _ l _ _ -> [(i, l)]
+      _ -> []
 
 everyStmt :: Stmt -> [Stmt]
 everyStmt st@(Stmt _ node) = st : case node of
@@ -353,9 +373,9 @@ checkUnchanged funs x needed initiallyFresh s = void (walk True (Fresh initially
 -- A variable with a companion for its ∂̄ too updates both from the
 -- values before the assignment: ∂̄ is worked out into a temporary first,
 -- since ∂'s companion might be part of it.
-withCompanions :: Funs -> DiffEnv -> (String -> String) -> (String -> String) -> (String -> FSType)
-               -> Set String -> Set String -> Stmt -> TC Stmt
-withCompanions funs denv companion companionBar companionType needed bars = stmt
+withCompanions :: Funs -> (String -> Expr -> TC TExpr) -> DiffEnv -> (String -> String) -> (String -> String)
+               -> (String -> FSType) -> Set String -> Set String -> Stmt -> TC Stmt
+withCompanions funs typedFor denv companion companionBar companionType needed bars = stmt
   where
     stmt (Stmt sr node) = case node of
       SBlock body -> Stmt sr . SBlock . concat <$> mapM spliced body
@@ -363,26 +383,25 @@ withCompanions funs denv companion companionBar companionType needed bars = stmt
         [one] -> one
         many' -> Stmt sr (SBlock many')
 
-    derivativesOf e = differentiatePair denv =<< expandCalls funs e
-    zeroAt sr = Syn sr (ELit "0" (SomeHaskellType IntegerType 0))
+    derivativesOf v e = differentiatePair denv =<< typedFor v =<< expandCalls funs e
 
     -- (the companions' updates, from the values before the assignment)
-    updates sr v e = derivativesOf e <&> \(de, mdbe) ->
+    updates sr v e = derivativesOf v e <&> \(de, mdbe) ->
       if Set.member v bars
         then let tmp = "[internal] " ++ companionBar v
-             in [ Stmt sr (SBlock [ Stmt sr (SDecl tmp (Just (companionType v)) (fromMaybe (zeroAt sr) mdbe))
+             in [ Stmt sr (SBlock [ Stmt sr (SDecl tmp (Just (companionType v)) (fromMaybe (zerosOf sr (companionType v)) mdbe))
                                   , Stmt sr (SSet (companion v) de)
                                   , Stmt sr (SSet (companionBar v) (Syn sr (EVar tmp))) ]) ]
         else [ Stmt sr (SSet (companion v) de) ]
 
     spliced st@(Stmt sr node) = case node of
       SDecl v mty e | Set.member v needed -> do
-        (de, mdbe) <- derivativesOf e
+        (de, mdbe) <- derivativesOf v e
         when (isNothing mty) $
           advise sr ("I couldn't work out what type `" ++ v ++ "` is, to follow its derivative.")
         let decl c val = Stmt sr (SDecl c (Just (companionType v)) val)
         pure ([ decl (companion v) de ]
-              ++ [ decl (companionBar v) (fromMaybe (zeroAt sr) mdbe) | Set.member v bars ]
+              ++ [ decl (companionBar v) (fromMaybe (zerosOf sr (companionType v)) mdbe) | Set.member v bars ]
               ++ [ st ])
       SSet v e | Set.member v needed -> (++ [st]) <$> updates sr v e
       SIterate (PVar psr v) e isWhile c lim | Set.member v needed -> do
@@ -397,35 +416,14 @@ withCompanions funs denv companion companionBar companionType needed bars = stmt
         (\b f -> [Stmt sr (SWithFirst item p list b f)]) <$> stmt body <*> traverse stmt fb
       _ -> pure [st]
 
--- | A derivative's zeros ('EZeroLike') as plain zeros, in the shapes of
--- the values they're the derivatives of, typed with the variables' types
--- (and those of the bindings around them). Where a value can't be typed
--- here, its zero is the integer 0, as for a number.
-resolveZeros :: Map String FSType -> Stmt -> Stmt
-resolveZeros types = runIdentity . mapStmtExprs (pure . go types)
-  where
-    go env (Syn sr node) = case node of
-      EZeroLike x -> maybe (intZero sr) (zerosOf sr) (typeOf env x)
-      ELet n v b ->
-        let env' = maybe env (\t -> Map.insert n t env) (typeOf env v)
-        in Syn sr (ELet n (go env v) (go env' b))
-      _ -> Syn sr (fmap (go env) node)
-    typeOf env x = case synth (strictTypeEnv env) x of
-      TC (Right t) -> Just (exprType t)
-      TC (Left _) -> Nothing
-    zerosOf sr = \case
-      Pair a b -> Syn sr (EPair (zerosOf sr a) (zerosOf sr b))
-      _ -> intZero sr
-    intZero sr = Syn sr (ELit "0" (SomeHaskellType IntegerType 0))
-
 -- | Each innermost @diff@ by the variable that's ready ('readyArg'), as
 -- the derivative.
-replaceDiffs :: Funs -> Flow -> DiffEnv -> FSType -> Expr -> TC Expr
-replaceDiffs funs flow denv tyX = go
+replaceDiffs :: Funs -> (Expr -> TC TExpr) -> Flow -> DiffEnv -> FSType -> Expr -> TC Expr
+replaceDiffs funs typed flow denv tyX = go
   where
     go e@(Syn sr node) = case node of
       EDiff (Syn _ (EVar y)) arg | y == deVar denv, readyArg flow y arg -> do
-        d <- differentiateWith denv =<< expandCalls funs arg
+        d <- differentiateWith denv =<< typed =<< expandCalls funs arg
         -- (a tuple's derivative is widened part by part: see 'EWiden')
         pure (Syn sr (EWiden (if tyX == ComplexT then ComplexT else RealT) d))
       _ | hasDiff e -> Syn sr <$> traverse go node
