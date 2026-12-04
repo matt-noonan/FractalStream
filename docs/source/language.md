@@ -192,6 +192,10 @@ k4 := f(s + h k3)
 s <- s + h (k1 + 2 k2 + 2 k3 + k4) / 6
 ```
 
+A tuple converts to a tuple of the same shape part by part, as numbers do: a `Z x Z` value can be
+given where a `R x C` is wanted. Branches of an `if` that are tuples join part by part, too:
+`if c then (1, 0) else (0, 1.5)` is a `Z x R`.
+
 There's no product of two tuples (`v w` is an error), no tuple plus a number, and no division by a
 tuple. A tuple with anything but numbers in it has no arithmetic.
 
