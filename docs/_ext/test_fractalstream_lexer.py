@@ -185,6 +185,11 @@ def test_by_name_parameters_and_heap():
     assert class_of(src, "a", 1) is Name.Variable
     assert class_of(src, "heap_pop") is Name.Builtin
     assert class_of("x := lift_path(p, w -> [w], 1)", "lift_path") is Name.Builtin
+    # (a one-line function's `&x`, too)
+    fn = "g(w, &v) := diff(w, v)"
+    assert class_of(fn, "g") is Name.Function
+    assert class_of(fn, "v") is Name.Variable
+    assert class_of(fn, "v", 1) is Name.Variable
 
 
 def test_types_only_in_type_position():
