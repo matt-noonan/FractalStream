@@ -192,6 +192,10 @@ k4 := f(s + h k3)
 s <- s + h (k1 + 2 k2 + 2 k3 + k4) / 6
 ```
 
+A tuple converts to a tuple of the same shape part by part, as numbers do: a `Z x Z` value can be
+given where a `R x C` is wanted. Branches of an `if` that are tuples join part by part, too:
+`if c then (1, 0) else (0, 1.5)` is a `Z x R`.
+
 There's no product of two tuples (`v w` is an error), no tuple plus a number, and no division by a
 tuple. A tuple with anything but numbers in it has no arithmetic.
 
@@ -259,6 +263,16 @@ A few rules apply:
   is computed and the `diff`. That's why the example above iterates a copy `w` of `z`, instead of
   iterating `z` itself.
 - An item of a list or table can't be followed: that's an error.
+
+A tuple of numbers is differentiated part by part: `diff((t, t^2), t)` is `(1, 2 t)`, `f'(t)` of a
+function that gives a tuple is a tuple, and a variable holding a tuple is followed like any other.
+With a call that spreads a tuple over a function's parameters, and {ref}`arithmetic on tuples
+<tuple-arithmetic>`, the derivative of a vector field `flow` at `s` in the direction `v` is one
+line, at $\varepsilon = 0$:
+
+``` fractalstream
+along(s, v, ε) := diff(flow(s + ε v), ε)
+```
 
 With respect to a complex variable $z = x + i y$, `diff` is the *Wirtinger derivative*
 $\partial = \frac{1}{2}\left(\frac{\partial}{\partial x} - i \frac{\partial}{\partial y}\right)$.
