@@ -143,11 +143,8 @@ script: |
     if captured5(u):
       color <- rainbow(iterations / period)
     else if periods:
-      w := u
-      repeat up to 64 times:
-        w <- 1 + (pa w + pb)/w^2
-      until w = u
-      color <- if stuck then black else blend(0.5, white, rainbow(iterations / 8))
+      cycle := cycle_period(w -> 1 + (pa w + pb)/w^2, u, 64)
+      color <- if cycle = 0 then black else blend(0.5, white, rainbow(cycle / 8))
     else:
       color <- black
 
@@ -187,11 +184,8 @@ script: |
     if captured5(u):
       per5_sample <- (1, capture)
     else:
-      w := u
-      repeat up to 64 times:
-        w <- 1 + (pa w + pb)/w^2
-      until w = u
-      per5_sample <- (if stuck then 0 else 2 + iterations, capture)
+      cycle := cycle_period(w -> 1 + (pa w + pb)/w^2, u, 64)
+      per5_sample <- (if cycle = 0 then 0 else 2 + cycle, capture)
 
   define per5_paint(c):
     if c = 1:
