@@ -260,6 +260,16 @@ A few rules apply:
   iterating `z` itself.
 - An item of a list or table can't be followed: that's an error.
 
+A tuple of numbers is differentiated part by part: `diff((t, t^2), t)` is `(1, 2 t)`, `f'(t)` of a
+function that gives a tuple is a tuple, and a variable holding a tuple is followed like any other.
+With a call that spreads a tuple over a function's parameters, and {ref}`arithmetic on tuples
+<tuple-arithmetic>`, the derivative of a vector field `flow` at `s` in the direction `v` is one
+line, at $\varepsilon = 0$:
+
+``` fractalstream
+along(s, v, ε) := diff(flow(s + ε v), ε)
+```
+
 With respect to a complex variable $z = x + i y$, `diff` is the *Wirtinger derivative*
 $\partial = \frac{1}{2}\left(\frac{\partial}{\partial x} - i \frac{\partial}{\partial y}\right)$.
 Where the expression is holomorphic, that is the usual complex derivative, so `diff(z^3 - 1, z)` is
