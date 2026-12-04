@@ -777,7 +777,9 @@ x, y <- x + y, x
 A `_` in a tuple of variables stands for a part that isn't wanted: it gets no variable, and can come
 more than once, as in `(_, b, _) := t` or `for each (_, w) in pairs`. A single part of a tuple, without
 taking it apart, is `proj1(t)`, `proj2(t)`, `proj3(t)` or `proj4(t)`, counting the parts as they're
-written: for `t := (a, b, c)`, `proj3(t)` is `c`.
+written: for `t := (a, b, c)`, `proj3(t)` is `c`. A tuple of three is not a pair whose second part
+is a pair: `(a, b, c)` has three parts and `(a, (b, c))` has two, and `proj2` of the second is the
+pair `(b, c)`. Their types are written the same way, `R x R x R` and `R x (R x R)`.
 
 (functions)=
 ### Functions
