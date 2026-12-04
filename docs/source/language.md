@@ -193,7 +193,7 @@ Inequality can be tested with the `!=` /  `=/=` / `≠` operator.
 - Functions for points of the Riemann sphere: `affine`, `chart`, `chordal` (see {ref}`riemann-sphere`).
 - Derivatives: `diff`, `diff_bar`, `partial` (see {ref}`derivatives`).
 - From the standard library (see {ref}`standard-library`): `min`, `max`, `clamp`, `compose`,
-  `newton_root`, `capped_newton_root`, `find_cycle`, `cycle_period`, `preperiod_and_period`, `S`, `riemann_sum`,
+  `newton_root`, `capped_newton_root`, `find_cycle`, `cycle_period`, `preperiod_and_period`, `external_ray`, `S`, `riemann_sum`,
   `residue`, `winding_number`, `polygon_winding_number`, `closest`, and color functions like
   `cycle` and `rainbow`.
 
@@ -455,6 +455,30 @@ cycle := cycle_period(f, z, 64)
 color <- if cycle = 0 then black else rainbow(cycle / 8)
 ```
 
+(external-rays)=
+### External rays
+
+`full_external_ray(F, p, q, d, R, per_level, N, same, done)` follows the external ray at the angle
+`p / q` in from radius `R`, for a map of degree `d` whose `k`-th iterate is `F(w, k)`. Each point
+solves $F(w, k) = R^{d^{1 - j/\mathrm{per\_level}}} e^{2 \pi i d^k p / q}$ for $j = 1, \ldots,$
+`per_level` on the `k`-th level set, by `full_newton_root` (with `N` and `same`) from the point before
+it. It stops when `done(w, last, k)` holds for a new point `w` (`last` is the one before), or when
+Newton's method fails, and gives back `(done, points)`: whether it got that far, and the ray's points
+from the outside in.
+
+For the dynamical plane of `f`, `F` is `(w, k) -> compose(f, k, w)`; for the parameter plane of
+$z^2 + c$, it's the orbit of `c` itself. `external_ray(F, p, q, d, error)` is the usual case: from
+radius 100, with 10 points to a level set, until a step is shorter than `error`, giving just the
+points:
+
+``` fractalstream
+ray := external_ray((w, k) -> compose(z -> z^2 + C, k, w), 1, 7, 2, 0.0001)
+last := ray @ 1
+for each w in ray:
+  draw line from last to w
+  last <- w
+```
+
 (colors-and-gradients)=
 ### Colors and gradients
 
@@ -606,6 +630,7 @@ means.
 | `clamp(x, lo, hi)` | `x`, moved into the range from `lo` to `hi` |
 | `compose(f, N, x)` | `f` applied `N` times to `x` (see {ref}`composition`) |
 | `newton_root(f, x)`, `full_newton_root(f, x, N, stop)`, `capped_newton_root(f, x, cap, N, stop)` | Newton's method (see {ref}`newton`) |
+| `external_ray(F, p, q, d, error)`, `full_external_ray(F, p, q, d, R, per_level, N, same, done)` | An external ray's points, by Newton's method (see {ref}`external-rays`) |
 | `find_cycle(f, z, warmup, max_period, same, χ)`, `cycle_period(f, z, N)`, `preperiod_and_period(f, z, max_steps, same)` | Finding a cycle, and how long an orbit takes to reach it (see {ref}`cycles`) |
 | `S(f, x)` | The Schwarzian derivative of `f` at `x` |
 | `riemann_sum(γ, f, N)`, `residue(f, z, r, N)`, `winding_number(γ, z0, N)`, `polygon_winding_number(points, z0)` | Contour integrals and winding numbers (see {ref}`integration`) |
