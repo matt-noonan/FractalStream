@@ -779,6 +779,8 @@ that defines its own `wheel8` still gets the standard `rainbow`.
 | `newton_root(f, x)` | Newton's method on `f` from `x`: `(found, root)`, stopping when a step moves less than `vanishing_radius`, or after `max_iters` steps |
 | `full_newton_root(f, x, N, stop)` | The same, with at most `N` steps, stopping when `stop(new, old)` holds |
 | `capped_newton_root(f, x, cap, N, stop)` | The same, with each step at most `cap` long, so that it settles on a root near `x` rather than jumping to another |
+| `full_external_ray(F, p, q, d, R, per_level, N, same, done)` | The external ray at the angle `p / q`, for a map of degree `d` whose `k`-th iterate is `F(w, k)`: its points from radius `R` in, by Newton's method (`per_level` points to each level set, each by `full_newton_root` with `N` and `same`), until `done(w, last, k)` holds for a new point `w`, or Newton's method fails: `(done, points)`. For the dynamical plane of `f`, `F` is `(w, k) -> compose(f, k, w)`; for the parameter plane of `z² + c`, the orbit of `c` |
+| `external_ray(F, p, q, d, error)` | The same, from radius 100 with 10 points to a level set, until a step is shorter than `error`: its points |
 | `find_cycle(f, z, warmup, max_period, same, χ)` | A cycle the orbit of `z` under `f` settles into: `(found, w, period)`, with `w` on the cycle |
 | `cycle_period(f, z, N)` | The period of the cycle `z` is on: the least `n ≤ N` with `fⁿ(z) = z` (up to `vanishing_radius`), or 0 if there's none |
 | `preperiod_and_period(f, z, max_steps, same)` | How many steps `z` takes to reach a cycle of `f`, and the cycle's period: `(found, preperiod, period)`. For example, `preperiod_and_period(t -> mod(2 t, q), p, q, (a, b) -> a = b)` gives those of the angle `p / q` under doubling |

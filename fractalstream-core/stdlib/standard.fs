@@ -224,6 +224,48 @@ function cycle_period(f, z, N):
   cycle_period <- if stuck then 0 else iterations
 
 # ---------------------------------------------------------------------------
+# External rays
+
+# The external ray at the angle p / q, for a map of degree d whose k-th
+# iterate is F(w, k) (near ∞, F(w, k) ≈ w^(d^k)): its points from radius R
+# in, by Newton's method, per_level points to each level set. The point on level
+# set k solves F(w, k) = R^(d^(1 - j/per_level)) e^(2πi d^k p / q), j = 1 .. per_level,
+# each from the last, with full_newton_root's N and same. It stops when
+# done(w, last, k) holds for a new point w (the last one before it), or
+# when Newton's method fails: (done, points).
+#
+# For the dynamical plane of f, F(w, k) is compose(f, k, w); for the
+# parameter plane of z² + c, it's the orbit of c itself, f_c^k(c).
+function full_external_ray(F, p, q, d, R, per_level, N, same, done):
+  z := R e^(2 π i p / q)
+  points := [z]
+  angle := p
+  k := 0
+  finished := false
+  ok := true
+  while ok and not finished:
+    k <- k + 1
+    angle <- mod(d angle, q)
+    j := 0
+    while ok and not finished up to per_level times:
+      j <- j + 1
+      target := exp(2 π i angle / q) R^(d^(1 - j / per_level))
+      (found, w) := full_newton_root(u -> F(u, k) - target, z, N, same)
+      if found:
+        finished <- done(w, z, k)
+        z <- w
+        points <- append(points, z)
+      else:
+        ok <- false
+  full_external_ray <- finished, points
+
+# The same, from radius 100, 10 points to a level set, until a step is
+# shorter than `error`: just its points.
+function external_ray(F, p, q, d, error):
+  (_, points) := full_external_ray(F, p, q, d, 100.0, 10, 100, (a, b) -> |a - b| < error / 100, (w, last, k) -> |w - last| < error)
+  external_ray <- points
+
+# ---------------------------------------------------------------------------
 # Integrals, residue, winding number
 
 function riemann_sum(γ, f, N):
