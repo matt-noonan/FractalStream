@@ -1145,6 +1145,18 @@ and `[[1], [2, 3]]` is a `List of (List of ℤ)`, but `[1, [2, 3]]` is an error.
 text box, a list is written without the outer brackets, as `1, 2, 3`. An item given a type needs
 parentheses, as in `[(k : R), 2]`, because `[a : b]` is a point of `ℙ¹` (see {ref}`riemann-sphere`).
 
+A list never converts to a list of another type: a `List of ℤ` can't be used where a `List of ℝ` is
+wanted. A list declared without a type takes the type it needs instead. After
+
+```fractalstream
+xs := [1, 2]
+ys := xs
+ys <- append(ys, 2.5)
+```
+
+`ys` is a `List of ℝ`, and so is `xs`, since its value becomes `ys`'s. Had `xs` been declared
+`xs : List of Z`, `ys := xs` would be an error.
+
 | Operation | Meaning |
 | --------- | ------- |
 | `length(xs)` | The number of items in `xs` |
