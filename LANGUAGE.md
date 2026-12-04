@@ -1950,6 +1950,19 @@ All lists in FractalStream are *homogeneous*, meaning that the elements of a lis
  (a `List of (List of ℤ))` but not `[ 1, [2,3] ]` because it mixes elements
  of different types.
 
+A list never converts to a list of another type: a `List of ℤ` can't be
+used where a `List of ℝ` is wanted. A list declared without a type takes
+the type it needs instead. After
+
+```
+xs := [1, 2]
+ys := xs
+ys <- append(ys, 2.5)
+```
+
+`ys` is a `List of ℝ`, and so is `xs`, since its value becomes `ys`'s. Had
+`xs` been declared `xs : List of ℤ`, `ys := xs` would be an error.
+
 An item given a type needs parentheses, `[(k : R), 2]`: `[a : b]` is a
 point of ℙ¹ (see "The Riemann sphere: Ĉ and ℙ¹").
 
