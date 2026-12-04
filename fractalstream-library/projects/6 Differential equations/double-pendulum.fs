@@ -45,20 +45,6 @@ script: |
   # (for finding exactly where a motion crosses α = 0, Hénon's way)
   flow_in_α(α, β, pα, pβ) ≔ (1, β̇(α, β, pα, pβ) / α̇(α, β, pα, pβ), ṗα(α, β, pα, pβ) / α̇(α, β, pα, pβ), ṗβ(α, β, pα, pβ) / α̇(α, β, pα, pβ))
 
-  # One step of length h of the fourth-order Runge-Kutta method, for the
-  # vector field v (`flow` or `flow_in_α`)
-  function rk4(v, s, h):
-    (a, b, pa, pb) ≔ s
-    (k1a, k1b, k1c, k1d) ≔ v(a, b, pa, pb)
-    (k2a, k2b, k2c, k2d) ≔ v(a + h k1a / 2, b + h k1b / 2, pa + h k1c / 2, pb + h k1d / 2)
-    (k3a, k3b, k3c, k3d) ≔ v(a + h k2a / 2, b + h k2b / 2, pa + h k2c / 2, pb + h k2d / 2)
-    (k4a, k4b, k4c, k4d) ≔ v(a + h k3a, b + h k3b, pa + h k3c, pb + h k3d)
-    na ≔ a + h (k1a + 2 k2a + 2 k3a + k4a) / 6
-    nb ≔ b + h (k1b + 2 k2b + 2 k3b + k4b) / 6
-    npa ≔ pa + h (k1c + 2 k2c + 2 k3c + k4c) / 6
-    npb ≔ pb + h (k1d + 2 k2d + 2 k3d + k4d) / 6
-    rk4 ⟵ (na, nb, npa, npb)
-
   # How a small change (va, vb, vpa, vpb) in the state changes with time:
   # the flow's derivative in that direction (the linearized equations)
   along1(a, b, pa, pb, va, vb, vpa, vpb, ε) ≔ diff(α̇(a + ε va, b + ε vb, pa + ε vpa, pb + ε vpb), ε)
@@ -67,28 +53,12 @@ script: |
   along4(a, b, pa, pb, va, vb, vpa, vpb, ε) ≔ diff(ṗβ(a + ε va, b + ε vb, pa + ε vpa, pb + ε vpb), ε)
   along(a, b, pa, pb, va, vb, vpa, vpb) ≔ (along1(a, b, pa, pb, va, vb, vpa, vpb, 0.0), along2(a, b, pa, pb, va, vb, vpa, vpb, 0.0), along3(a, b, pa, pb, va, vb, vpa, vpb, 0.0), along4(a, b, pa, pb, va, vb, vpa, vpb, 0.0))
 
-  # One Runge-Kutta step of length h for a state s and a small change v
-  # in it, together: (s, v) afterwards
-  function rk4_with_change(s, v, h):
+  # The flow and its derivative together, for a state s and a small
+  # change v in it
+  function with_change(s, v):
     (a, b, pa, pb) ≔ s
     (va, vb, vpa, vpb) ≔ v
-    (k1a, k1b, k1c, k1d) ≔ flow(a, b, pa, pb)
-    (m1a, m1b, m1c, m1d) ≔ along(a, b, pa, pb, va, vb, vpa, vpb)
-    s2 ≔ (a + h k1a / 2, b + h k1b / 2, pa + h k1c / 2, pb + h k1d / 2)
-    v2 ≔ (va + h m1a / 2, vb + h m1b / 2, vpa + h m1c / 2, vpb + h m1d / 2)
-    (k2a, k2b, k2c, k2d) ≔ flow(proj1(s2), proj2(s2), proj3(s2), proj4(s2))
-    (m2a, m2b, m2c, m2d) ≔ along(proj1(s2), proj2(s2), proj3(s2), proj4(s2), proj1(v2), proj2(v2), proj3(v2), proj4(v2))
-    s3 ≔ (a + h k2a / 2, b + h k2b / 2, pa + h k2c / 2, pb + h k2d / 2)
-    v3 ≔ (va + h m2a / 2, vb + h m2b / 2, vpa + h m2c / 2, vpb + h m2d / 2)
-    (k3a, k3b, k3c, k3d) ≔ flow(proj1(s3), proj2(s3), proj3(s3), proj4(s3))
-    (m3a, m3b, m3c, m3d) ≔ along(proj1(s3), proj2(s3), proj3(s3), proj4(s3), proj1(v3), proj2(v3), proj3(v3), proj4(v3))
-    s4 ≔ (a + h k3a, b + h k3b, pa + h k3c, pb + h k3d)
-    v4 ≔ (va + h m3a, vb + h m3b, vpa + h m3c, vpb + h m3d)
-    (k4a, k4b, k4c, k4d) ≔ flow(proj1(s4), proj2(s4), proj3(s4), proj4(s4))
-    (m4a, m4b, m4c, m4d) ≔ along(proj1(s4), proj2(s4), proj3(s4), proj4(s4), proj1(v4), proj2(v4), proj3(v4), proj4(v4))
-    ns ≔ (a + h (k1a + 2 k2a + 2 k3a + k4a) / 6, b + h (k1b + 2 k2b + 2 k3b + k4b) / 6, pa + h (k1c + 2 k2c + 2 k3c + k4c) / 6, pb + h (k1d + 2 k2d + 2 k3d + k4d) / 6)
-    nv ≔ (va + h (m1a + 2 m2a + 2 m3a + m4a) / 6, vb + h (m1b + 2 m2b + 2 m3b + m4b) / 6, vpa + h (m1c + 2 m2c + 2 m3c + m4c) / 6, vpb + h (m1d + 2 m2d + 2 m3d + m4d) / 6)
-    rk4_with_change ⟵ (ns, nv)
+    with_change ⟵ (flow(a, b, pa, pb), along(a, b, pa, pb, va, vb, vpa, vpb))
 
   # How much energy is left for pα at (β, pβ) on the section: none, outside
   # the region the motion can reach
@@ -144,7 +114,7 @@ script: |
     mean ≔ 0.0
     t ≔ 0.0
     while t < map_time up to 100000 times:
-      (s, v) ⟵ rk4_with_change(s, v, map_step)
+      (s, v) ⟵ rk4(with_change, (s, v), map_step)
       t ⟵ t + map_step
       (va, vb, vpa, vpb) ≔ v
       d ≔ sqrt(va² + vb² + vpa² + vpb²)

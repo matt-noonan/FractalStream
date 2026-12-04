@@ -1061,6 +1061,15 @@ x <- total|] `shouldBe` Right 41
       "x <- im closest([1, -1, i], 0.1 + 0.9 i)" `gives` 1
       "x <- closest([3.0, -1.0, 2.5], 2)" `gives` 2.5
 
+    it "takes Runge-Kutta steps, with the standard library's rk4" $ do
+      -- (y' = y from 1, one step: e^h to fourth order)
+      "y := rk4(t -> t, 1.0, 0.1)\nx <- if |y - exp(0.1)| < 10^(-6) then 1 else 0" `gives` 1
+      -- (a rotation: (cos 1, -sin 1) after 100 steps of 0.01, with the
+      -- state spread over the field's parameters)
+      "field(p, q) := (q, -p)\ns := (1.0, 0.0)\nrepeat 100 times:\n  s <- rk4(field, s, 0.01)\n(p, q) := s\nx <- if |p - cos(1)| < 10^(-9) and |q + sin(1)| < 10^(-9) then 1 else 0" `gives` 1
+      -- (a nested state, with a function written in place)
+      "s := ((1.0, 0.0), 2.0)\nrepeat 100 times:\n  s <- rk4((u, c) -> ((0.0, 0.0), -c), s, 0.01)\n((a, b), c) := s\nx <- if |c - 2 exp(-1)| < 10^(-9) and |a - 1| < 10^(-12) then 1 else 0" `gives` 1
+
     it "lifts a path by continuation, with the standard library's lift_path" $ do
       -- (the square roots of 1, 2, 4, from -1: each the one nearer the last)
       "ys := lift_path([1.0, 2.0, 4.0], w -> [sqrt(w), -sqrt(w)], -1.0)\nx <- ys @ 3" `gives` (-2)
