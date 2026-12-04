@@ -5,6 +5,7 @@ import Test.Hspec
 import FractalStream.Prelude
 
 import Data.Fixed (mod')
+import Control.Exception (evaluate, ErrorCall(..))
 import Data.List (isInfixOf)
 import qualified Data.Set as Set
 
@@ -52,6 +53,10 @@ blockRainbow = unlines
   , "  s := mod(t, 1.0)"
   , "  rainbow <- if s < 0.5 then dark red else blue" ]
 
+-- | An error call whose message has this in it.
+errorCall' :: String -> Selector ErrorCall
+errorCall' needle (ErrorCall msg) = needle `isInfixOf` msg
+
 noDraw :: DrawHandler (HaskellTypeM ())
 noDraw = DrawHandler (const $ pure ())
 
@@ -86,9 +91,11 @@ spec = do
       forM_ stdlibCode $ \(Stmt _ def) -> case def of
         SFun f _ _ -> f `shouldSatisfy` isJust . fromStdlibName
         SFunction f _ _ -> f `shouldSatisfy` isJust . fromStdlibName
-        other -> expectationFailure ("not a function definition: " ++ show other)
+        SProc f _ _ -> f `shouldSatisfy` isJust . fromStdlibName
+        other -> expectationFailure ("not a function or block of code: " ++ show other)
       Set.fromList ["rainbow", "cycle", "dark", "pixel_size_at", "acos"]
         `shouldSatisfy` (`Set.isSubsetOf` stdlibFunctionNames)
+      Set.fromList ["heap_push", "heap_pop"] `shouldSatisfy` (`Set.isSubsetOf` stdlibCodeNames)
 
     it "has the same definitions for values outside a script as for scripts" $ do
       let byKind = [ (isBlock, f) | Stmt _ def <- stdlibCode
@@ -117,6 +124,13 @@ spec = do
     it "gives way to a script's own definitions of its names" $ do
       colorWith 0.3 "rainbow(t) := green\ncolor <- rainbow(x)" `shouldBe` Right green
       colorWith 0 "fire := blue\ncolor <- fire" `shouldBe` Right blue
+      colorWith 0 "define heap_push(c):\n  color <- c\nrun heap_push(blue)" `shouldBe` Right blue
+
+    it "has blocks of code that use none of the caller's variables by name" $ do
+      evaluate (length (show (parseStdlib "define ok(&a, b):\n  c := b\n  a <- c + max_iters")))
+        `shouldReturn` length (show (parseStdlib "define ok(&a, b):\n  c := b\n  a <- c + max_iters"))
+      evaluate (length (show (parseStdlib "define bad(&a):\n  a <- z")))
+        `shouldThrow` errorCall' "uses the caller's z"
 
     it "uses its own definitions, not a script's" $
       -- (the standard library's rainbow uses its wheel8)

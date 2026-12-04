@@ -472,52 +472,6 @@ script: |
             images @ n ⟵ (code // 2^places, mod(code, 2^places))
     run report(reef, reef_at, reef_label)
 
-  # The fill's worklist, a binary heap of `size` cells (step, j, k), the
-  # smallest step on top (`size` and `top` are the caller's)
-  define heap_push(entry):
-    (em, _, _) ≔ entry
-    size ⟵ size + 1
-    slot ≔ size
-    moving ≔ true
-    while moving:
-      if slot = 1:
-        moving ⟵ false
-      else:
-        parent ≔ queue @ (slot // 2)
-        (pm, _, _) ≔ parent
-        if pm ≤ em:
-          moving ⟵ false
-        else:
-          queue @ slot ⟵ parent
-          slot ⟵ slot // 2
-    queue @ slot ⟵ entry
-
-  define heap_pop:
-    top ⟵ queue @ 1
-    last ≔ queue @ size
-    (lm, _, _) ≔ last
-    size ⟵ size - 1
-    slot ≔ 1
-    moving ≔ size ≥ 1
-    while moving:
-      child ≔ 2 slot
-      if child > size:
-        moving ⟵ false
-      else:
-        (cm, _, _) ≔ queue @ child
-        if child + 1 ≤ size:
-          (rm, _, _) ≔ queue @ (child + 1)
-          if rm < cm:
-            child ⟵ child + 1
-            cm ⟵ rm
-        if cm < lm:
-          queue @ slot ⟵ queue @ child
-          slot ⟵ child
-        else:
-          moving ⟵ false
-    if size ≥ 1:
-      queue @ slot ⟵ last
-
   # Continue the base point's critical point n across the table, into
   # layer L, on plane `which`: SaddleDrop's flood fill, shortest steps
   # first, each step predicted from the cell behind and corrected by
@@ -535,9 +489,9 @@ script: |
       # (the seed's step "before" lets its first neighbors move a good
       # way: across a whole pixel, the Cantor set dilates a lot)
       top ≔ (sigma / 10, j0, k0)
-      run heap_push((sigma / 10, j0, k0))
+      run heap_push(queue, size, (sigma / 10, j0, k0), cell ⟼ proj1(cell))
       while size > 0 up to cols rows times:
-        run heap_pop
+        run heap_pop(queue, size, top, cell ⟼ proj1(cell))
         (before, j, k) ≔ top
         (seed, status) ≔ crits @ (j, k, L)
         longest ≔ jump max(before, 10 tol)
@@ -561,7 +515,7 @@ script: |
               (found, w) ≔ critical_point(guess, pa(tp, which), pc(tp, which), cap, tol)
               if found and |w - seed| ≤ longest and |w - guess| ≤ slack:
                 crits @ (jj, kk, L) ⟵ (w, continued)
-                run heap_push((|w - seed|, jj, kk))
+                run heap_push(queue, size, (|w - seed|, jj, kk), cell ⟼ proj1(cell))
               else:
                 crits @ (jj, kk, L) ⟵ (old, lost)
 

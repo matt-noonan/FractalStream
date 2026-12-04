@@ -22,6 +22,7 @@ module Language.Value.Typing
   ( TypeEnv(..)
   , typeEnvOf
   , strictTypeEnv
+  , internalDescription
   , lenientTypeEnv
   , structuralJoin
   , synth

@@ -215,7 +215,7 @@ descend ctx (Stmt sr node) = Stmt sr <$> case node of
   SForEach item list body -> SForEach item list <$> stmt (seeing [item] ctx) body
   SWithFirst item p list body fallback ->
     SWithFirst item p list <$> stmt (seeing [item] ctx) body <*> traverse (stmt ctx) fallback
-  SProc name params body -> SProc name params <$> stmt (seeing params ctx) body
+  SProc name params body -> SProc name params <$> stmt (seeing (paramNames params) ctx) body
   _ -> pure node
 
 seeing :: [String] -> Ctx -> Ctx

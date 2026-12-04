@@ -40,9 +40,9 @@ import Language.Code.FunctionBlocks (bodyUses)
 import qualified Data.Map as Map
 
 import qualified Data.Set as Set
-import Language.Stdlib (stdlibName, stdlibSource)
+import Language.Stdlib (stdlibName, stdlibSource, isStdlibCode)
 import Language.Code.Procedures (renameStmt)
-import Language.Code.Previous (mapStmtRanges)
+import Language.Code.Previous (mapStmtRanges, mapStmtExprs)
 import Language.Value.Builtins (viewKindName, viewPixelSizeName, viewMobiusNames)
 
 ------------------------------------------------------
@@ -77,8 +77,14 @@ stdlibCode :: [Stmt]
 stdlibCode = parseStdlib stdlibSource
 
 -- | Parse a standard library's source: function definitions, @f(x) := ...@
--- or @function f(x):@ with a body, under the names no script can write
--- ('stdlibName').
+-- or @function f(x):@ with a body, and blocks of code, @define f(x):@,
+-- under the names no script can write ('stdlibName').
+--
+-- A standard library block of code uses only its parameters, its own
+-- variables, the standard library's definitions, and the built-in values
+-- every script has: never a variable of the code that runs it, by its
+-- name (what that code calls its variables is up to it). It's given those
+-- as @&@ parameters instead.
 --
 -- The standard library is parsed as no script's own: so where it uses one
 -- of its own names, it means its own definition. Its @internal_@ names are
@@ -100,8 +106,49 @@ parseStdlib src =
         SFunction f params body ->
           SFunction (stdlibName f) params
             (renameStmt (Map.singleton (functionValueName f) (functionValueName (stdlibName f))) body)
-        other -> error ("internal error: the standard library may only define functions: " ++ show other)
+        SProc f params body -> case callerNames params body of
+          [] -> SProc (stdlibName f) params body
+          ns -> error ("internal error: the standard library's `" ++ f ++ "` uses the caller's "
+                       ++ intercalate ", " ns ++ ": give it to the block as an `&` parameter")
+        other -> error ("internal error: the standard library may only define functions and blocks of code: " ++ show other)
     internals = Map.fromList stdlibInternalNames
+
+-- | The variables a block of code uses that aren't its parameters, its own,
+-- the standard library's, or built-in values (see 'parseStdlib').
+callerNames :: [Param] -> Stmt -> [String]
+callerNames params body = Set.toList (Set.filter (not . allowed) used)
+  where
+    stmts = subStmts body
+    used = Set.fromList (concatMap (Map.keys . freeVars) exprs) <> Set.fromList (concatMap targets stmts)
+    exprs = execState (mapStmtExprs (\e -> modify (e :) $> e) body) []
+    declared = Set.fromList (paramNames params) <> foldMap (Set.fromList . definedNames) stmts
+               <> Set.fromList (concatMap bound stmts)
+    allowed n = Set.member n declared || "[" `isPrefixOf` n || n `elem` builtinValues
+                || any (\(a, b) -> n == a || n == b) stdlibInternalNames
+    builtinValues = ["_", "max_iters", "escape_radius", "vanishing_radius", "pixel_size"]
+    targets (Stmt _ sn) = case sn of
+      SSet n _ -> [n]
+      SSetTuple p _ -> patternNames p
+      SSetTable n _ _ -> [n]
+      SResize n _ _ -> [n]
+      SAllocate n _ _ _ -> [n]
+      SForEach _ list _ -> [list]
+      SWithFirst _ _ list _ _ -> [list]
+      SIterate p _ _ _ _ -> patternNames p
+      _ -> []
+    bound (Stmt _ sn) = case sn of
+      SForEach item _ _ -> [item]
+      SWithFirst item _ _ _ _ -> [item]
+      _ -> []
+    subStmts s@(Stmt _ sn) = s : case sn of
+      SBlock ss -> concatMap subStmts ss
+      SIf _ a b -> subStmts a ++ subStmts b
+      SLoop _ _ _ b -> subStmts b
+      SForEach _ _ b -> subStmts b
+      SWithFirst _ _ _ b fb -> subStmts b ++ foldMap subStmts fb
+      SProc _ _ b -> subStmts b
+      SFunction _ _ b -> subStmts b
+      _ -> []
 
 -- | Prepend the common statements that a script body uses (directly, or
 -- through other common definitions) to it, so that their declarations
@@ -145,7 +192,7 @@ stanzaFunctionScopes = go Set.empty
       SForEach item list body -> SForEach item list (go (Set.insert item declared) body)
       SWithFirst item p list body fallback ->
         SWithFirst item p list (go (Set.insert item declared) body) (go declared <$> fallback)
-      SProc name params body -> SProc name params (go (declared <> Set.fromList params) body)
+      SProc name params body -> SProc name params (go (declared <> Set.fromList (paramNames params)) body)
       other -> other
 
     block declared = \case
@@ -227,6 +274,9 @@ codeStatementsGrammar :: forall r
                        -> Grammar r (Prod r ParsedCode)
 codeStatementsGrammar CommonDefs{..} = mdo
 
+  let codeName n | isStdlibCode n, not (Set.member n ownNames) = stdlibName n
+                 | otherwise = n
+
   toplevel <- ruleChoice
     [ block
     , lineStatement
@@ -257,14 +307,16 @@ codeStatementsGrammar CommonDefs{..} = mdo
                         <*> (token ColonEquals *> value <* nl)) <?> "homogeneous coordinates"
     , node
       (SProc <$> (lit "define" *> ident)
-             <*> (fromMaybe [] <$> optional argList)
+             <*> (fromMaybe [] <$> optional procParams)
              <*> (colon *> nl *> block)) <?> "code definition"
     , node
       (SFunction <$> (lit "function" *> ident)
                  <*> functionParams
                  <*> (colon *> nl *> block)) <?> "function definition"
     , node
-      (SRun <$> (lit "run" *> ident)
+      -- (a standard library block of code, unless the script defines that
+      -- name itself, is the standard library's: see "Language.Stdlib")
+      (SRun <$> (lit "run" *> (codeName <$> ident))
             <*> (optional value <* nl)) <?> "run"
     , node
       (SFun <$> ident
@@ -304,6 +356,12 @@ codeStatementsGrammar CommonDefs{..} = mdo
   argList <- rule $
     ((:) <$> (token OpenParen *> ident)
          <*> ((many (token Comma *> ident)) <* token CloseParen))
+  -- (a `define`'s parameters: `&x` is the caller's variable itself)
+  procParam <- rule $
+    (\byName n -> Param n (isJust byName)) <$> optional (token Ampersand) <*> ident
+  procParams <- rule $
+    ((:) <$> (token OpenParen *> procParam)
+         <*> ((many (token Comma *> procParam)) <* token CloseParen))
   -- (a function with a body can have none, `function current():`, for a
   -- value it takes some statements to work out; a one-line one can't,
   -- since that's just a value, `x := e`)

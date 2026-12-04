@@ -87,7 +87,7 @@ fill :: [String]
 fill = [ "select viewer \"Par\"", "resize viewer to 200x100", "select tool \"Fill\"", "click at 0" ]
 
 spec :: Spec
-spec = tableSpec >> layerSpec >> tupleSpec >> savedSpec
+spec = tableSpec >> layerSpec >> tupleSpec >> savedSpec >> heapSpec
 
 tableSpec :: Spec
 tableSpec = describe "tables" $ do
@@ -370,6 +370,52 @@ savedSpec = describe "saved tables" $ do
     runOn ens' [ "load saved table U" ] >>= \case
       Left err -> err `shouldSatisfy` ("it was saved as a" `isInfixOf`)
       Right () -> expectationFailure "loaded a table saved with another type"
+
+-- | The standard library's heap, in a table: a tool pushes entries
+-- (ordered by a key function) and pops them off in order, into @out@, which
+-- the viewer shows, the first entry in red and the last in green; @n@
+-- (blue) is the heap's size afterwards.
+heap :: String
+heap = unlines
+  [ "@config \"P\""
+  , "Q : Table 1 of R x Z"
+  , "out : Table 1 of Z"
+  , "n : Z := 0"
+  , ""
+  , "@viewer \"V\"\nsetup:\n  pixel size: 1/100"
+  , "w := table_size(out)"
+  , "color <- if w = 0 then black else rgb((out @ 1) / 255, (out @ w) / 255, n / 255)"
+  , ""
+  , "@tool \"Sort\" for \"V\""
+  , "on click:"
+  , "  p := click"
+  , "  reset Q to 8"
+  , "  reset out to 6"
+  , "  n <- 0"
+  , "  for each v in [(0.5, 10), (0.25, 20), (0.75, 30), (0.125, 40), (1.0, 50), (0.375, 60)]:"
+  , "    run heap_push(Q, n, v, entry -> proj1(entry))"
+  , "  top := (0.0, 0)"
+  , "  k := 0"
+  , "  while n > 0:"
+  , "    run heap_pop(Q, n, top, entry -> proj1(entry))"
+  , "    k <- k + 1"
+  , "    (_, tag) := top"
+  , "    out @ k <- tag"
+  ]
+
+heapSpec :: Spec
+heapSpec = describe "the standard library's heap" $ do
+
+  it "gives back what's pushed onto it, smallest key first" $ scenarioIn heap
+    [ "select viewer \"V\"", "select tool \"Sort\"", "click at 0", at "V" (5, 5) "(40, 50, 0)" ]
+
+  it "can't be pushed onto past the table's end" $ do
+    ens <- buildEnsembleFromScript (replaceString "reset Q to 8" "reset Q to 5" heap) >>= either (fail . snd) pure
+    runOn ens [ "select viewer \"V\"", "select tool \"Sort\"", "click at 0" ]
+      `shouldThrow` (\(e :: IOException) -> "index was out of range" `isInfixOf` show e)
+
+replaceString :: String -> String -> String -> String
+replaceString from to = BS.unpack . replaceAll from to . BS.pack
 
 replaceAll :: String -> String -> BS.ByteString -> BS.ByteString
 replaceAll from to bytes = case BS.breakSubstring (BS.pack from) bytes of

@@ -127,54 +127,6 @@ script: |
     (ok, w) ≔ critical_point(guess, cc, max(|guess - here|, 10 tolerance), tolerance / 100)
     refined ⟵ if ok then w else guess
 
-  # The fill's worklist, `queue`, is a binary heap of `size` cells, each
-  # `(step, j, k)`, the one with the smallest step on top: `heap_push(entry)`
-  # adds one, `heap_pop` takes the top one off, into `top`. (`size` and
-  # `top` are the caller's.)
-  define heap_push(entry):
-    (em, _, _) ≔ entry
-    size ⟵ size + 1
-    slot ≔ size
-    moving ≔ true
-    while moving:
-      if slot = 1:
-        moving ⟵ false
-      else:
-        parent ≔ queue @ (slot // 2)
-        (pm, _, _) ≔ parent
-        if pm ≤ em:
-          moving ⟵ false
-        else:
-          queue @ slot ⟵ parent
-          slot ⟵ slot // 2
-    queue @ slot ⟵ entry
-
-  define heap_pop:
-    top ⟵ queue @ 1
-    last ≔ queue @ size
-    (lm, _, _) ≔ last
-    size ⟵ size - 1
-    slot ≔ 1
-    moving ≔ size ≥ 1
-    while moving:
-      child ≔ 2 slot
-      if child > size:
-        moving ⟵ false
-      else:
-        (cm, _, _) ≔ queue @ child
-        if child + 1 ≤ size:
-          (rm, _, _) ≔ queue @ (child + 1)
-          if rm < cm:
-            child ⟵ child + 1
-            cm ⟵ rm
-        if cm < lm:
-          queue @ slot ⟵ queue @ child
-          slot ⟵ child
-        else:
-          moving ⟵ false
-    if size ≥ 1:
-      queue @ slot ⟵ last
-
   # Continue the critical point picked on the unstable manifold (at the c
   # it was found at) across the table, into layer L: a flood fill from
   # that c's cell, finding each neighboring cell's critical point by
@@ -210,9 +162,9 @@ script: |
         crits @ (j0, k0, L) ⟵ (first, continued)
         size ≔ 0
         top ≔ (0.0, j0, k0)
-        run heap_push((0.0, j0, k0))
+        run heap_push(queue, size, (0.0, j0, k0), cell ⟼ proj1(cell))
         while size > 0 up to cols rows times:
-          run heap_pop
+          run heap_pop(queue, size, top, cell ⟼ proj1(cell))
           (before, j, k) ≔ top
           (seed, status) ≔ crits @ (j, k, L)
           longest ≔ jump max(before, 10 tolerance)
@@ -235,7 +187,7 @@ script: |
                 (found, w) ≔ critical_point(guess, table_point(crits, (jj, kk)), cap, tolerance)
                 if found and |w - seed| ≤ longest and |w - guess| ≤ slack:
                   crits @ (jj, kk, L) ⟵ (w, continued)
-                  run heap_push((|w - seed|, jj, kk))
+                  run heap_push(queue, size, (|w - seed|, jj, kk), cell ⟼ proj1(cell))
                 else:
                   crits @ (jj, kk, L) ⟵ (old, lost)
 

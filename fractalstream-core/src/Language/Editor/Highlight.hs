@@ -34,7 +34,7 @@ import Data.Maybe (listToMaybe, maybeToList)
 import Language.Parser.Tokenizer (Token(..), functionDefinitionBody)
 import Language.Editor.Lines
 import qualified Language.Value.Builtins as Builtins
-import Language.Stdlib (stdlibFunctionNames)
+import Language.Stdlib (stdlibFunctionNames, stdlibCodeNames)
 
 -- | What a span of a script is.
 data Highlight
@@ -264,8 +264,10 @@ codeDefs toks = case toks of
       Identifier "first" : Identifier n : rest -> (n, Variable) : everywhere rest
       _ : rest -> everywhere rest
       [] -> []
-    params ts = [ (n, Variable) | (before, Identifier n) <- zip (OpenParen : ts) ts
+    -- (a `define`'s `&x` is a parameter x too)
+    params ts = [ (n, Variable) | (before, Identifier n) <- zip (OpenParen : ts') ts'
                                 , before `elem` [OpenParen, Comma] ]
+      where ts' = filter (/= Ampersand) ts
 
 -- | Whether a line is one of a stanza's @setup:@ settings (indented right
 -- under its @setup:@ line).
@@ -364,7 +366,7 @@ tokenClass = \case
                , PartialSign, DiffSign ] -> Just BuiltinFunction
     | t `elem` [ Plus, Minus, Times, Divide, IntegerDivide, Caret, Bar, Equal, ExactlyEqual
                , NotEqual, GreaterThan, LessThan, GreaterThanOrEqual, LessThanOrEqual
-               , ColonEquals, Prime, Compose, LeftArrow, RightArrow, At, AtAt ] -> Just Operator
+               , ColonEquals, Prime, Compose, LeftArrow, RightArrow, At, AtAt, Ampersand ] -> Just Operator
     | otherwise -> Nothing
 
 -- | Words with a meaning of their own in statements, handlers, and
@@ -380,7 +382,7 @@ builtinFunctions :: Set String
 builtinFunctions = Set.fromList $ concat
   [ Map.keys Builtins.realFunctions, Map.keys Builtins.commonFunctions
   , Map.keys Builtins.complexFunctions, Map.keys Builtins.roundingFunctions
-  , Set.toList stdlibFunctionNames
+  , Set.toList stdlibFunctionNames, Set.toList stdlibCodeNames
   , [ "mod", "rgb", "hsv", "hsl", "blend", "invert"
     , "autocolor", "nearest_autocolor", "get_autocolor"
     , "table_size", "table_cell", "table_point", "partial", "diff_bar", "chart", "affine", "chordal"

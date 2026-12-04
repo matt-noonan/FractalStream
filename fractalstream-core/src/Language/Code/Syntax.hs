@@ -9,6 +9,8 @@ module Language.Code.Syntax
   , DrawStmt(..)
   , LoopKind(..)
   , Pattern(..)
+  , Param(..)
+  , paramNames
   , patternNames
   , patternRange
   , stmtNames
@@ -29,6 +31,15 @@ data Stmt = Stmt { stmtRange :: SourceRange, stmtNode :: StmtF }
 -- | What a tuple assignment assigns to: a variable, or a tuple of
 -- patterns: @(a, b, c)@ takes a tuple of three apart, and @(a, (b, c))@
 -- one of two whose second part is a tuple of two.
+-- | A @define@'s parameter: a variable of its own, holding a copy of the
+-- argument, or (written @&x@) the caller's variable itself, by another
+-- name (see "Language.Code.Procedures").
+data Param = Param { paramName :: String, paramByName :: Bool }
+  deriving (Eq, Show)
+
+paramNames :: [Param] -> [String]
+paramNames = map paramName
+
 data Pattern
   = PVar SourceRange String
   | PTuple SourceRange [Pattern]
@@ -94,8 +105,8 @@ data StmtF
     -- ^ @for each item in list: body@
   | SWithFirst String Expr String Stmt (Maybe Stmt)
     -- ^ @with first item matching p in list: body else: fallback@
-  | SProc String [String] Stmt
-    -- ^ @define name(x, y):@ followed by a block of code
+  | SProc String [Param] Stmt
+    -- ^ @define name(x, &y):@ followed by a block of code
   | SRun String (Maybe Expr)
     -- ^ @run name@, or @run name(a, b)@ (with the arguments parsed as one
     -- expression, a tuple when there are several, like a function call)
