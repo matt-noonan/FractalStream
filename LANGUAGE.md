@@ -797,6 +797,11 @@ can't be given to another function or a code block, or composed with
 `∘`, and a parameter of a function written in place (the `w` of
 `w -> g(w^2, w)`) isn't a variable it can be given.
 
+A table is always given as an `&` parameter, to code blocks and functions
+alike: `define put(&T, j, v):` writes the caller's table itself. A table
+is never copied, so giving one to a parameter without `&` is an error
+saying to make it `&`, as is `U := T`.
+
 ### Sharing definitions between scripts
 
 In a project, an `@common` stanza holds definitions that every viewer and
