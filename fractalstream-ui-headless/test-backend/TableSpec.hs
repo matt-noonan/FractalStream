@@ -56,12 +56,12 @@ project = unlines
   , "  reset T to (viewer_width, viewer_height) filled with 7 + 3i"
   , "  T @ (1, 1) <- 1"
   , ""
-  , "@tool \"Alias\" for \"Par\""
+  , "@tool \"Overwrite\" for \"Par\""
   , "on click:"
   , "  p := click"
-  , "  U := T"
+  , "  old := T @ (1, 1)"
   , "  T @ (1, 1) <- 99"
-  , "  r <- re(U @ (1, 1))"
+  , "  r <- re(old)"
   ]
 
 scenario :: [String] -> Expectation
@@ -113,8 +113,8 @@ tableSpec = describe "tables" $ do
     [ "select viewer \"Par\"", "resize viewer to 200x100", "select tool \"Fill with 7\"", "click at 0"
     , at "Par" (0, 0) "(1, 0, 0)", at "Par" (120, 70) "(7, 3, 0)", at "Par" (199, 99) "(7, 3, 0)" ]
 
-  it "are copied before being written while another variable holds them" $ scenario $ fill ++
-    [ "select tool \"Alias\"", "click at 0"
+  it "are written in place, keeping what was read before" $ scenario $ fill ++
+    [ "select tool \"Overwrite\"", "click at 0"
     , at "Par" (0, 0) "(99, 0, 0)"
     , "set parameter C to 0.005 - 0.005i", at "Dyn" (5, 5) "(101, 1, 0)" ]
 
