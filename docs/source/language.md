@@ -1195,6 +1195,16 @@ the `&`, `x` would be a copy of `t`, made after `w` was worked out, so nothing w
 and the derivative would be 0: that's an error, saying to make the parameter `&x`. A function's
 parameters can be written with `&` too (see {ref}`functions`).
 
+A table is always given as an `&` parameter, to script fragments and functions alike:
+
+``` fractalstream
+define put(&T, j, v):
+  T @ j <- v
+```
+
+writes the caller's table itself. A table is never copied, so giving one to a parameter without `&`
+is an error saying to make it `&`, and so is `U := T`.
+
 
 (lists)=
 ### Lists
