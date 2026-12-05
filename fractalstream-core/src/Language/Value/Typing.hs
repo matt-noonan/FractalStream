@@ -292,6 +292,7 @@ pushdown env ty (Syn sr node) = fmap (fmap (Syn (sr, ty))) $ case (node, ty) of
     ETransform lst' n <$> check env' t2 f
   (ELet n v body, _) -> Just $ do
     v' <- synth env v
+    noTableCopy n v'
     env' <- bind sr n (exprType v') env
     ELet n v' <$> check env' ty body
   (EIndex _ (Syn _ (EVar n)) _, _)
@@ -606,6 +607,7 @@ synth env (Syn sr node) = case node of
 
   ELet n v body -> do
     v' <- synth env v
+    noTableCopy n v'
     env' <- bind sr n (exprType v') env
     body' <- synth env' body
     done (exprType body') (ELet n v' body')
@@ -1232,3 +1234,22 @@ tableSizeType :: Int -> FSType
 tableSizeType n
   | n <= 1 = IntegerT
   | otherwise = TupleT (replicate n IntegerT)
+
+-- | A table isn't bound to another name: that would freeze it, so that
+-- every later write copied it (see 'Language.Table.thawForWrite'). A
+-- one-line function's parameter is bound to its argument this way
+-- (@[internal] f.p #k@: see "Language.Code.Typecheck.Functions"), so a
+-- table goes to one as an @&@ parameter, which is the table itself.
+noTableCopy :: String -> TExpr -> TC ()
+noTableCopy n v = case exprType v of
+  TableT{} -> advise (synRange v) $ case oneLineParameter of
+    Just p -> "`" ++ p ++ "` is given a table: write the parameter as `&" ++ p ++ "`."
+    Nothing -> "A table can't be copied into a variable: use the table itself."
+  _ -> pure ()
+  where
+    -- (`[internal] f.p #k`: f may have spaces or dots in it, p doesn't)
+    oneLineParameter = do
+      rest <- stripPrefix "[internal] " n
+      let fp = reverse (dropWhile (== ' ') (reverse (takeWhile (/= '#') rest)))
+          p = reverse (takeWhile (/= '.') (reverse fp))
+      if '.' `elem` fp && not (null p) then Just p else Nothing

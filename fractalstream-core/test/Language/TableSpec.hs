@@ -176,6 +176,10 @@ run t src = do
   _ <- execStateT (interpretToIO (DrawHandler (const (pure ()))) code) refs
   (,) <$> readIORef tRef <*> readIORef xRef
 
+-- | 'run' failing to build its code, with this in its message.
+failsSaying :: String -> Selector E.IOException
+failsSaying needle e = needle `isInfixOf` show e
+
 frozenSample :: IO Table
 frozenSample = do { t <- sample; freezeTable t; pure t }
 
@@ -228,10 +232,35 @@ writeSpec = describe "tables, in a tool" $ do
     (t, _) <- run t0 "T @ (1, 1) <- 9"
     tableBuffer t `shouldBe` tableBuffer t0
 
-  it "copy a table another variable also holds" $ do
+  it "can't be copied into a variable" $ do
     t0 <- sample
-    (_, x) <- run t0 "U := T\nT @ (1, 1) <- 9\nx <- U @ (1, 1)"
-    x `shouldBe` 11
+    run t0 "U := T\nT @ (1, 1) <- 9\nx <- U @ (1, 1)"
+      `shouldThrow` failsSaying "A table can't be copied into a variable: use the table itself."
+
+  it "go to a code block as an `&` parameter: the table itself, written in place" $ do
+    t0 <- sample
+    (t, x) <- run t0 "define put(&A, v):\n  A @ (1, 1) <- v\nrun put(T, 9)\nrun put(T, 8)\nx <- T @ (1, 1)"
+    x `shouldBe` 8
+    readCell RealType t [1, 1] `shouldBe` Just 8
+    -- (not frozen by being passed, so not copied when written)
+    tableBuffer t `shouldBe` tableBuffer t0
+
+  it "go to a function as an `&` parameter" $ do
+    t0 <- sample
+    (_, x) <- run t0 (unlines
+      [ "first(&A) := A @ (1, 1)"
+      , "function total(&A):"
+      , "  (w, h) := table_size(A)"
+      , "  total <- w + h + first(A)"
+      , "x <- total(T)" ])
+    x `shouldBe` 3 + 2 + 11
+
+  it "say a parameter given a table must be `&`" $ do
+    t0 <- sample
+    let needs p = failsSaying ("`" ++ p ++ "` is given a table: write the parameter as `&" ++ p ++ "`.")
+    run t0 "define put(A):\n  A @ (1, 1) <- 9\nrun put(T)" `shouldThrow` needs "A"
+    run t0 "function f(A):\n  f <- A @ (1, 1)\nx <- f(T)" `shouldThrow` needs "A"
+    run t0 "f(A) := A @ (1, 1)\nx <- f(T)" `shouldThrow` needs "A"
 
   it "have a size" $ do
     t0 <- sample

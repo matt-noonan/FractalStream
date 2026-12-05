@@ -266,6 +266,17 @@ elabStmts funs env = \case
     t <- case mty of
       Just t  -> pure t
       Nothing -> exprType <$> (synth (typeEnvOf env) =<< expandCalls funs v)
+    -- A table is never copied into a variable: it would be a copy that
+    -- writes are lost to, made again on every write after (see
+    -- 'Language.Table.thawForWrite'). A table goes to a function or
+    -- code block as an @&@ parameter, which is the table itself.
+    -- (types are filled in by inference before this, so any declaration;
+    -- but not a hoisted value's copy: see "Language.Code.Hoist")
+    case t of
+      TableT{} | not ("[hoisted] " `isPrefixOf` n) -> case parameterCopyOf n of
+        Just (_, p) -> advise (synRange v) ("`" ++ p ++ "` is given a table: write the parameter as `&" ++ p ++ "`.")
+        Nothing -> advise (synRange v) "A table can't be copied into a variable: use the table itself."
+      _ -> pure ()
     withType t $ \ty -> do
       SomeSymbol name <- pure (someSymbolVal n)
       DeclaredVar _ env' <- declareVar sr name ty env
